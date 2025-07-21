@@ -8,6 +8,10 @@ const CourseStructureContext = createContext()
 export const CourseStructureProvider = ({ children }) => {
   // === FUNCIONES PARA GESTIÓN DE ESTRUCTURA DE CURSOS ===
 
+  const downloadModuleResource = async (moduleId, filename, originalName) => {
+    return await CourseStructureService.downloadModuleResource(moduleId, filename, originalName)
+  }
+
   // Obtener estructura completa de un curso
   const getCourseStructure = async (courseId) => {
     return await CourseStructureService.getCourseStructure(courseId)
@@ -93,6 +97,23 @@ export const CourseStructureProvider = ({ children }) => {
     return await CourseStructureService.restoreStructureVersion(courseId, versionId)
   }
 
+  // === FUNCIONES PARA GESTIÓN DE RECURSOS DE MÓDULOS ===
+
+  // Subir recursos a un módulo
+  const uploadModuleResources = async (moduleId, files) => {
+    return await CourseStructureService.uploadModuleResources(moduleId, files)
+  }
+
+  // Obtener recursos de un módulo
+  const getModuleResources = async (moduleId) => {
+    return await CourseStructureService.getModuleResources(moduleId)
+  }
+
+  // Eliminar recurso de un módulo
+  const deleteModuleResource = async (resourceId) => {
+    return await CourseStructureService.deleteModuleResource(resourceId)
+  }
+
   const contextValue = {
     // Funciones básicas
     getCourseStructure,
@@ -101,7 +122,6 @@ export const CourseStructureProvider = ({ children }) => {
     updateStructureItem,
     deleteStructureItem,
     reorderStructureItems,
-
     // Funciones avanzadas
     duplicateStructureItem,
     moveStructureItem,
@@ -109,30 +129,29 @@ export const CourseStructureProvider = ({ children }) => {
     exportStructure,
     importStructure,
     validateStructure,
-
     // Plantillas
     getStructureTemplates,
     applyStructureTemplate,
-
     // Búsqueda y historial
     searchInStructure,
     getStructureHistory,
     restoreStructureVersion,
+    // Recursos de módulos
+    uploadModuleResources,
+    getModuleResources,
+    deleteModuleResource,
+    downloadModuleResource,
   }
 
-  return (
-    <CourseStructureContext.Provider value={contextValue}>
-      {children}
-    </CourseStructureContext.Provider>
-  )
+  return <CourseStructureContext.Provider value={contextValue}>{children}</CourseStructureContext.Provider>
 }
 
 export const useCourseStructure = () => {
   const context = useContext(CourseStructureContext)
-  
+
   if (context === undefined) {
-    throw new Error('useCourseStructure must be used within a CourseStructureProvider')
+    throw new Error("useCourseStructure must be used within a CourseStructureProvider")
   }
-  
+
   return context
 }

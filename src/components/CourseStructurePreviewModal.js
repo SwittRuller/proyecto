@@ -290,7 +290,7 @@ const CourseStructurePreviewModal = ({ isOpen, onClose, course, structure }) => 
           )}
         </div>
 
-        <style jsx>{`
+        <style >{`
           .modal-overlay {
             position: fixed;
             top: 0;

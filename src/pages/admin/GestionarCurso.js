@@ -5,7 +5,10 @@ import { useParams, Link } from "react-router-dom"
 import { useCourseStructure } from "../../context/CourseStructureContext"
 import LoadingSpinner from "../../components/LoadingSpinner"
 import CourseStructurePreviewModal from "../../components/CourseStructurePreviewModal"
-import { ChevronDown, ChevronRight, Plus, Edit, Trash2, BookOpen, Layers, Package, CheckSquare, Play, GripVertical, Save, X, ArrowDown, Eye } from 'lucide-react'
+import StructureFormModal from "../../components/StructureFormModal"
+import ModuleResourcesModal from "../../components/ModuleResourcesModal"
+import StructureItem from "../../components/StructureItem"
+import { Plus, Eye } from "lucide-react"
 
 const GestionarCurso = () => {
   const { cursoId: courseId } = useParams()
@@ -14,12 +17,18 @@ const GestionarCurso = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [expandedItems, setExpandedItems] = useState(new Set())
+  
+  // Estados para modales
   const [showAddModal, setShowAddModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
   const [showPreviewModal, setShowPreviewModal] = useState(false)
+  const [showResourcesModal, setShowResourcesModal] = useState(false)
+  
+  // Estados para formulario
   const [selectedItem, setSelectedItem] = useState(null)
   const [selectedParent, setSelectedParent] = useState(null)
   const [itemType, setItemType] = useState("nivel")
+  const [preserveScrollPosition, setPreserveScrollPosition] = useState(false)
 
   // Estados para drag and drop
   const [draggedItem, setDraggedItem] = useState(null)
@@ -33,36 +42,35 @@ const GestionarCurso = () => {
     deleteStructureItem,
     reorderStructureItems,
     getCourse,
+    uploadModuleResources,
+    getModuleResources,
+    deleteModuleResource,
   } = useCourseStructure()
-
-  // Estados para el formulario
-  const [formData, setFormData] = useState({
-    nombre: "",
-    descripcion: "",
-    activo: true,
-    duracion_estimada: "",
-    objetivos: "",
-    recursos: "",
-  })
-  const [formErrors, setFormErrors] = useState({})
-  const [submitting, setSubmitting] = useState(false)
 
   // Cargar datos del curso y estructura
   useEffect(() => {
     loadCourseData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
 
   const loadCourseData = async () => {
+    const shouldPreserveScroll = preserveScrollPosition
+    const scrollElement = document.documentElement || document.body
+    const scrollY = shouldPreserveScroll ? scrollElement.scrollTop : 0
+    const scrollX = shouldPreserveScroll ? scrollElement.scrollLeft : 0
+
     try {
-      setLoading(true)
+      setLoading(!shouldPreserveScroll)
       setError(null)
 
-      const [courseData, structureResponse] = await Promise.all([getCourse(courseId), getCourseStructure(courseId)])
+      const [courseData, structureResponse] = await Promise.all([
+        getCourse(courseId), 
+        getCourseStructure(courseId)
+      ])
 
       setCourse(courseData)
 
       let structureData = []
-
       if (structureResponse) {
         if (structureResponse.structure) {
           structureData = structureResponse.structure
@@ -75,8 +83,8 @@ const GestionarCurso = () => {
 
       setStructure(structureData)
 
-      // Expandir automáticamente el primer nivel para mejor UX
-      if (structureData.length > 0) {
+      // Solo expandir automáticamente si no estamos preservando scroll (primera carga)
+      if (!shouldPreserveScroll && structureData.length > 0) {
         const newExpanded = new Set()
         structureData.forEach((item) => {
           newExpanded.add(item.id)
@@ -88,67 +96,19 @@ const GestionarCurso = () => {
         })
         setExpandedItems(newExpanded)
       }
+
+      // Restaurar scroll si es necesario
+      if (shouldPreserveScroll) {
+        requestAnimationFrame(() => {
+          scrollElement.scrollTo(scrollX, scrollY)
+        })
+      }
     } catch (err) {
       console.error("❌ Error cargando datos del curso:", err)
       setError(err.message)
     } finally {
       setLoading(false)
     }
-  }
-
-  // Iconos para cada tipo de elemento
-  const getIcon = (type) => {
-    const icons = {
-      nivel: <BookOpen className="w-5 h-5" />,
-      modulo: <Layers className="w-5 h-5" />,
-      componente: <Package className="w-5 h-5" />,
-      tarea: <CheckSquare className="w-5 h-5" />,
-      actividad: <Play className="w-5 h-5" />,
-    }
-    return icons[type] || <BookOpen className="w-5 h-5" />
-  }
-
-  // Colores para cada tipo
-  const getTypeColor = (type) => {
-    const colors = {
-      nivel: "#2E7D32",
-      modulo: "#1976D2",
-      componente: "#7B1FA2",
-      tarea: "#F57C00",
-      actividad: "#D32F2F",
-    }
-    return colors[type] || "#2E7D32"
-  }
-
-  // Función para obtener elementos hermanos
-  const getSiblingItems = (targetParentId) => {
-    const findSiblings = (items) => {
-      let siblings = []
-      items.forEach((item) => {
-        if (item.parent_id === targetParentId) {
-          siblings.push(item)
-        }
-        if (item.children && item.children.length > 0) {
-          siblings = siblings.concat(findSiblings(item.children))
-        }
-      })
-      return siblings
-    }
-    return findSiblings(structure)
-  }
-
-  // Función para encontrar elemento por ID
-  const findItemById = (items, id) => {
-    for (const item of items) {
-      if (item.id === id) {
-        return item
-      }
-      if (item.children && item.children.length > 0) {
-        const found = findItemById(item.children, id)
-        if (found) return found
-      }
-    }
-    return null
   }
 
   // Expandir/contraer elementos
@@ -160,32 +120,6 @@ const GestionarCurso = () => {
       newExpanded.add(itemId)
     }
     setExpandedItems(newExpanded)
-  }
-
-  // Manejar formulario
-  const handleFormChange = (field, value) => {
-    setFormData((prev) => ({
-      ...prev,
-      [field]: value,
-    }))
-    if (formErrors[field]) {
-      setFormErrors((prev) => ({
-        ...prev,
-        [field]: null,
-      }))
-    }
-  }
-
-  const validateForm = () => {
-    const errors = {}
-    if (!formData.nombre.trim()) {
-      errors.nombre = "El nombre es requerido"
-    }
-    if (!formData.descripcion.trim()) {
-      errors.descripcion = "La descripción es requerida"
-    }
-    setFormErrors(errors)
-    return Object.keys(errors).length === 0
   }
 
   const getNextAvailableOrder = (parentItem = null) => {
@@ -210,61 +144,43 @@ const GestionarCurso = () => {
     return maxOrder + 1
   }
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (!validateForm()) return
+  const handleFormSubmit = async (formData) => {
+    const scrollElement = document.documentElement || document.body
+    const scrollY = scrollElement.scrollTop
+    const scrollX = scrollElement.scrollLeft
 
-    const scrollY = window.scrollY
-    const scrollX = window.scrollX
-    setSubmitting(true)
-
-    try {
-      const itemData = {
-        ...formData,
-        curso_id: courseId,
-        parent_id: selectedParent?.id || null,
-        tipo: itemType,
-      }
-
-      // Solo agregar orden si es crear nuevo elemento
-      if (!selectedItem) {
-        itemData.orden = getNextAvailableOrder(selectedParent)
-      }
-
-      if (selectedItem) {
-        await updateStructureItem(selectedItem.id, itemData)
-      } else {
-        await createStructureItem(itemData)
-      }
-
-      setShowAddModal(false)
-      setShowEditModal(false)
-      resetForm()
-
-      // Recargar datos
-      await loadCourseData()
-
-      setTimeout(() => {
-        window.scrollTo(scrollX, scrollY)
-      }, 100)
-    } catch (err) {
-      console.error("❌ Error guardando elemento:", err)
-      setError(err.message)
-    } finally {
-      setSubmitting(false)
+    const itemData = {
+      ...formData,
+      curso_id: courseId,
+      parent_id: selectedParent?.id || null,
+      tipo: itemType,
     }
+
+    if (!selectedItem) {
+      itemData.orden = getNextAvailableOrder(selectedParent)
+    }
+
+    if (selectedItem) {
+      await updateStructureItem(selectedItem.id, itemData)
+    } else {
+      await createStructureItem(itemData)
+    }
+
+    setShowAddModal(false)
+    setShowEditModal(false)
+    resetForm()
+
+    // Marcar que queremos preservar scroll y recargar
+    setPreserveScrollPosition(true)
+    await loadCourseData()
+
+    // Restaurar posición con un pequeño delay para asegurar que el DOM se haya actualizado
+    setTimeout(() => {
+      scrollElement.scrollTo(scrollX, scrollY)
+    }, 50)
   }
 
   const resetForm = () => {
-    setFormData({
-      nombre: "",
-      descripcion: "",
-      activo: true,
-      duracion_estimada: "",
-      objetivos: "",
-      recursos: "",
-    })
-    setFormErrors({})
     setSelectedItem(null)
     setSelectedParent(null)
     setItemType("nivel")
@@ -273,14 +189,7 @@ const GestionarCurso = () => {
   const handleAdd = (type, parent = null) => {
     setItemType(type)
     setSelectedParent(parent)
-    setFormData({
-      nombre: "",
-      descripcion: "",
-      activo: true,
-      duracion_estimada: "",
-      objetivos: "",
-      recursos: "",
-    })
+    setSelectedItem(null)
     setShowAddModal(true)
   }
 
@@ -288,37 +197,39 @@ const GestionarCurso = () => {
     setSelectedItem(item)
     setItemType(item.tipo)
     setSelectedParent(item.parent_id ? { id: item.parent_id } : null)
-    setFormData({
-      nombre: item.nombre || "",
-      descripcion: item.descripcion || "",
-      activo: item.activo !== false,
-      duracion_estimada: item.duracion_estimada || "",
-      objetivos: item.objetivos || "",
-      recursos: item.recursos || "",
-    })
     setShowEditModal(true)
   }
 
   const handleDelete = async (item) => {
     if (
-      !window.confirm(`¿Estás seguro de eliminar "${item.nombre}"? Esto también eliminará todos sus elementos hijos.`)
+      !window.confirm(
+        `¿Estás seguro de eliminar "${item.nombre}"? Esto también eliminará todos sus elementos hijos y recursos asociados.`
+      )
     ) {
       return
     }
 
-    const scrollY = window.scrollY
-    const scrollX = window.scrollX
+    const scrollElement = document.documentElement || document.body
+    const scrollY = scrollElement.scrollTop
+    const scrollX = scrollElement.scrollLeft
 
     try {
       await deleteStructureItem(item.id)
+      setPreserveScrollPosition(true)
       await loadCourseData()
       setTimeout(() => {
-        window.scrollTo(scrollX, scrollY)
-      }, 100)
+        scrollElement.scrollTo(scrollX, scrollY)
+      }, 50)
     } catch (err) {
       console.error("❌ Error eliminando elemento:", err)
       setError(err.message)
     }
+  }
+
+  // Funciones para manejo de recursos
+  const handleManageResources = (module) => {
+    setSelectedItem(module)
+    setShowResourcesModal(true)
   }
 
   // Drag and Drop handlers
@@ -329,7 +240,7 @@ const GestionarCurso = () => {
     e.dataTransfer.setData("text/plain", item.id)
   }
 
-  const handleDragEnd = (e) => {
+  const handleDragEnd = () => {
     setDraggedItem(null)
     setDragOverItem(null)
     setIsDragging(false)
@@ -372,22 +283,117 @@ const GestionarCurso = () => {
       return
     }
 
-    const scrollY = window.scrollY
-    const scrollX = window.scrollX
+    // Capturar posición ANTES de cualquier cambio
+    const scrollElement = document.documentElement || document.body
+    const scrollY = scrollElement.scrollTop
+    const scrollX = scrollElement.scrollLeft
 
     try {
+      // Primero actualizar el estado local inmediatamente (sin recargar)
+      updateLocalStructureOrder(draggedItem, targetItem)
+      // Luego hacer la llamada al backend en segundo plano
       await reorderStructureItems(draggedItem.id, targetItem.id)
       setError(null)
-      await loadCourseData()
-      setTimeout(() => {
-        window.scrollTo(scrollX, scrollY)
-      }, 100)
     } catch (err) {
       console.error("❌ Error reordenando elementos:", err)
       setError(`Error al reordenar: ${err.message}`)
+      // Solo si hay error, revertir con una recarga
+      setPreserveScrollPosition(true)
+      await loadCourseData()
+      // Restaurar posición después de la recarga de error
+      setTimeout(() => {
+        scrollElement.scrollTo(scrollX, scrollY)
+      }, 100)
     } finally {
       setDragOverItem(null)
+      setPreserveScrollPosition(false)
+      // Asegurar que la posición se mantiene
+      requestAnimationFrame(() => {
+        scrollElement.scrollTo(scrollX, scrollY)
+      })
     }
+  }
+
+  const updateLocalStructureOrder = (draggedItem, targetItem) => {
+    setStructure((prevStructure) => {
+      const newStructure = JSON.parse(JSON.stringify(prevStructure)) // Deep clone
+      // Función recursiva para encontrar y reordenar elementos
+      const reorderInLevel = (items) => {
+        // Encontrar los elementos en el mismo nivel que draggedItem
+        const draggedParentId = draggedItem.parent_id
+        const sameLevel = items.filter((item) => item.parent_id === draggedParentId)
+        const otherLevels = items.filter((item) => item.parent_id !== draggedParentId)
+
+        if (sameLevel.length < 2) {
+          // Si no hay suficientes elementos en este nivel, buscar en children
+          return items.map((item) => ({
+            ...item,
+            children: item.children ? reorderInLevel(item.children) : [],
+          }))
+        }
+
+        // Verificar si los elementos están en este nivel
+        const draggedExists = sameLevel.some((item) => item.id === draggedItem.id)
+        const targetExists = sameLevel.some((item) => item.id === targetItem.id)
+
+        if (!draggedExists || !targetExists) {
+          // Buscar en niveles más profundos
+          return items.map((item) => ({
+            ...item,
+            children: item.children ? reorderInLevel(item.children) : [],
+          }))
+        }
+
+        // Obtener el elemento arrastrado completo del mismo nivel
+        const draggedElement = sameLevel.find((item) => item.id === draggedItem.id)
+
+        // Reordenar en este nivel
+        const withoutDragged = sameLevel.filter((item) => item.id !== draggedItem.id)
+
+        // Encontrar la posición del target en la lista SIN el elemento arrastrado
+        const targetIndex = withoutDragged.findIndex((item) => item.id === targetItem.id)
+
+        if (targetIndex === -1) {
+          console.error("Target not found in filtered list")
+          return items
+        }
+
+        // Determinar si estamos moviendo hacia arriba o hacia abajo
+        const originalDraggedIndex = sameLevel.findIndex((item) => item.id === draggedItem.id)
+        const originalTargetIndex = sameLevel.findIndex((item) => item.id === targetItem.id)
+
+        let insertIndex
+        if (originalDraggedIndex < originalTargetIndex) {
+          // Moviendo hacia abajo: insertar DESPUÉS del target
+          insertIndex = targetIndex + 1
+        } else {
+          // Moviendo hacia arriba: insertar ANTES del target
+          insertIndex = targetIndex
+        }
+
+        // Insertar el elemento arrastrado en la posición correcta
+        withoutDragged.splice(insertIndex, 0, {
+          ...draggedElement,
+          parent_id: draggedParentId, // Asegurar que el parent_id se mantiene
+        })
+
+        // Actualizar los órdenes secuencialmente
+        withoutDragged.forEach((item, index) => {
+          item.orden = index + 1
+        })
+
+        // Combinar con otros niveles y procesar children recursivamente
+        const result = [...otherLevels, ...withoutDragged].map((item) => ({
+          ...item,
+          children: item.children ? reorderInLevel(item.children) : [],
+        }))
+
+        return result
+      }
+
+      const reorderedStructure = reorderInLevel(newStructure)
+      return reorderedStructure
+    })
   }
 
   // Función para determinar si un elemento puede ser drop target
@@ -395,119 +401,6 @@ const GestionarCurso = () => {
     if (!draggedItem) return false
     if (draggedItem.id === item.id) return false
     return draggedItem.parent_id === item.parent_id
-  }
-
-  // Renderizar elemento de la estructura
-  const renderStructureItem = (item, level = 0) => {
-    const hasChildren = item.children && item.children.length > 0
-    const isExpanded = expandedItems.has(item.id)
-    const canAddChild = level < 4
-
-    // Estados visuales
-    const isBeingDragged = draggedItem?.id === item.id
-    const isDropTarget = dragOverItem?.id === item.id && canDropOn(item)
-    const isValidDropZone = canDropOn(item) && isDragging
-
-    return (
-      <div key={item.id} className="structure-item">
-        <div
-          className={`item-row ${isBeingDragged ? "dragging" : ""} ${isDropTarget ? "drop-target" : ""} ${isValidDropZone ? "valid-drop-zone" : ""}`}
-          style={{
-            paddingLeft: `${level * 24}px`,
-            borderLeft: level > 0 ? "2px solid #e9ecef" : "none",
-            marginLeft: level > 0 ? "12px" : "0",
-          }}
-          draggable
-          onDragStart={(e) => handleDragStart(e, item)}
-          onDragEnd={handleDragEnd}
-          onDragOver={handleDragOver}
-          onDragEnter={(e) => handleDragEnter(e, item)}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => handleDrop(e, item)}
-        >
-          {/* Indicador de drop */}
-          {isDropTarget && (
-            <div className="drop-indicator">
-              <ArrowDown className="w-4 h-4" />
-              <span>Soltar para reordenar</span>
-            </div>
-          )}
-
-          <div className="item-content">
-            <div className="item-header">
-              <div className="item-info">
-                <GripVertical className="drag-handle" />
-                {hasChildren && (
-                  <button onClick={() => toggleExpanded(item.id)} className="expand-button">
-                    {isExpanded ? <ChevronDown /> : <ChevronRight />}
-                  </button>
-                )}
-                {!hasChildren && <div className="expand-spacer" />}
-                <div className="item-icon" style={{ color: getTypeColor(item.tipo) }}>
-                  {getIcon(item.tipo)}
-                </div>
-                <div className="item-details">
-                  <h4 className="item-name">{item.nombre}</h4>
-                  <p className="item-description">{item.descripcion}</p>
-                  <div className="item-meta">
-                    <span
-                      className="item-type"
-                      style={{ backgroundColor: `${getTypeColor(item.tipo)}20`, color: getTypeColor(item.tipo) }}
-                    >
-                      {item.tipo.toUpperCase()}
-                    </span>
-                    {item.duracion_estimada && <span className="item-duration">⏱️ {item.duracion_estimada}</span>}
-                    <span className={`item-status ${item.activo ? "active" : "inactive"}`}>
-                      {item.activo ? "Activo" : "Inactivo"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div className="item-actions">
-                {canAddChild && (
-                  <div className="add-dropdown">
-                    <button className="add-button">
-                      <Plus className="w-4 h-4" />
-                    </button>
-                    <div className="add-menu">
-                      {item.tipo === "nivel" && (
-                        <button onClick={() => handleAdd("modulo", item)}>
-                          <Layers className="w-4 h-4" /> Agregar Módulo
-                        </button>
-                      )}
-                      {item.tipo === "modulo" && (
-                        <button onClick={() => handleAdd("componente", item)}>
-                          <Package className="w-4 h-4" /> Agregar Componente
-                        </button>
-                      )}
-                      {item.tipo === "componente" && (
-                        <button onClick={() => handleAdd("tarea", item)}>
-                          <CheckSquare className="w-4 h-4" /> Agregar Tarea
-                        </button>
-                      )}
-                      {item.tipo === "tarea" && (
-                        <button onClick={() => handleAdd("actividad", item)}>
-                          <Play className="w-4 h-4" /> Agregar Actividad
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-                <button onClick={() => handleEdit(item)} className="edit-button">
-                  <Edit className="w-4 h-4" />
-                </button>
-                <button onClick={() => handleDelete(item)} className="delete-button">
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-        {hasChildren && isExpanded && (
-          <div className="item-children">{item.children.map((child) => renderStructureItem(child, level + 1))}</div>
-        )}
-      </div>
-    )
   }
 
   if (loading) {
@@ -588,140 +481,57 @@ const GestionarCurso = () => {
             </button>
           </div>
         ) : (
-          <div className="structure-tree">{structure.map((item) => renderStructureItem(item))}</div>
+          <div className="structure-tree">
+            {structure.map((item) => (
+              <StructureItem
+                key={item.id}
+                item={item}
+                level={0}
+                expandedItems={expandedItems}
+                onToggleExpanded={toggleExpanded}
+                onAdd={handleAdd}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                onManageResources={handleManageResources}
+                draggedItem={draggedItem}
+                dragOverItem={dragOverItem}
+                isDragging={isDragging}
+                onDragStart={handleDragStart}
+                onDragEnd={handleDragEnd}
+                onDragOver={handleDragOver}
+                onDragEnter={handleDragEnter}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                canDropOn={canDropOn}
+              />
+            ))}
+          </div>
         )}
       </div>
 
-      {/* Modal Agregar/Editar */}
-      {(showAddModal || showEditModal) && (
-        <div
-          className="modal-overlay"
-          onClick={() => {
-            setShowAddModal(false)
-            setShowEditModal(false)
-            resetForm()
-          }}
-        >
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>
-                {selectedItem ? "Editar" : "Agregar"} {itemType.charAt(0).toUpperCase() + itemType.slice(1)}
-              </h2>
-              <button
-                className="modal-close"
-                onClick={() => {
-                  setShowAddModal(false)
-                  setShowEditModal(false)
-                  resetForm()
-                }}
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="structure-form">
-              <div className="form-group">
-                <label htmlFor="nombre">Nombre *</label>
-                <input
-                  type="text"
-                  id="nombre"
-                  value={formData.nombre}
-                  onChange={(e) => handleFormChange("nombre", e.target.value)}
-                  placeholder={`Nombre del ${itemType}`}
-                  className={formErrors.nombre ? "input-error" : ""}
-                />
-                {formErrors.nombre && <div className="error-text">{formErrors.nombre}</div>}
-              </div>
+      {/* Modales */}
+      <StructureFormModal
+        isOpen={showAddModal || showEditModal}
+        onClose={() => {
+          setShowAddModal(false)
+          setShowEditModal(false)
+          resetForm()
+        }}
+        onSubmit={handleFormSubmit}
+        selectedItem={selectedItem}
+        itemType={itemType}
+        selectedParent={selectedParent}
+      />
 
-              <div className="form-group">
-                <label htmlFor="descripcion">Descripción *</label>
-                <textarea
-                  id="descripcion"
-                  value={formData.descripcion}
-                  onChange={(e) => handleFormChange("descripcion", e.target.value)}
-                  placeholder={`Descripción del ${itemType}`}
-                  rows="3"
-                  className={formErrors.descripcion ? "input-error" : ""}
-                />
-                {formErrors.descripcion && <div className="error-text">{formErrors.descripcion}</div>}
-              </div>
+      <ModuleResourcesModal
+        isOpen={showResourcesModal}
+        onClose={() => setShowResourcesModal(false)}
+        selectedModule={selectedItem}
+        onUploadResources={uploadModuleResources}
+        onGetModuleResources={getModuleResources}
+        onDeleteResource={deleteModuleResource}
+      />
 
-              <div className="form-group">
-                <label htmlFor="duracion_estimada">Duración Estimada</label>
-                <input
-                  type="text"
-                  id="duracion_estimada"
-                  value={formData.duracion_estimada}
-                  onChange={(e) => handleFormChange("duracion_estimada", e.target.value)}
-                  placeholder="Ej: 2 horas, 30 minutos"
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="objetivos">Objetivos</label>
-                <textarea
-                  id="objetivos"
-                  value={formData.objetivos}
-                  onChange={(e) => handleFormChange("objetivos", e.target.value)}
-                  placeholder="Objetivos de aprendizaje"
-                  rows="3"
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="recursos">Recursos</label>
-                <textarea
-                  id="recursos"
-                  value={formData.recursos}
-                  onChange={(e) => handleFormChange("recursos", e.target.value)}
-                  placeholder="Recursos necesarios"
-                  rows="3"
-                />
-              </div>
-
-              <div className="form-group checkbox-group">
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={formData.activo}
-                    onChange={(e) => handleFormChange("activo", e.target.checked)}
-                  />
-                  <span className="checkbox-text">Activo</span>
-                </label>
-              </div>
-
-              <div className="form-actions">
-                <button
-                  type="button"
-                  className="btn-cancel"
-                  onClick={() => {
-                    setShowAddModal(false)
-                    setShowEditModal(false)
-                    resetForm()
-                  }}
-                  disabled={submitting}
-                >
-                  Cancelar
-                </button>
-                <button type="submit" className="btn-submit" disabled={submitting}>
-                  {submitting ? (
-                    <>
-                      <div className="spinner" />
-                      Guardando...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4" />
-                      {selectedItem ? "Actualizar" : "Crear"}
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Vista Previa */}
       <CourseStructurePreviewModal
         isOpen={showPreviewModal}
         onClose={() => setShowPreviewModal(false)}
@@ -729,7 +539,7 @@ const GestionarCurso = () => {
         structure={structure}
       />
 
-      <style jsx>{`
+      <style>{`
         .course-management {
           padding: 20px;
           max-width: 1400px;
@@ -793,7 +603,277 @@ const GestionarCurso = () => {
           color: #666;
         }
 
-        /* Resto de estilos existentes */
+        /* Botón de recursos */
+        .resources-button {
+          background: #7B1FA2;
+          color: white;
+          border: none;
+          padding: 6px;
+          border-radius: 6px;
+          cursor: pointer;
+          transition: all 0.2s;
+        }
+
+        .resources-button:hover {
+          background: #6A1B9A;
+        }
+
+        /* Modal de recursos */
+        .resources-modal {
+          max-width: 800px;
+          max-height: 90vh;
+        }
+
+        .resources-content {
+          padding: 24px;
+          max-height: calc(90vh - 120px);
+          overflow-y: auto;
+        }
+
+        .upload-section {
+          margin-bottom: 32px;
+          padding-bottom: 24px;
+          border-bottom: 1px solid #e9ecef;
+        }
+
+        .upload-section h3 {
+          margin: 0 0 16px 0;
+          color: #2c3e50;
+          font-size: 1.2rem;
+        }
+
+        .file-types-info {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          background: #fff3cd;
+          border: 1px solid #ffeaa7;
+          color: #856404;
+          padding: 12px;
+          border-radius: 8px;
+          margin-bottom: 16px;
+          font-size: 14px;
+        }
+
+        .file-input-container {
+          position: relative;
+          margin-bottom: 16px;
+        }
+
+        .file-input {
+          position: absolute;
+          opacity: 0;
+          width: 0;
+          height: 0;
+        }
+
+        .file-input-label {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 12px 24px;
+          background: linear-gradient(135deg, #7B1FA2, #6A1B9A);
+          color: white;
+          border-radius: 8px;
+          cursor: pointer;
+          font-weight: 600;
+          transition: all 0.2s;
+        }
+
+        .file-input-label:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 4px 12px rgba(123, 31, 162, 0.3);
+        }
+
+        .selected-files {
+          background: #f8f9fa;
+          border: 1px solid #e9ecef;
+          border-radius: 8px;
+          padding: 16px;
+        }
+
+        .selected-files h4 {
+          margin: 0 0 12px 0;
+          color: #2c3e50;
+          font-size: 1rem;
+        }
+
+        .files-list {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          margin-bottom: 16px;
+        }
+
+        .file-item {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          background: white;
+          padding: 12px;
+          border-radius: 6px;
+          border: 1px solid #e9ecef;
+        }
+
+        .file-info {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+
+        .file-name {
+          font-weight: 500;
+          color: #2c3e50;
+          font-size: 14px;
+        }
+
+        .file-size {
+          color: #6c757d;
+          font-size: 12px;
+        }
+
+        .remove-file-btn {
+          background: #f44336;
+          color: white;
+          border: none;
+          padding: 4px;
+          border-radius: 4px;
+          cursor: pointer;
+          transition: all 0.2s;
+        }
+
+        .remove-file-btn:hover {
+          background: #d32f2f;
+        }
+
+        .upload-btn {
+          background: linear-gradient(135deg, #2E7D32, #1B5E20);
+          color: white;
+          border: none;
+          padding: 12px 24px;
+          border-radius: 8px;
+          font-weight: 600;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          transition: all 0.2s;
+        }
+
+        .upload-btn:hover:not(:disabled) {
+          transform: translateY(-1px);
+          box-shadow: 0 4px 12px rgba(46, 125, 50, 0.3);
+        }
+
+        .upload-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+          transform: none;
+        }
+
+        .existing-resources h3 {
+          margin: 0 0 16px 0;
+          color: #2c3e50;
+          font-size: 1.2rem;
+        }
+
+        .loading-resources {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          justify-content: center;
+          padding: 40px;
+          color: #6c757d;
+        }
+
+        .no-resources {
+          text-align: center;
+          padding: 40px;
+          color: #6c757d;
+        }
+
+        .no-resources p {
+          margin: 12px 0 0 0;
+        }
+
+        .resources-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+          gap: 16px;
+        }
+
+        .resource-card {
+          background: white;
+          border: 1px solid #e9ecef;
+          border-radius: 8px;
+          padding: 16px;
+          transition: all 0.2s;
+        }
+
+        .resource-card:hover {
+          border-color: #7B1FA2;
+          box-shadow: 0 2px 8px rgba(123, 31, 162, 0.1);
+        }
+
+        .resource-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 12px;
+        }
+
+        .resource-actions {
+          display: flex;
+          gap: 8px;
+        }
+
+        .download-btn, .delete-resource-btn {
+          background: none;
+          border: none;
+          padding: 6px;
+          border-radius: 4px;
+          cursor: pointer;
+          transition: all 0.2s;
+        }
+
+        .download-btn {
+          color: #1976D2;
+        }
+
+        .download-btn:hover {
+          background: #1976D220;
+        }
+
+        .delete-resource-btn {
+          color: #f44336;
+        }
+
+        .delete-resource-btn:hover {
+          background: #f4433620;
+        }
+
+        .resource-info {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+
+        .resource-name {
+          font-weight: 600;
+          color: #2c3e50;
+          margin: 0;
+          font-size: 14px;
+          word-break: break-word;
+        }
+
+        .resource-size, .resource-date {
+          color: #6c757d;
+          font-size: 12px;
+          margin: 0;
+        }
+
+        /* Resto de estilos principales */
         .page-header {
           margin-bottom: 24px;
         }
@@ -1410,6 +1490,14 @@ const GestionarCurso = () => {
           .preview-button, .add-level-button {
             flex: 1;
             justify-content: center;
+          }
+
+          .resources-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .resources-modal {
+            max-width: 95vw;
           }
         }
       `}</style>

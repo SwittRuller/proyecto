@@ -436,6 +436,175 @@ class CourseStructureService {
       throw error
     }
   }
+
+  // === FUNCIONES DE RECURSOS ===
+
+  // Subir recursos a un módulo
+  static async uploadModuleResources(moduleId, files) {
+    try {
+      console.log("📤 Subiendo recursos al módulo:", moduleId, "Archivos:", files.length)
+
+      // Log detalles de cada archivo
+      files.forEach((file, index) => {
+        console.log(`Archivo ${index + 1}:`, {
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          lastModified: file.lastModified
+        })
+      })
+
+      const formData = new FormData()
+
+      // Agregar cada archivo al FormData
+      files.forEach((file, index) => {
+        console.log(`Agregando archivo ${index + 1} al FormData:`, file.name)
+        formData.append('files', file) // Cambiar 'resources' por 'files' si es necesario
+      })
+
+      // Para FormData no incluir Content-Type en headers
+      const token = localStorage.getItem("token")
+      if (!token) throw new Error("No hay token de autenticación")
+
+      console.log("🌐 Haciendo petición a:", `${API_BASE_URL}/api/admin/modules/${moduleId}/resources`)
+
+      const response = await fetch(`${API_BASE_URL}/api/admin/modules/${moduleId}/resources`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'x-api-key': API_KEY,
+          // NO agregar Content-Type para FormData
+        },
+        body: formData,
+      })
+
+      console.log("📡 Respuesta del servidor:", {
+        status: response.status,
+        statusText: response.statusText,
+        headers: Object.fromEntries(response.headers.entries())
+      })
+
+      if (!response.ok) {
+        // Intentar obtener más información del error
+        let errorMessage = `Error ${response.status}: ${response.statusText}`
+        try {
+          const errorData = await response.text()
+          console.error("❌ Respuesta de error del servidor:", errorData)
+
+          // Intentar parsear como JSON
+          try {
+            const jsonError = JSON.parse(errorData)
+            errorMessage = jsonError.message || jsonError.error || jsonError.details || errorMessage
+          } catch {
+            // Si no es JSON válido, usar el texto tal como está
+            errorMessage = errorData || errorMessage
+          }
+        } catch (e) {
+          console.error("❌ No se pudo leer el error del servidor:", e)
+        }
+
+        if (response.status === 401) {
+          localStorage.removeItem("token")
+          localStorage.removeItem("refreshToken")
+          window.location.href = "/login"
+          throw new Error("Token expirado o inválido")
+        }
+
+        throw new Error(errorMessage)
+      }
+
+      const data = await response.json()
+      console.log("✅ Recursos subidos exitosamente:", data)
+      return data
+
+    } catch (error) {
+      console.error("❌ Error subiendo recursos:", error)
+      throw error
+    }
+  }
+
+  // Obtener recursos de un módulo
+  static async getModuleResources(moduleId) {
+    try {
+      console.log("📥 Obteniendo recursos del módulo:", moduleId)
+
+      const data = await authenticatedRequest(`/api/admin/modules/${moduleId}/resources`)
+
+      console.log("✅ Recursos obtenidos exitosamente")
+      return data.resources || data || []
+
+    } catch (error) {
+      console.error("❌ Error obteniendo recursos:", error)
+      throw error
+    }
+  }
+
+  // Eliminar un recurso específico
+  static async deleteModuleResource(resourceId) {
+    try {
+      console.log("🗑️ Eliminando recurso:", resourceId)
+
+      const data = await authenticatedRequest(`/api/admin/resources/${resourceId}`, {
+        method: 'DELETE',
+      })
+
+      console.log("✅ Recurso eliminado exitosamente")
+      return data
+
+    } catch (error) {
+      console.error("❌ Error eliminando recurso:", error)
+      throw error
+    }
+  }
+  static async downloadModuleResource(moduleId, filename, originalName) {
+    try {
+      console.log("⬇️ Descargando recurso:", filename)
+
+      const token = localStorage.getItem("token")
+      if (!token) throw new Error("No hay token de autenticación")
+
+      const response = await fetch(`${API_BASE_URL}/api/admin/resources/${moduleId}/download/${filename}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'x-api-key': API_KEY,
+        },
+      })
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          localStorage.removeItem("token")
+          localStorage.removeItem("refreshToken")
+          window.location.href = "/login"
+          throw new Error("Token expirado o inválido")
+        }
+        throw new Error(`Error al descargar archivo: ${response.status}`)
+      }
+
+      // Convertir la respuesta a blob
+      const blob = await response.blob()
+
+      // Crear URL temporal para la descarga
+      const url = window.URL.createObjectURL(blob)
+
+      // Crear elemento <a> temporal para forzar la descarga
+      const link = document.createElement('a')
+      link.href = url
+      link.download = originalName || filename
+      document.body.appendChild(link)
+      link.click()
+
+      // Limpiar
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(url)
+
+      console.log("✅ Recurso descargado exitosamente")
+    } catch (error) {
+      console.error("❌ Error descargando recurso:", error)
+      throw error
+    }
+  }
+
 }
 
 // Crear instancia del servicio
