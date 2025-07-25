@@ -440,67 +440,45 @@ class CourseStructureService {
   // === FUNCIONES DE RECURSOS ===
 
   // Subir recursos a un módulo
-  static async uploadModuleResources(moduleId, files) {
+  static async uploadModuleResources(moduleId, files, isActive = true) {
     try {
       console.log("📤 Subiendo recursos al módulo:", moduleId, "Archivos:", files.length)
 
-      // Log detalles de cada archivo
-      files.forEach((file, index) => {
-        console.log(`Archivo ${index + 1}:`, {
-          name: file.name,
-          size: file.size,
-          type: file.type,
-          lastModified: file.lastModified
-        })
-      })
-
       const formData = new FormData()
 
-      // Agregar cada archivo al FormData
+      // Agregar archivos
       files.forEach((file, index) => {
-        console.log(`Agregando archivo ${index + 1} al FormData:`, file.name)
-        formData.append('files', file) // Cambiar 'resources' por 'files' si es necesario
+        formData.append("files", file)
       })
 
-      // Para FormData no incluir Content-Type en headers
+      // ✅ Agregar campo 'activo' al formData
+      formData.append("activo", isActive ? "true" : "false")
+
       const token = localStorage.getItem("token")
       if (!token) throw new Error("No hay token de autenticación")
 
-      console.log("🌐 Haciendo petición a:", `${API_BASE_URL}/api/admin/modules/${moduleId}/resources`)
-
       const response = await fetch(`${API_BASE_URL}/api/admin/modules/${moduleId}/resources`, {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Authorization': `Bearer ${token}`,
-          'x-api-key': API_KEY,
-          // NO agregar Content-Type para FormData
+          Authorization: `Bearer ${token}`,
+          "x-api-key": API_KEY,
+          // No incluir 'Content-Type' con FormData
         },
         body: formData,
       })
 
-      console.log("📡 Respuesta del servidor:", {
-        status: response.status,
-        statusText: response.statusText,
-        headers: Object.fromEntries(response.headers.entries())
-      })
-
       if (!response.ok) {
-        // Intentar obtener más información del error
         let errorMessage = `Error ${response.status}: ${response.statusText}`
         try {
-          const errorData = await response.text()
-          console.error("❌ Respuesta de error del servidor:", errorData)
-
-          // Intentar parsear como JSON
+          const errorText = await response.text()
           try {
-            const jsonError = JSON.parse(errorData)
-            errorMessage = jsonError.message || jsonError.error || jsonError.details || errorMessage
+            const json = JSON.parse(errorText)
+            errorMessage = json.message || json.error || errorMessage
           } catch {
-            // Si no es JSON válido, usar el texto tal como está
-            errorMessage = errorData || errorMessage
+            errorMessage = errorText || errorMessage
           }
         } catch (e) {
-          console.error("❌ No se pudo leer el error del servidor:", e)
+          console.error("❌ No se pudo leer el error:", e)
         }
 
         if (response.status === 401) {
@@ -516,9 +494,23 @@ class CourseStructureService {
       const data = await response.json()
       console.log("✅ Recursos subidos exitosamente:", data)
       return data
-
     } catch (error) {
       console.error("❌ Error subiendo recursos:", error)
+      throw error
+    }
+  }
+
+  static async toggleResourceActivo(resourceId, isActive) {
+    try {
+      console.log(`🔄 Actualizando estado 'activo' de recurso ${resourceId} a ${isActive}`)
+      const data = await authenticatedRequest(`/api/admin/resources/${resourceId}/activo`, {
+        method: 'PUT',
+        body: JSON.stringify({ activo: isActive }),
+      })
+      console.log("✅ Estado actualizado")
+      return data
+    } catch (error) {
+      console.error("❌ Error actualizando estado activo:", error)
       throw error
     }
   }
@@ -601,6 +593,16 @@ class CourseStructureService {
       console.log("✅ Recurso descargado exitosamente")
     } catch (error) {
       console.error("❌ Error descargando recurso:", error)
+      throw error
+    }
+  }
+
+  static async viewModuleResource(moduleId, filename) {
+    try {
+      const url = `${API_BASE_URL}/api/admin/resources/${moduleId}/view/${filename}`
+      return url;
+    } catch (error) {
+      console.error("❌ Error visualizando recurso:", error)
       throw error
     }
   }

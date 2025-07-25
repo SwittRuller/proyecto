@@ -17,6 +17,10 @@ export const CourseStructureProvider = ({ children }) => {
     return await CourseStructureService.getCourseStructure(courseId)
   }
 
+  const toggleResourceActivo = async (resourceId, isActive) => {
+    return await CourseStructureService.toggleResourceActivo(resourceId, isActive)
+  }
+
   // Obtener curso específico
   const getCourse = async (courseId) => {
     return await CourseStructureService.getCourse(courseId)
@@ -100,8 +104,12 @@ export const CourseStructureProvider = ({ children }) => {
   // === FUNCIONES PARA GESTIÓN DE RECURSOS DE MÓDULOS ===
 
   // Subir recursos a un módulo
-  const uploadModuleResources = async (moduleId, files) => {
-    return await CourseStructureService.uploadModuleResources(moduleId, files)
+  const uploadModuleResources = async (moduleId, files, Active) => {
+    return await CourseStructureService.uploadModuleResources(moduleId, files, Active)
+  }
+
+  const viewModuleResource = async (moduleId, filename) => {
+    return await CourseStructureService.viewModuleResource(moduleId, filename)
   }
 
   // Obtener recursos de un módulo
@@ -141,6 +149,8 @@ export const CourseStructureProvider = ({ children }) => {
     getModuleResources,
     deleteModuleResource,
     downloadModuleResource,
+    toggleResourceActivo,
+    viewModuleResource,
   }
 
   return <CourseStructureContext.Provider value={contextValue}>{children}</CourseStructureContext.Provider>

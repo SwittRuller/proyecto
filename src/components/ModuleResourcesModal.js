@@ -7,7 +7,8 @@ import {
     Presentation,
     Download,
     Trash2,
-    AlertCircle
+    AlertCircle,
+    Eye
 } from "lucide-react"
 import { useCourseStructure } from "../context/CourseStructureContext"
 
@@ -33,14 +34,29 @@ const ModuleResourcesModal = ({
     selectedModule,
     onUploadResources,
     onGetModuleResources,
-    onDeleteResource
+    onDeleteResource,
+    onViewResource,
 }) => {
     const [selectedFiles, setSelectedFiles] = useState([])
     const [uploadingFiles, setUploadingFiles] = useState(false)
     const [moduleResources, setModuleResources] = useState([])
     const [loadingResources, setLoadingResources] = useState(false)
 
-    const { downloadModuleResource } = useCourseStructure()
+    const { downloadModuleResource, toggleResourceActivo } = useCourseStructure()
+
+    const handleToggleActivo = async (resourceId, newValue) => {
+        try {
+            await toggleResourceActivo(resourceId, newValue)
+            setModuleResources((prev) =>
+                prev.map((res) =>
+                    res.id === resourceId ? { ...res, activo: newValue } : res
+                )
+            )
+        } catch (err) {
+            console.error("❌ Error al cambiar estado activo:", err)
+            alert("No se pudo actualizar el estado del recurso.")
+        }
+    }
 
     useEffect(() => {
         if (isOpen && selectedModule) {
@@ -92,7 +108,8 @@ const ModuleResourcesModal = ({
             alert(alertMessage)
         }
 
-        setSelectedFiles(validFiles)
+        // 🔁 Acumular nuevos archivos al estado actual
+        setSelectedFiles((prev) => [...prev, ...validFiles])
     }
 
     const handleUploadResources = async () => {
@@ -203,6 +220,26 @@ const ModuleResourcesModal = ({
                                 <Upload className="w-5 h-5" />
                                 Seleccionar Archivos
                             </label>
+                            <div
+                                onDrop={(e) => {
+                                    e.preventDefault()
+                                    const files = Array.from(e.dataTransfer.files)
+                                    handleFileSelect({ target: { files } })
+                                }}
+                                onDragOver={(e) => e.preventDefault()}
+                                className="drag-drop-zone"
+                                style={{
+                                    border: "2px dashed #ccc",
+                                    padding: "20px",
+                                    marginTop: "10px",
+                                    textAlign: "center",
+                                    borderRadius: "8px",
+                                    color: "#666",
+                                    cursor: "pointer"
+                                }}
+                            >
+                                O arrastra y suelta archivos aquí
+                            </div>
                         </div>
 
                         {/* Archivos seleccionados */}
@@ -263,12 +300,43 @@ const ModuleResourcesModal = ({
                         ) : (
                             <div className="resources-grid">
                                 {moduleResources.map((resource) => {
-                                    const IconComponent = getFileIcon(resource.tipo_archivo)
+                                    const IconComponent = getFileIcon(resource.tipo_contenido)
+                                    const tipo = resource.tipo_contenido || "" // Por seguridad
+
+                                    const esPDF = tipo === "pdf"
+                                    const esVideo = tipo === "video"
+
                                     return (
                                         <div key={resource.id} className="resource-card">
                                             <div className="resource-header">
-                                                <IconComponent className="w-6 h-6" style={{ color: getFileColor(resource.tipo_archivo) }} />
+                                                <IconComponent
+                                                    className="w-6 h-6"
+                                                    style={{ color: getFileColor(tipo) }}
+                                                />
                                                 <div className="resource-actions">
+                                                    {/* Solo mostrar botón Ver si es PDF o Video */}
+                                                    {(esPDF || esVideo) && (
+                                                        <button
+                                                            onClick={async () => {
+                                                                try {
+                                                                    const url = await onViewResource(resource.estructura_id, resource.nombre_archivo)
+                                                                    if (url) {
+                                                                        const safeURL = encodeURIComponent(url)
+                                                                        const name = encodeURIComponent(resource.nombre_original || resource.titulo)
+                                                                        window.open(`/visualizar?nombre=${name}&url=${safeURL}`, "_blank")
+                                                                    }
+                                                                } catch (err) {
+                                                                    console.error("❌ No se pudo abrir el recurso:", err)
+                                                                }
+                                                            }}
+                                                            className="view-btn"
+                                                            title="Ver"
+                                                        >
+                                                            <Eye className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+
+                                                    {/* Botón descargar */}
                                                     <button
                                                         onClick={() => handleDownloadResource(resource)}
                                                         className="download-btn"
@@ -276,6 +344,8 @@ const ModuleResourcesModal = ({
                                                     >
                                                         <Download className="w-4 h-4" />
                                                     </button>
+
+                                                    {/* Botón eliminar */}
                                                     <button
                                                         onClick={() => handleDeleteResource(resource.id)}
                                                         className="delete-resource-btn"
@@ -285,17 +355,29 @@ const ModuleResourcesModal = ({
                                                     </button>
                                                 </div>
                                             </div>
+
                                             <div className="resource-info">
                                                 <h4 className="resource-name">{resource.titulo}</h4>
                                                 <p className="resource-size">{formatFileSize(resource.tamaño_archivo)}</p>
                                                 <p className="resource-date">
                                                     Subido: {new Date(resource.fecha_subida).toLocaleDateString()}
                                                 </p>
+                                                <div className="resource-settings">
+                                                    <label>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={resource.activo}
+                                                            onChange={() => handleToggleActivo(resource.id, !resource.activo)}
+                                                        />
+                                                        Activo
+                                                    </label>
+                                                </div>
                                             </div>
                                         </div>
                                     )
                                 })}
                             </div>
+
                         )}
                     </div>
                 </div>

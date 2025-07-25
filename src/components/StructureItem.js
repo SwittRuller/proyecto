@@ -13,6 +13,7 @@ import {
   ArrowDown,
   Upload
 } from "lucide-react"
+import { useFuncion } from "../context/FuncionContext" // 👈 IMPORTAR EL CONTEXTO
 
 const StructureItem = ({
   item,
@@ -35,6 +36,9 @@ const StructureItem = ({
   onDrop,
   canDropOn
 }) => {
+  // 👈 OBTENER FUNCIÓN DESDE EL CONTEXTO
+  const { canHaveContent, contentTypesLoading } = useFuncion()
+
   const hasChildren = item.children && item.children.length > 0
   const isExpanded = expandedItems.has(item.id)
   const canAddChild = level < 4
@@ -43,6 +47,9 @@ const StructureItem = ({
   const isBeingDragged = draggedItem?.id === item.id
   const isDropTarget = dragOverItem?.id === item.id && canDropOn(item)
   const isValidDropZone = canDropOn(item) && isDragging
+
+  // 👈 VERIFICAR SI ESTE TIPO PUEDE TENER CONTENIDO (DINÁMICO)
+  const canShowResourcesButton = !contentTypesLoading && canHaveContent(item.tipo)
 
   // Iconos para cada tipo de elemento
   const getIcon = (type) => {
@@ -120,20 +127,29 @@ const StructureItem = ({
                   <span className={`item-status ${item.activo ? "active" : "inactive"}`}>
                     {item.activo ? "Activo" : "Inactivo"}
                   </span>
+                  {/* 👈 INDICADOR VISUAL SI PUEDE TENER CONTENIDO */}
                 </div>
               </div>
             </div>
             <div className="item-actions">
-              {/* Botón de recursos solo para módulos */}
-              {item.tipo === "modulo" && (
+              {/* 👈 BOTÓN DE RECURSOS DINÁMICO */}
+              {canShowResourcesButton && (
                 <button
                   onClick={() => onManageResources(item)}
                   className="resources-button"
-                  title="Gestionar recursos"
+                  title={`Gestionar recursos de ${item.tipo}`}
                 >
                   <Upload className="w-4 h-4" />
                 </button>
               )}
+              
+              {/* 👈 INDICADOR DE CARGA SI ESTÁ CARGANDO */}
+              {contentTypesLoading && (
+                <div className="loading-content-types" title="Cargando configuración...">
+                  <div className="spinner-small"></div>
+                </div>
+              )}
+
               {canAddChild && (
                 <div className="add-dropdown">
                   <button className="add-button">

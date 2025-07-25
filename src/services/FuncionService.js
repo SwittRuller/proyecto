@@ -308,26 +308,6 @@ export const funcionService = {
     return response.blob();
   },
 
-  // === CONFIGURACIÓN DEL SISTEMA ===
-
-  // Obtener configuración del sistema
-  async getSystemConfig() {
-    const response = await fetch(`${API_BASE}/api/admin/config`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
-  },
-
-  // Actualizar configuración del sistema
-  async updateSystemConfig(configData) {
-    const response = await fetch(`${API_BASE}/api/admin/config`, {
-      method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(configData)
-    });
-    return await handleResponse(response);
-  },
-
   // === BACKUP Y MANTENIMIENTO ===
 
   // Crear backup del sistema
@@ -754,6 +734,62 @@ export const funcionService = {
       console.error('Error en updateStudentExamStatus:', error)
       throw error
     }
+  },
+  // === NUEVAS FUNCIONES PARA GESTIÓN DE TIPOS DE CONTENIDO ===
+
+  // Obtener tipos de contenido permitidos actualmente
+  async getAllowedContentTypes() {
+    const response = await fetch(`${API_BASE}/api/admin/content-types/allowed`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
+
+  // Actualizar tipos de contenido permitidos
+  async updateAllowedContentTypes(tipos_permitidos) {
+    const response = await fetch(`${API_BASE}/api/admin/content-types/allowed`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify({ tipos_permitidos })
+    });
+    return await handleResponse(response);
+  },
+
+  // Obtener todos los tipos de estructura disponibles
+  async getAllStructureTypes() {
+    const response = await fetch(`${API_BASE}/api/admin/content-types/all`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
+
+  // Validar configuración actual de tipos de contenido
+  async validateContentTypesConfiguration() {
+    const response = await fetch(`${API_BASE}/api/admin/content-types/validate`, {
+      method: 'GET',
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
+
+  // === FUNCIONES ADICIONALES SI NECESITAS MÁS CONTEXTO ===
+
+  // Obtener configuración específica del sistema
+  async getSystemConfigurations() {
+    const response = await fetch(`${API_BASE}/api/admin/configuracion`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
+
+  // Actualizar una configuración individual por clave
+  async updateSystemConfiguration(clave, valor) {
+    const response = await fetch(`${API_BASE}/api/admin/configuracion/${clave}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify({ valor })
+    });
+    return await handleResponse(response);
   }
 
 };

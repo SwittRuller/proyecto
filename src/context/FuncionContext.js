@@ -1,10 +1,15 @@
 // src/context/FuncionContext.jsx
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import { funcionService } from '../services/FuncionService';
 
 const FuncionContext = createContext();
 
 export const FuncionProvider = ({ children }) => {
+
+  const [allowedContentTypes, setAllowedContentTypes] = useState([]);
+  const [allStructureTypes, setAllStructureTypes] = useState([]);
+  const [contentTypesLoading, setContentTypesLoading] = useState(true);
+  const [contentTypesError, setContentTypesError] = useState(null);
   // === FUNCIONES EXISTENTES ===
 
   // Admin: todos los cursos
@@ -241,6 +246,98 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.updateStudentExamStatus(scheduleId, studentId, newStatus);
   };
 
+  // Cargar tipos de contenido permitidos
+  const loadAllowedContentTypes = async () => {
+    try {
+      setContentTypesLoading(true);
+      setContentTypesError(null);
+
+      const result = await funcionService.getAllowedContentTypes();
+      console.log(result)
+      setAllowedContentTypes(result.tipos_permitidos || []);
+
+      console.log('🎯 Tipos de contenido cargados:', result.tipos_permitidos);
+    } catch (error) {
+      console.error('❌ Error cargando tipos de contenido:', error);
+      setContentTypesError(error.message);
+      // Fallback a valores por defecto
+      setAllowedContentTypes(['modulo']);
+    } finally {
+      setContentTypesLoading(false);
+    }
+  };
+
+  // Cargar todos los tipos de estructura disponibles
+  const loadAllStructureTypes = async () => {
+    try {
+      const result = await funcionService.getAllStructureTypes();
+      setAllStructureTypes(result.tipos_disponibles || []);
+
+      console.log('📋 Todos los tipos de estructura cargados:', result.tipos_disponibles);
+    } catch (error) {
+      console.error('❌ Error cargando tipos de estructura:', error);
+    }
+  };
+
+  // Actualizar tipos de contenido permitidos
+  const updateAllowedContentTypes = async (nuevos_tipos) => {
+    try {
+      setContentTypesLoading(true);
+
+      const result = await funcionService.updateAllowedContentTypes(nuevos_tipos);
+
+      // Actualizar el estado local inmediatamente
+      setAllowedContentTypes(nuevos_tipos);
+
+      console.log('✅ Tipos de contenido actualizados:', result);
+      return result;
+    } catch (error) {
+      console.error('❌ Error actualizando tipos de contenido:', error);
+      throw error;
+    } finally {
+      setContentTypesLoading(false);
+    }
+  };
+
+  // Validar configuración actual
+  const validateContentTypesConfiguration = async () => {
+    try {
+      const result = await funcionService.validateContentTypesConfiguration();
+      console.log('🔍 Validación de configuración:', result);
+      return result;
+    } catch (error) {
+      console.error('❌ Error validando configuración:', error);
+      throw error;
+    }
+  };
+
+  // Verificar si un tipo específico puede tener contenido
+  const canHaveContent = (tipo) => {
+    return allowedContentTypes.includes(tipo);
+  };
+
+  // Obtener información de un tipo específico
+  const getStructureTypeInfo = (tipo) => {
+    return allStructureTypes.find(t => t.tipo === tipo) || null;
+  };
+
+  const getSystemConfigurations = async () => {
+    return await funcionService.getSystemConfigurations();
+  };
+
+  const updateSystemConfiguration = async (clave, valor) => {
+    return await funcionService.updateSystemConfiguration(clave, valor);
+  };
+
+
+  // === EFECTO PARA CARGAR DATOS INICIALES ===
+  useEffect(() => {
+    // Cargar tipos permitidos al inicializar el contexto
+    loadAllowedContentTypes();
+    loadAllStructureTypes();
+  }, []);
+  
+
   return (
     <FuncionContext.Provider value={{
       // Funciones existentes
@@ -299,6 +396,18 @@ export const FuncionProvider = ({ children }) => {
       addStudentToExam,
       removeStudentFromExam,
       updateStudentExamStatus,
+      // Funciones
+      loadAllowedContentTypes,
+      loadAllStructureTypes,
+      updateAllowedContentTypes,
+      validateContentTypesConfiguration,
+      canHaveContent,
+      getStructureTypeInfo,
+      updateSystemConfiguration,
+      getSystemConfigurations,
+
+      // Funciones de utilidad
+      isContentTypeAllowed: canHaveContent, // Alias más claro
     }}>
       {children}
     </FuncionContext.Provider>

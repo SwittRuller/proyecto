@@ -45,6 +45,7 @@ const GestionarCurso = () => {
     uploadModuleResources,
     getModuleResources,
     deleteModuleResource,
+    viewModuleResource,
   } = useCourseStructure()
 
   // Cargar datos del curso y estructura
@@ -482,6 +483,7 @@ const GestionarCurso = () => {
           </div>
         ) : (
           <div className="structure-tree">
+            {console.log(structure)}
             {structure.map((item) => (
               <StructureItem
                 key={item.id}
@@ -530,6 +532,7 @@ const GestionarCurso = () => {
         onUploadResources={uploadModuleResources}
         onGetModuleResources={getModuleResources}
         onDeleteResource={deleteModuleResource}
+        onViewResource={viewModuleResource}
       />
 
       <CourseStructurePreviewModal

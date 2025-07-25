@@ -10,6 +10,7 @@ import Header from './components/Header';
 import Footer from './components/Footer';
 import Home from './pages/Home';
 import Login from './pages/Login';
+import VerRecurso from './pages/verRecurso';
 
 // Importar todas las páginas de admin
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -29,7 +30,7 @@ const App = () => {
     <Router>
       <AuthProvider>
         <FuncionProvider>
-          <CourseStructureProvider> 
+          <CourseStructureProvider>
             <div className="app">
               {/* Header siempre visible */}
               <Header />
@@ -81,6 +82,15 @@ const App = () => {
                         <h1>📊 Progreso</h1>
                         <p>Tu progreso académico...</p>
                       </div>
+                    </ProtectedRoute>
+                  }
+                />
+
+                <Route
+                  path="/visualizar"
+                  element={
+                    <ProtectedRoute>
+                      <VerRecurso />
                     </ProtectedRoute>
                   }
                 />
