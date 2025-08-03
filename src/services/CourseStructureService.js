@@ -440,9 +440,9 @@ class CourseStructureService {
   // === FUNCIONES DE RECURSOS ===
 
   // Subir recursos a un módulo
-  static async uploadModuleResources(moduleId, files, isActive = true) {
+  static async uploadStructureResources(estructuraId, files, isActive = true) {
     try {
-      console.log("📤 Subiendo recursos al módulo:", moduleId, "Archivos:", files.length)
+      console.log("📤 Subiendo recursos al módulo:", estructuraId, "Archivos:", files.length)
 
       const formData = new FormData()
 
@@ -457,12 +457,11 @@ class CourseStructureService {
       const token = localStorage.getItem("token")
       if (!token) throw new Error("No hay token de autenticación")
 
-      const response = await fetch(`${API_BASE_URL}/api/admin/modules/${moduleId}/resources`, {
+      const response = await fetch(`${API_BASE_URL}/api/admin/estructura/${estructuraId}/resources`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
-          "x-api-key": API_KEY,
-          // No incluir 'Content-Type' con FormData
+          "x-api-key": API_KEY
         },
         body: formData,
       })
@@ -516,11 +515,11 @@ class CourseStructureService {
   }
 
   // Obtener recursos de un módulo
-  static async getModuleResources(moduleId) {
+  static async getStructureResources(estructuraId) {
     try {
-      console.log("📥 Obteniendo recursos del módulo:", moduleId)
+      console.log("📥 Obteniendo recursos del elemento:", estructuraId)
 
-      const data = await authenticatedRequest(`/api/admin/modules/${moduleId}/resources`)
+      const data = await authenticatedRequest(`/api/admin/estructura/${estructuraId}/resources`)
 
       console.log("✅ Recursos obtenidos exitosamente")
       return data.resources || data || []
@@ -597,14 +596,110 @@ class CourseStructureService {
     }
   }
 
-  static async viewModuleResource(moduleId, filename) {
+  static async viewModuleResource(estructuraId, filename) {
     try {
-      const url = `${API_BASE_URL}/api/admin/resources/${moduleId}/view/${filename}`
+      const url = `${API_BASE_URL}/api/admin/resources/${estructuraId}/view/${filename}`
       return url;
     } catch (error) {
       console.error("❌ Error visualizando recurso:", error)
       throw error
     }
+  }
+
+  //Funciones para preguntas test
+
+  /** Crear una pregunta (manual o IA) */
+  static async createQuestion(questionData) {
+    const { estructura_id, ...payload } = questionData
+    try {
+      console.log("➕ Creando pregunta en estructura:", estructura_id, payload)
+      const data = await authenticatedRequest(
+        `/api/admin/structure/${estructura_id}/questions`,
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }
+      )
+      console.log("✅ Pregunta creada exitosamente")
+      return data
+    } catch (error) {
+      console.error("❌ Error creando pregunta:", error)
+      throw error
+    }
+  }
+
+  /** Crear un juego (manual o IA) */
+  static async createGame(gameData) {
+    const { estructura_id, ...payload } = gameData
+    try {
+      console.log("➕ Creando juego en estructura:", estructura_id, payload)
+      const data = await authenticatedRequest(
+        `/api/admin/structure/${estructura_id}/games`,
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }
+      )
+      console.log("✅ Juego creado exitosamente")
+      return data
+    } catch (error) {
+      console.error("❌ Error creando juego:", error)
+      throw error
+    }
+  }
+
+  // Eliminar pregunta
+  static async deleteQuestion(questionId) {
+    try {
+      console.log("🗑️ Eliminando pregunta:", questionId)
+      const data = await authenticatedRequest(`/api/admin/questions/${questionId}`, {
+        method: "DELETE",
+      })
+      console.log("✅ Pregunta eliminada exitosamente")
+      return data
+    } catch (error) {
+      console.error("❌ Error eliminando pregunta:", error)
+      throw error
+    }
+  }
+
+  // Eliminar juego
+  static async deleteGame(gameId) {
+    try {
+      console.log("🗑️ Eliminando juego:", gameId)
+      const data = await authenticatedRequest(`/api/admin/games/${gameId}`, {
+        method: "DELETE",
+      })
+      console.log("✅ Juego eliminado exitosamente")
+      return data
+    } catch (error) {
+      console.error("❌ Error eliminando juego:", error)
+      throw error
+    }
+  }
+
+  // === NUEVOS MÉTODOS PARA PREGUNTAS ===
+
+  static async updateQuestion(questionId, questionData) {
+    console.log("🔄 Actualizando pregunta:", questionId, questionData)
+    const data = await authenticatedRequest(`/api/admin/questions/${questionId}`, {
+      method: "PUT",
+      body: JSON.stringify(questionData),
+    })
+    console.log("✅ Pregunta actualizada exitosamente")
+    return data
+  }
+
+  // === NUEVOS MÉTODOS PARA JUEGOS ===
+
+  static async updateGame(gameId, gameData) {
+    console.log("🔄 Actualizando juego:", gameId, gameData)
+    const data = await authenticatedRequest(`/api/admin/games/${gameId}`, {
+      method: "PUT",
+      body: JSON.stringify(gameData),
+    })
+    console.log("✅ Juego actualizado exitosamente")
+    return data
   }
 
 }

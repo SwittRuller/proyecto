@@ -8,6 +8,11 @@ import CourseStructurePreviewModal from "../../components/CourseStructurePreview
 import StructureFormModal from "../../components/StructureFormModal"
 import ModuleResourcesModal from "../../components/ModuleResourcesModal"
 import StructureItem from "../../components/StructureItem"
+import ActivityQuestionsModal from "../../components/ActivityQuestionsModal"
+import ActivityGamesModal from "../../components/ActivityGamesModal"
+import ChooseActivityTypeModal from "../../components/ChooseActivityTypeModal";
+import AIActivityQuestionsModal from "../../components/AIActivityQuestionsModal"
+import AIActivityGamesModal from "../../components/AIActivityGamesModal"
 import { Plus, Eye } from "lucide-react"
 
 const GestionarCurso = () => {
@@ -17,20 +22,25 @@ const GestionarCurso = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [expandedItems, setExpandedItems] = useState(new Set())
-  
+
   // Estados para modales
   const [showAddModal, setShowAddModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
   const [showPreviewModal, setShowPreviewModal] = useState(false)
   const [showResourcesModal, setShowResourcesModal] = useState(false)
-  
-  // Estados para formulario
+  const [showChooseActivityType, setShowChooseActivityType] = useState(false)
+  const [showQuestionsModal, setShowQuestionsModal] = useState(false)
+  const [showGamesModal, setShowGamesModal] = useState(false)
+  const [showAIQuestionsModal, setShowAIQuestionsModal] = useState(false)
+  const [showAIGamesModal, setShowAIGamesModal] = useState(false)
+
+  // Estados para formulario de estructura
   const [selectedItem, setSelectedItem] = useState(null)
   const [selectedParent, setSelectedParent] = useState(null)
   const [itemType, setItemType] = useState("nivel")
   const [preserveScrollPosition, setPreserveScrollPosition] = useState(false)
 
-  // Estados para drag and drop
+  // Drag & drop
   const [draggedItem, setDraggedItem] = useState(null)
   const [dragOverItem, setDragOverItem] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
@@ -42,10 +52,16 @@ const GestionarCurso = () => {
     deleteStructureItem,
     reorderStructureItems,
     getCourse,
-    uploadModuleResources,
-    getModuleResources,
+    uploadStructureResources,
+    getStructureResources,
     deleteModuleResource,
     viewModuleResource,
+    createQuestion,
+    createGame,
+    updateQuestion,
+    updateGame,
+    deleteQuestion,
+    deleteGame,
   } = useCourseStructure()
 
   // Cargar datos del curso y estructura
@@ -65,7 +81,7 @@ const GestionarCurso = () => {
       setError(null)
 
       const [courseData, structureResponse] = await Promise.all([
-        getCourse(courseId), 
+        getCourse(courseId),
         getCourseStructure(courseId)
       ])
 
@@ -109,6 +125,33 @@ const GestionarCurso = () => {
       setError(err.message)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // 🆕 FUNCIÓN OPTIMIZADA PARA ACTUALIZAR SOLO UNA TAREA ESPECÍFICA
+  const updateTaskActivities = async (taskId) => {
+    try {
+      console.log("🔄 Actualizando actividades para tarea:", taskId)
+
+      // Obtener solo la estructura actualizada
+      const structureResponse = await getCourseStructure(courseId)
+
+      let newStructureData = []
+      if (structureResponse) {
+        if (structureResponse.structure) {
+          newStructureData = structureResponse.structure
+        } else if (Array.isArray(structureResponse)) {
+          newStructureData = structureResponse
+        }
+      }
+
+      // Actualizar el estado local manteniendo expansiones
+      setStructure(newStructureData)
+
+      console.log("✅ Actividades actualizadas sin pestañeo")
+    } catch (err) {
+      console.error("❌ Error actualizando actividades:", err)
+      setError(err.message)
     }
   }
 
@@ -187,11 +230,221 @@ const GestionarCurso = () => {
     setItemType("nivel")
   }
 
-  const handleAdd = (type, parent = null) => {
-    setItemType(type)
-    setSelectedParent(parent)
-    setSelectedItem(null)
-    setShowAddModal(true)
+  // ========================================
+  // 🆕 FUNCIONES OPTIMIZADAS PARA ACTIVIDADES
+  // ========================================
+
+  const handleChooseActivity = ({ type, mode }) => {
+    setShowChooseActivityType(false)
+    if (type === "preguntas") {
+      if (mode === "ia") setShowAIQuestionsModal(true)
+      else setShowQuestionsModal(true)
+    } else {
+      if (mode === "ia") setShowAIGamesModal(true)
+      else setShowGamesModal(true)
+    }
+  }
+
+  // Agregar pregunta a una tarea
+  const handleAddQuestion = (parentTask) => {
+    setSelectedParent(parentTask)
+    setSelectedItem(null) // Importante: null para crear
+    setShowQuestionsModal(true)
+  }
+
+  // Agregar juego a una tarea
+  const handleAddGame = (parentTask) => {
+    setSelectedParent(parentTask)
+    setSelectedItem(null) // Importante: null para crear
+    setShowGamesModal(true)
+  }
+
+  // Editar pregunta específica
+  const handleEditQuestion = (question) => {
+    // Encontrar la tarea padre de esta pregunta
+    const parentTask = findParentTask(question.parent_id)
+    setSelectedParent(parentTask)
+    setSelectedItem(question)
+    setShowQuestionsModal(true)
+  }
+
+  // Editar juego específico
+  const handleEditGame = (game) => {
+    // Encontrar la tarea padre de este juego
+    const parentTask = findParentTask(game.parent_id)
+    setSelectedParent(parentTask)
+    setSelectedItem(game)
+    setShowGamesModal(true)
+  }
+
+  // Función auxiliar para encontrar la tarea padre
+  const findParentTask = (taskId) => {
+    const findInStructure = (items) => {
+      for (const item of items) {
+        if (item.id === taskId) {
+          return item
+        }
+        if (item.children) {
+          const found = findInStructure(item.children)
+          if (found) return found
+        }
+      }
+      return null
+    }
+    return findInStructure(structure)
+  }
+
+  // Eliminar pregunta específica - OPTIMIZADO
+  const handleDeleteQuestion = async (question) => {
+    if (!window.confirm(`¿Estás seguro de eliminar la pregunta "${question.nombre}"?`)) {
+      return
+    }
+
+    try {
+      const realId = parseInt(question.id.replace('pregunta-', ''))
+      await deleteQuestion(realId)
+
+      // 🚀 OPTIMIZACIÓN: Solo actualizar la tarea específica
+      await updateTaskActivities(question.parent_id)
+
+      console.log("✅ Pregunta eliminada sin pestañeo")
+    } catch (err) {
+      console.error("❌ Error eliminando pregunta:", err)
+      setError(err.message)
+    }
+  }
+
+  // Eliminar juego específico - OPTIMIZADO
+  const handleDeleteGame = async (game) => {
+    if (!window.confirm(`¿Estás seguro de eliminar el juego "${game.nombre}"?`)) {
+      return
+    }
+
+    try {
+      const realId = parseInt(game.id.replace('juego-', ''))
+      await deleteGame(realId)
+
+      // 🚀 OPTIMIZACIÓN: Solo actualizar la tarea específica
+      await updateTaskActivities(game.parent_id)
+
+      console.log("✅ Juego eliminado sin pestañeo")
+    } catch (err) {
+      console.error("❌ Error eliminando juego:", err)
+      setError(err.message)
+    }
+  }
+
+  // Guardar pregunta - OPTIMIZADO
+  const handleSaveQuestion = async (questionData) => {
+    try {
+      if (selectedItem?.estructura_pregunta_id) {
+        // Actualizar pregunta existente
+        await updateQuestion(selectedItem.estructura_pregunta_id, questionData)
+      } else {
+        // Crear nueva pregunta
+        await createQuestion({
+          estructura_id: selectedParent.id,
+          ...questionData
+        })
+      }
+
+      // Cerrar modal inmediatamente
+      setShowQuestionsModal(false)
+      setSelectedItem(null)
+      setSelectedParent(null)
+
+      // 🚀 OPTIMIZACIÓN: Solo actualizar la tarea específica
+      await updateTaskActivities(selectedParent.id)
+
+      console.log("✅ Pregunta guardada sin pestañeo")
+    } catch (err) {
+      console.error("❌ Error guardando pregunta:", err)
+      setError(err.message)
+    }
+  }
+
+  // Guardar pregunta generada por IA - OPTIMIZADO
+  const handleSaveQuestionAI = async (aiConfig) => {
+    try {
+      await createQuestion({
+        estructura_id: selectedParent.id,
+        ...aiConfig,
+      })
+
+      // Cerrar modal inmediatamente
+      setShowAIQuestionsModal(false)
+      setSelectedParent(null)
+
+      // 🚀 OPTIMIZACIÓN: Solo actualizar la tarea específica
+      await updateTaskActivities(selectedParent.id)
+
+      console.log("✅ Pregunta IA guardada sin pestañeo")
+    } catch (err) {
+      console.error("❌ Error guardando pregunta IA:", err)
+      setError(err.message)
+    }
+  }
+
+  // Guardar juego - OPTIMIZADO
+  const handleSaveGame = async (gameData) => {
+    try {
+      if (selectedItem?.estructura_juego_id) {
+        // Actualizar juego existente
+        await updateGame(selectedItem.estructura_juego_id, gameData)
+      } else {
+        // Crear nuevo juego
+        await createGame({
+          estructura_id: selectedParent.id,
+          ...gameData
+        })
+      }
+
+      // Cerrar modal inmediatamente
+      setShowGamesModal(false)
+      setSelectedItem(null)
+      setSelectedParent(null)
+
+      // 🚀 OPTIMIZACIÓN: Solo actualizar la tarea específica
+      await updateTaskActivities(selectedParent.id)
+
+      console.log("✅ Juego guardado sin pestañeo")
+    } catch (err) {
+      console.error("❌ Error guardando juego:", err)
+      setError(err.message)
+    }
+  }
+
+  // Guardar juego generado por IA - OPTIMIZADO
+  const handleSaveGameAI = async (aiConfig) => {
+    try {
+      await createGame({
+        estructura_id: selectedParent.id,
+        ...aiConfig,
+      })
+
+      // Cerrar modal inmediatamente
+      setShowAIGamesModal(false)
+      setSelectedParent(null)
+
+      // 🚀 OPTIMIZACIÓN: Solo actualizar la tarea específica
+      await updateTaskActivities(selectedParent.id)
+
+      console.log("✅ Juego IA guardado sin pestañeo")
+    } catch (err) {
+      console.error("❌ Error guardando juego IA:", err)
+      setError(err.message)
+    }
+  }
+
+  // ========================================
+  // 🔧 FUNCIONES PARA ESTRUCTURA PRINCIPAL
+  // ========================================
+
+  const handleAdd = (type, parent) => {
+    setItemType(type);
+    setSelectedParent(parent);
+    setSelectedItem(null);
+    setShowAddModal(true);
   }
 
   const handleEdit = (item) => {
@@ -505,6 +758,13 @@ const GestionarCurso = () => {
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
                 canDropOn={canDropOn}
+                // Props específicas para actividades
+                onAddQuestion={handleAddQuestion}
+                onAddGame={handleAddGame}
+                onEditQuestion={handleEditQuestion}
+                onEditGame={handleEditGame}
+                onDeleteQuestion={handleDeleteQuestion}
+                onDeleteGame={handleDeleteGame}
               />
             ))}
           </div>
@@ -525,12 +785,80 @@ const GestionarCurso = () => {
         selectedParent={selectedParent}
       />
 
+      {/* Modales para Actividades */}
+      <ChooseActivityTypeModal
+        isOpen={showChooseActivityType}
+        onClose={() => setShowChooseActivityType(false)}
+        onChoose={handleChooseActivity}
+      />
+      <ActivityQuestionsModal
+        isOpen={showQuestionsModal}
+        onClose={() => {
+          setShowQuestionsModal(false)
+          setSelectedItem(null)
+          setSelectedParent(null)
+        }}
+        onSubmit={handleSaveQuestion}
+        selectedQuestion={selectedItem}
+        parentId={selectedParent?.id}
+        onSwitchToAI={() => {
+          setShowQuestionsModal(false)
+          setShowAIQuestionsModal(true)
+        }}
+      />
+
+      <AIActivityQuestionsModal
+        isOpen={showAIQuestionsModal}
+        onClose={() => {
+          setShowAIQuestionsModal(false)
+          setSelectedParent(null)
+        }}
+        onSubmit={handleSaveQuestionAI}
+        parentId={selectedParent?.id}
+        onSwitchToManual={() => {
+          setShowAIQuestionsModal(false)
+          setShowQuestionsModal(true)
+        }}
+      />
+
+      <ActivityGamesModal
+        isOpen={showGamesModal}
+        onClose={() => {
+          setShowGamesModal(false)
+          setSelectedItem(null)
+          setSelectedParent(null)
+        }}
+        onSubmit={handleSaveGame}
+        selectedGame={selectedItem}
+        parentId={selectedParent?.id}
+        onSwitchToAI={() => {
+          // cierra el modal manual y abre el de IA
+          setShowGamesModal(false)
+          setShowAIGamesModal(true)
+        }}
+      />
+
+      <AIActivityGamesModal
+        isOpen={showAIGamesModal}
+        onClose={() => {
+          setShowAIGamesModal(false)
+          setSelectedParent(null)
+        }}
+        onSubmit={handleSaveGameAI}
+        parentId={selectedParent?.id}
+        onSwitchToManual={() => {
+          // cierra el modal de IA y vuelve al manual
+          setShowAIGamesModal(false)
+          setShowGamesModal(true)
+        }}
+      />
+
       <ModuleResourcesModal
         isOpen={showResourcesModal}
         onClose={() => setShowResourcesModal(false)}
-        selectedModule={selectedItem}
-        onUploadResources={uploadModuleResources}
-        onGetModuleResources={getModuleResources}
+        selectedItem={selectedItem}
+        onUploadResources={uploadStructureResources}
+        onGetStructureResources={getStructureResources}
         onDeleteResource={deleteModuleResource}
         onViewResource={viewModuleResource}
       />
@@ -604,276 +932,6 @@ const GestionarCurso = () => {
 
         .drag-handle:hover {
           color: #666;
-        }
-
-        /* Botón de recursos */
-        .resources-button {
-          background: #7B1FA2;
-          color: white;
-          border: none;
-          padding: 6px;
-          border-radius: 6px;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-
-        .resources-button:hover {
-          background: #6A1B9A;
-        }
-
-        /* Modal de recursos */
-        .resources-modal {
-          max-width: 800px;
-          max-height: 90vh;
-        }
-
-        .resources-content {
-          padding: 24px;
-          max-height: calc(90vh - 120px);
-          overflow-y: auto;
-        }
-
-        .upload-section {
-          margin-bottom: 32px;
-          padding-bottom: 24px;
-          border-bottom: 1px solid #e9ecef;
-        }
-
-        .upload-section h3 {
-          margin: 0 0 16px 0;
-          color: #2c3e50;
-          font-size: 1.2rem;
-        }
-
-        .file-types-info {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          background: #fff3cd;
-          border: 1px solid #ffeaa7;
-          color: #856404;
-          padding: 12px;
-          border-radius: 8px;
-          margin-bottom: 16px;
-          font-size: 14px;
-        }
-
-        .file-input-container {
-          position: relative;
-          margin-bottom: 16px;
-        }
-
-        .file-input {
-          position: absolute;
-          opacity: 0;
-          width: 0;
-          height: 0;
-        }
-
-        .file-input-label {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          padding: 12px 24px;
-          background: linear-gradient(135deg, #7B1FA2, #6A1B9A);
-          color: white;
-          border-radius: 8px;
-          cursor: pointer;
-          font-weight: 600;
-          transition: all 0.2s;
-        }
-
-        .file-input-label:hover {
-          transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(123, 31, 162, 0.3);
-        }
-
-        .selected-files {
-          background: #f8f9fa;
-          border: 1px solid #e9ecef;
-          border-radius: 8px;
-          padding: 16px;
-        }
-
-        .selected-files h4 {
-          margin: 0 0 12px 0;
-          color: #2c3e50;
-          font-size: 1rem;
-        }
-
-        .files-list {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-          margin-bottom: 16px;
-        }
-
-        .file-item {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          background: white;
-          padding: 12px;
-          border-radius: 6px;
-          border: 1px solid #e9ecef;
-        }
-
-        .file-info {
-          flex: 1;
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-        }
-
-        .file-name {
-          font-weight: 500;
-          color: #2c3e50;
-          font-size: 14px;
-        }
-
-        .file-size {
-          color: #6c757d;
-          font-size: 12px;
-        }
-
-        .remove-file-btn {
-          background: #f44336;
-          color: white;
-          border: none;
-          padding: 4px;
-          border-radius: 4px;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-
-        .remove-file-btn:hover {
-          background: #d32f2f;
-        }
-
-        .upload-btn {
-          background: linear-gradient(135deg, #2E7D32, #1B5E20);
-          color: white;
-          border: none;
-          padding: 12px 24px;
-          border-radius: 8px;
-          font-weight: 600;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          transition: all 0.2s;
-        }
-
-        .upload-btn:hover:not(:disabled) {
-          transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(46, 125, 50, 0.3);
-        }
-
-        .upload-btn:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-          transform: none;
-        }
-
-        .existing-resources h3 {
-          margin: 0 0 16px 0;
-          color: #2c3e50;
-          font-size: 1.2rem;
-        }
-
-        .loading-resources {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          justify-content: center;
-          padding: 40px;
-          color: #6c757d;
-        }
-
-        .no-resources {
-          text-align: center;
-          padding: 40px;
-          color: #6c757d;
-        }
-
-        .no-resources p {
-          margin: 12px 0 0 0;
-        }
-
-        .resources-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-          gap: 16px;
-        }
-
-        .resource-card {
-          background: white;
-          border: 1px solid #e9ecef;
-          border-radius: 8px;
-          padding: 16px;
-          transition: all 0.2s;
-        }
-
-        .resource-card:hover {
-          border-color: #7B1FA2;
-          box-shadow: 0 2px 8px rgba(123, 31, 162, 0.1);
-        }
-
-        .resource-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 12px;
-        }
-
-        .resource-actions {
-          display: flex;
-          gap: 8px;
-        }
-
-        .download-btn, .delete-resource-btn {
-          background: none;
-          border: none;
-          padding: 6px;
-          border-radius: 4px;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-
-        .download-btn {
-          color: #1976D2;
-        }
-
-        .download-btn:hover {
-          background: #1976D220;
-        }
-
-        .delete-resource-btn {
-          color: #f44336;
-        }
-
-        .delete-resource-btn:hover {
-          background: #f4433620;
-        }
-
-        .resource-info {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-
-        .resource-name {
-          font-weight: 600;
-          color: #2c3e50;
-          margin: 0;
-          font-size: 14px;
-          word-break: break-word;
-        }
-
-        .resource-size, .resource-date {
-          color: #6c757d;
-          font-size: 12px;
-          margin: 0;
         }
 
         /* Resto de estilos principales */
@@ -1253,185 +1311,6 @@ const GestionarCurso = () => {
           margin-top: 8px;
         }
 
-        .modal-overlay {
-          position: fixed;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background: rgba(0, 0, 0, 0.5);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          z-index: 1000;
-          padding: 20px;
-        }
-
-        .modal-content {
-          background: white;
-          border-radius: 16px;
-          padding: 0;
-          max-width: 600px;
-          width: 100%;
-          max-height: 90vh;
-          overflow-y: auto;
-        }
-
-        .modal-header {
-          padding: 20px 24px;
-          border-bottom: 1px solid #e9ecef;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-
-        .modal-header h2 {
-          margin: 0;
-          color: #2c3e50;
-          font-size: 1.3rem;
-        }
-
-        .modal-close {
-          background: none;
-          border: none;
-          color: #6c757d;
-          cursor: pointer;
-          padding: 4px;
-          border-radius: 4px;
-          transition: all 0.2s;
-        }
-
-        .modal-close:hover {
-          background: #f8f9fa;
-          color: #2c3e50;
-        }
-
-        .structure-form {
-          padding: 24px;
-        }
-
-        .form-group {
-          margin-bottom: 16px;
-        }
-
-        .form-group label {
-          display: block;
-          margin-bottom: 6px;
-          font-weight: 600;
-          color: #2c3e50;
-          font-size: 14px;
-        }
-
-        .form-group input,
-        .form-group textarea {
-          width: 100%;
-          padding: 10px 12px;
-          border: 2px solid #e9ecef;
-          border-radius: 8px;
-          font-size: 14px;
-          transition: border-color 0.2s;
-          box-sizing: border-box;
-        }
-
-        .form-group input:focus,
-        .form-group textarea:focus {
-          outline: none;
-          border-color: #2E7D32;
-        }
-
-        .input-error {
-          border-color: #f44336 !important;
-        }
-
-        .error-text {
-          color: #f44336;
-          font-size: 12px;
-          margin-top: 4px;
-        }
-
-        .checkbox-group {
-          display: flex;
-          align-items: center;
-          margin-top: 24px;
-        }
-
-        .checkbox-label {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          cursor: pointer;
-          font-weight: 500;
-        }
-
-        .checkbox-text {
-          color: #2c3e50;
-        }
-
-        .form-actions {
-          display: flex;
-          gap: 12px;
-          justify-content: flex-end;
-          margin-top: 24px;
-          padding-top: 20px;
-          border-top: 1px solid #e9ecef;
-        }
-
-        .btn-cancel {
-          padding: 10px 20px;
-          border: 2px solid #e9ecef;
-          border-radius: 8px;
-          background: white;
-          color: #6c757d;
-          cursor: pointer;
-          font-weight: 600;
-          transition: all 0.2s;
-        }
-
-        .btn-cancel:hover {
-          border-color: #6c757d;
-          color: #2c3e50;
-        }
-
-        .btn-submit {
-          padding: 10px 20px;
-          border: none;
-          border-radius: 8px;
-          background: linear-gradient(135deg, #2E7D32, #1B5E20);
-          color: white;
-          cursor: pointer;
-          font-weight: 600;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          transition: all 0.2s;
-        }
-
-        .btn-submit:hover {
-          transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(46, 125, 50, 0.3);
-        }
-
-        .btn-submit:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-          transform: none;
-        }
-
-        .spinner {
-          width: 16px;
-          height: 16px;
-          border: 2px solid transparent;
-          border-top: 2px solid currentColor;
-          border-radius: 50%;
-          animation: spin 1s linear infinite;
-        }
-
-        @keyframes spin {
-          to {
-            transform: rotate(360deg);
-          }
-        }
-
         .error-container {
           padding: 40px 20px;
           text-align: center;
@@ -1493,14 +1372,6 @@ const GestionarCurso = () => {
           .preview-button, .add-level-button {
             flex: 1;
             justify-content: center;
-          }
-
-          .resources-grid {
-            grid-template-columns: 1fr;
-          }
-
-          .resources-modal {
-            max-width: 95vw;
           }
         }
       `}</style>

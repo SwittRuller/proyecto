@@ -104,23 +104,58 @@ export const CourseStructureProvider = ({ children }) => {
   // === FUNCIONES PARA GESTIÓN DE RECURSOS DE MÓDULOS ===
 
   // Subir recursos a un módulo
-  const uploadModuleResources = async (moduleId, files, Active) => {
-    return await CourseStructureService.uploadModuleResources(moduleId, files, Active)
+  const uploadStructureResources = async (estructuraId, files, isActive) => {
+    return await CourseStructureService.uploadStructureResources(estructuraId, files, isActive)
   }
 
-  const viewModuleResource = async (moduleId, filename) => {
-    return await CourseStructureService.viewModuleResource(moduleId, filename)
+  const viewModuleResource = async (estructuraId, filename) => {
+    return await CourseStructureService.viewModuleResource(estructuraId, filename)
   }
 
   // Obtener recursos de un módulo
-  const getModuleResources = async (moduleId) => {
-    return await CourseStructureService.getModuleResources(moduleId)
+  const getStructureResources = async (estructuraId) => {
+    return await CourseStructureService.getStructureResources(estructuraId)
   }
 
   // Eliminar recurso de un módulo
   const deleteModuleResource = async (resourceId) => {
     return await CourseStructureService.deleteModuleResource(resourceId)
   }
+  const createQuestion = async (data) => {
+    return await CourseStructureService.createQuestion(data);
+  };
+
+  const createGame = async (data) => {
+    return await CourseStructureService.createGame(data);
+  };
+
+  const deleteQuestion = async (questionId) => {
+    try {
+      return await CourseStructureService.deleteQuestion(questionId)
+    } catch (error) {
+      console.error("Error eliminando pregunta:", error)
+      throw error
+    }
+  }
+
+  const deleteGame = async (gameId) => {
+    try {
+      return await CourseStructureService.deleteGame(gameId)
+    } catch (error) {
+      console.error("Error eliminando juego:", error)
+      throw error
+    }
+  }
+
+
+  const updateQuestion = async (questionId, questionData) =>
+    await CourseStructureService.updateQuestion(questionId, questionData)
+
+
+  const updateGame = async (gameId, gameData) =>
+    await CourseStructureService.updateGame(gameId, gameData)
+
+
 
   const contextValue = {
     // Funciones básicas
@@ -145,12 +180,20 @@ export const CourseStructureProvider = ({ children }) => {
     getStructureHistory,
     restoreStructureVersion,
     // Recursos de módulos
-    uploadModuleResources,
-    getModuleResources,
+    uploadStructureResources,
+    getStructureResources,
     deleteModuleResource,
     downloadModuleResource,
     toggleResourceActivo,
     viewModuleResource,
+
+    //Funciones para preguntas
+    createQuestion,
+    createGame,
+    deleteQuestion,
+    deleteGame,
+    updateQuestion,
+    updateGame,
   }
 
   return <CourseStructureContext.Provider value={contextValue}>{children}</CourseStructureContext.Provider>

@@ -253,7 +253,6 @@ export const FuncionProvider = ({ children }) => {
       setContentTypesError(null);
 
       const result = await funcionService.getAllowedContentTypes();
-      console.log(result)
       setAllowedContentTypes(result.tipos_permitidos || []);
 
       console.log('🎯 Tipos de contenido cargados:', result.tipos_permitidos);

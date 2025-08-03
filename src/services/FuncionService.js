@@ -790,6 +790,6 @@ export const funcionService = {
       body: JSON.stringify({ valor })
     });
     return await handleResponse(response);
-  }
+  },
 
 };
