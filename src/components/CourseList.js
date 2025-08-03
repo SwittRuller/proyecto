@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useFuncion } from '../context/FuncionContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import '../CSS/CourseList.css';
 
 const CourseList = () => {
@@ -9,6 +10,7 @@ const CourseList = () => {
   const { currentRole } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const navigate = useNavigate();
   // Estados mejorados para búsqueda
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
@@ -20,11 +22,6 @@ const CourseList = () => {
   const isAdmin = currentRole === 'administrador';
   const isTeacher = currentRole === 'docente';
   const isStudent = currentRole === 'estudiante';
-
-  // Función simple para obtener color del curso
-  const getCourseColor = useCallback(() => {
-    return '4CAF50'; // Color verde para todos los cursos
-  }, []);
 
   // Función para determinar el estado del estudiante
   const getStudentStatus = (estado) => {
@@ -56,7 +53,7 @@ const CourseList = () => {
         console.warn('⚠️ Rol no reconocido, usando vista de estudiante por defecto');
         data = await fetchStudentCourses({ page, limit: coursesPerPage });
       }
-      
+
       const transformedCourses = data.map(course => {
         const courseData = course.curso || course;
 
@@ -119,7 +116,6 @@ const CourseList = () => {
     isTeacher,
     isStudent,
     coursesPerPage,
-    getCourseColor,
     fetchCourses,
     fetchTeacherCourses,
     fetchStudentCourses
@@ -303,6 +299,7 @@ const CourseList = () => {
           paginatedCourses.map(course => {
             const studentStatus = isStudent ? getStudentStatus(course.enrollmentStatus) : null;
 
+            const newLocal = course.enrollmentStatus === 'completado' || course.enrollmentStatus === 'retirado';
             return (
               <div key={course.id} className={`course-card ${course.featured ? 'featured' : ''} ${!course.active ? 'inactive' : ''} ${studentStatus ? 'enrolled' : ''}`}>
                 {course.featured && <div className="featured-badge">Destacado</div>}
@@ -477,7 +474,8 @@ const CourseList = () => {
                         </div>
                         <button
                           className="enroll-btn student-btn"
-                          disabled={course.enrollmentStatus === 'completado' || course.enrollmentStatus === 'retirado'}
+                          onClick={() => navigate(`/curso/${course.code}`)}
+                          disabled={newLocal}
                         >
                           {course.enrollmentStatus === 'activo' ? 'Continuar' :
                             course.enrollmentStatus === 'completado' ? 'Completado' :
