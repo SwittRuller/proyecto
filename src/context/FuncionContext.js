@@ -328,6 +328,9 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.updateSystemConfiguration(clave, valor);
   };
 
+  const getCourseStructureStudent = async (courseId) => {
+    return await funcionService.getCourseStructureStudent(courseId)
+  }
 
   // === EFECTO PARA CARGAR DATOS INICIALES ===
   useEffect(() => {
@@ -407,6 +410,7 @@ export const FuncionProvider = ({ children }) => {
 
       // Funciones de utilidad
       isContentTypeAllowed: canHaveContent, // Alias más claro
+      getCourseStructureStudent,
     }}>
       {children}
     </FuncionContext.Provider>

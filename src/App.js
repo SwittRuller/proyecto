@@ -82,6 +82,11 @@ const App = () => {
                   }
                 />
 
+                <Route path="/curso/:codigoCurso" element={<CursoDetalle />} />
+                <Route path="/curso/:codigoCurso/tarea/:structureId" element={<CursoDetalle />} />
+
+
+
                 {/* Rutas de Administración - Solo para admins */}
                 <Route
                   path="/admin"

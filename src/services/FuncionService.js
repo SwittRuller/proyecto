@@ -792,4 +792,13 @@ export const funcionService = {
     return await handleResponse(response);
   },
 
+  async getCourseStructureStudent(courseId) {
+  const response = await fetch(`${API_BASE}/api/courses/${courseId}/structure`, {
+    method: 'GET',
+    headers: getHeaders()
+  });
+  return await handleResponse(response);
+  },
+
+
 };
