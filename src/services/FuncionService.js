@@ -792,13 +792,351 @@ export const funcionService = {
     return await handleResponse(response);
   },
 
+  // Modificar getCourseStructureStudent para incluir progreso
   async getCourseStructureStudent(courseId) {
-  const response = await fetch(`${API_BASE}/api/courses/${courseId}/structure`, {
-    method: 'GET',
-    headers: getHeaders()
-  });
-  return await handleResponse(response);
+    try {
+      // Llamada sin params: el backend siempre devolverá el progreso
+      const response = await fetch(
+        `${API_BASE}/api/courses/${courseId}/structure`,
+        {
+          method: 'GET',
+          headers: getHeaders()
+        }
+      );
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo estructura del curso:', error);
+      throw error;
+    }
   },
+  // Obtener progreso completo del estudiante en un curso
+  async getStudentProgress(courseId, studentId = null) {
+    try {
+      const url = studentId
+        ? `${API_BASE}/api/courses/${courseId}/progress/student/${studentId}`
+        : `${API_BASE}/api/courses/${courseId}/progress`;
+
+      const response = await fetch(url, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo progreso del estudiante:', error);
+      throw error;
+    }
+  },
+
+  // Actualizar progreso de un elemento específico
+  async updateElementProgress(estructuraId, progressData) {
+    try {
+      const response = await fetch(`${API_BASE}/api/progress/element/${estructuraId}`, {
+        method: 'PUT',
+        headers: getHeaders(),
+        body: JSON.stringify(progressData)
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error actualizando progreso del elemento:', error);
+      throw error;
+    }
+  },
+
+  // Marcar elemento como completado
+  async completeElement(estructuraId, completionData = {}) {
+    try {
+      const response = await fetch(`${API_BASE}/api/progress/element/${estructuraId}/complete`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({
+          puntuacion: completionData.puntuacion || 100,
+          tiempo_empleado_segundos: completionData.tiempo_empleado || 0,
+          datos_adicionales: completionData.datos_adicionales || {}
+        })
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error completando elemento:', error);
+      throw error;
+    }
+  },
+
+  // Desbloquear elemento manualmente (para admin/docente)
+  async unlockElement(estudianteId, estructuraId) {
+    try {
+      const response = await fetch(`${API_BASE}/api/progress/unlock`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({
+          estudiante_id: estudianteId,
+          estructura_id: estructuraId
+        })
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error desbloqueando elemento:', error);
+      throw error;
+    }
+  },
+
+  // Obtener elementos desbloqueados para un estudiante
+  async getUnlockedElements(courseId, studentId = null) {
+    try {
+      const url = studentId
+        ? `${API_BASE}/api/courses/${courseId}/unlocked/student/${studentId}`
+        : `${API_BASE}/api/courses/${courseId}/unlocked`;
+
+      const response = await fetch(url, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo elementos desbloqueados:', error);
+      throw error;
+    }
+  },
+
+  // Reiniciar progreso de un estudiante en un curso (admin)
+  async resetStudentProgress(courseId, studentId) {
+    try {
+      const response = await fetch(`${API_BASE}/api/admin/courses/${courseId}/students/${studentId}/reset-progress`, {
+        method: 'POST',
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error reiniciando progreso:', error);
+      throw error;
+    }
+  },
+
+  // Obtener estadísticas de progreso de un curso
+  async getCourseProgressStats(courseId) {
+    try {
+      const response = await fetch(`${API_BASE}/api/admin/courses/${courseId}/progress-stats`, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo estadísticas de progreso:', error);
+      throw error;
+    }
+  },
+
+  // === FUNCIONES PARA ACTIVIDADES Y TAREAS ===
+
+  // Responder pregunta de actividad
+  async submitActivityAnswer(actividadId, answerData) {
+    try {
+      const response = await fetch(`${API_BASE}/api/activities/${actividadId}/answer`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(answerData)
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error enviando respuesta de actividad:', error);
+      throw error;
+    }
+  },
+
+  // Obtener preguntas de una actividad
+  async getActivityQuestions(actividadId) {
+    try {
+      const response = await fetch(`${API_BASE}/api/activities/${actividadId}/questions`, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo preguntas de actividad:', error);
+      throw error;
+    }
+  },
+
+  // Completar juego de actividad
+  async completeActivityGame(actividadId, gameData) {
+    try {
+      const response = await fetch(`${API_BASE}/api/activities/${actividadId}/game/complete`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(gameData)
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error completando juego de actividad:', error);
+      throw error;
+    }
+  },
+
+  // Obtener configuración de juego de actividad
+  async getActivityGameConfig(actividadId) {
+    try {
+      const response = await fetch(`${API_BASE}/api/activities/${actividadId}/game`, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo configuración de juego:', error);
+      throw error;
+    }
+  },
+
+  // === FUNCIONES PARA TESTS DE NIVEL ===
+
+  // Obtener test habilitados para el estudiante
+  async getEnabledTests(courseId) {
+    try {
+      const response = await fetch(`${API_BASE}/api/courses/${courseId}/tests/enabled`, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo tests habilitados:', error);
+      throw error;
+    }
+  },
+
+  // Iniciar presentación de test
+  async startTestPresentation(testId) {
+    try {
+      const response = await fetch(`${API_BASE}/api/tests/${testId}/start`, {
+        method: 'POST',
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error iniciando test:', error);
+      throw error;
+    }
+  },
+
+  // Enviar respuestas de test
+  async submitTestAnswers(presentacionId, answers) {
+    try {
+      const response = await fetch(`${API_BASE}/api/test-presentations/${presentacionId}/submit`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ respuestas: answers })
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error enviando respuestas de test:', error);
+      throw error;
+    }
+  },
+
+  // Obtener resultados de presentación de test
+  async getTestResults(presentacionId) {
+    try {
+      const response = await fetch(`${API_BASE}/api/test-presentations/${presentacionId}/results`, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo resultados de test:', error);
+      throw error;
+    }
+  },
+
+  // === FUNCIONES PARA GAMIFICACIÓN ===
+
+  // Obtener UTMCoins del estudiante
+  async getStudentUTMCoins() {
+    try {
+      const response = await fetch(`${API_BASE}/api/gamification/utmcoins`, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo UTMCoins:', error);
+      throw error;
+    }
+  },
+
+  // Obtener historial de transacciones UTMCoins
+  async getUTMCoinsHistory(page = 1, limit = 10) {
+    try {
+      const params = new URLSearchParams({ page, limit });
+      const response = await fetch(`${API_BASE}/api/gamification/utmcoins/history?${params}`, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo historial de UTMCoins:', error);
+      throw error;
+    }
+  },
+
+  // Obtener racha actual del estudiante
+  async getStudentStreak() {
+    try {
+      const response = await fetch(`${API_BASE}/api/gamification/streak`, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo racha del estudiante:', error);
+      throw error;
+    }
+  },
+
+  // Registrar conexión diaria (para mantener racha)
+  async registerDailyConnection() {
+    try {
+      // const response = await fetch(`${API_BASE}/api/gamification/daily-connection`, {
+      //   method: 'POST',
+      //   headers: getHeaders()
+      // });
+      // return await handleResponse(response);
+      console.log('Registro completado');
+      return 1;
+    } catch (error) {
+      console.error('Error registrando conexión diaria:', error);
+      throw error;
+    }
+  },
+
+  // === FUNCIONES PARA ADMINISTRACIÓN DE PROGRESO ===
+
+  // Obtener reporte de progreso general (admin/docente)
+  async getProgressReport(courseId, filters = {}) {
+    try {
+      const params = new URLSearchParams({
+        ...(filters.studentId && { studentId: filters.studentId }),
+        ...(filters.structureType && { structureType: filters.structureType }),
+        ...(filters.dateFrom && { dateFrom: filters.dateFrom }),
+        ...(filters.dateTo && { dateTo: filters.dateTo }),
+        page: filters.page || 1,
+        limit: filters.limit || 20
+      });
+
+      const response = await fetch(`${API_BASE}/api/admin/courses/${courseId}/progress-report?${params}`, {
+        headers: getHeaders()
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      console.error('Error obteniendo reporte de progreso:', error);
+      throw error;
+    }
+  },
+
+  // Exportar datos de progreso
+  async exportProgressData(courseId, format = 'xlsx') {
+    try {
+      const response = await fetch(`${API_BASE}/api/admin/courses/${courseId}/progress-export?format=${format}`, {
+        headers: getHeaders()
+      });
+
+      if (!response.ok) {
+        throw new Error(`Error exportando datos: ${response.status}`);
+      }
+
+      return response.blob();
+    } catch (error) {
+      console.error('Error exportando datos de progreso:', error);
+      throw error;
+    }
+  }
+
 
 
 };

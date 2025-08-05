@@ -1,5 +1,5 @@
 // src/context/FuncionContext.jsx
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { funcionService } from '../services/FuncionService';
 
 const FuncionContext = createContext();
@@ -10,12 +10,19 @@ export const FuncionProvider = ({ children }) => {
   const [allStructureTypes, setAllStructureTypes] = useState([]);
   const [contentTypesLoading, setContentTypesLoading] = useState(true);
   const [contentTypesError, setContentTypesError] = useState(null);
+  // === Nuevas estados === 
+  const [studentProgress, setStudentProgress] = useState({});
+  const [utmCoins, setUTMCoins] = useState(null);
+  const [studentStreak, setStudentStreak] = useState(null);
+  const [progressLoading, setProgressLoading] = useState(false);
+
+
   // === FUNCIONES EXISTENTES ===
 
   // Admin: todos los cursos
-  const fetchCourses = async (params) => {
+  const fetchCourses = useCallback(async (params) => {
     return await funcionService.fetchCourses(params);
-  };
+  }, []);
 
   // Estudiante: solo cursos inscritos
   const fetchStudentCourses = async (params) => {
@@ -328,9 +335,27 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.updateSystemConfiguration(clave, valor);
   };
 
-  const getCourseStructureStudent = async (courseId) => {
-    return await funcionService.getCourseStructureStudent(courseId)
-  }
+  // === Función modificada getCourseStructureStudent ===
+  const getCourseStructureStudent = useCallback(async (courseId, includeProgress = true) => {
+    try {
+      const result = await funcionService.getCourseStructureStudent(courseId);
+      // Actualizar estado local de progreso si viene
+      if (includeProgress && result.progress) {
+        const progressMap = {};
+        result.progress.forEach(p => {
+          progressMap[p.estructura_id] = p;
+        });
+        setStudentProgress(prev => ({
+          ...prev,
+          [courseId]: progressMap
+        }));
+      }
+      return result;
+    } catch (error) {
+      console.error('Error obteniendo estructura:', error);
+      throw error;
+    }
+  }, []);
 
   // === EFECTO PARA CARGAR DATOS INICIALES ===
   useEffect(() => {
@@ -338,7 +363,320 @@ export const FuncionProvider = ({ children }) => {
     loadAllowedContentTypes();
     loadAllStructureTypes();
   }, []);
-  
+
+  // === FUNCIONES PARA GESTIÓN DE PROGRESO ===
+
+  // Obtener progreso del estudiante en un curso
+  const getStudentProgress = async (courseId, studentId = null) => {
+    try {
+      setProgressLoading(true);
+      const result = await funcionService.getStudentProgress(courseId, studentId);
+
+      // Actualizar estado local del progreso
+      if (result.progress) {
+        const progressMap = {};
+        result.progress.forEach(p => {
+          progressMap[p.estructura_id] = p;
+        });
+        setStudentProgress(prev => ({
+          ...prev,
+          [courseId]: progressMap
+        }));
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Error obteniendo progreso:', error);
+      throw error;
+    } finally {
+      setProgressLoading(false);
+    }
+  };
+
+  // Actualizar progreso de elemento
+  const updateElementProgress = async (estructuraId, progressData) => {
+    try {
+      const result = await funcionService.updateElementProgress(estructuraId, progressData);
+
+      // Actualizar estado local si es exitoso
+      if (result.success) {
+        setStudentProgress(prev => {
+          const updated = { ...prev };
+          Object.keys(updated).forEach(courseId => {
+            if (updated[courseId][estructuraId]) {
+              updated[courseId][estructuraId] = {
+                ...updated[courseId][estructuraId],
+                ...progressData
+              };
+            }
+          });
+          return updated;
+        });
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Error actualizando progreso:', error);
+      throw error;
+    }
+  };
+
+  // Completar elemento
+  const completeElement = async (estructuraId, completionData = {}) => {
+    try {
+      const result = await funcionService.completeElement(estructuraId, completionData);
+
+      // Actualizar estado local
+      if (result.success) {
+        setStudentProgress(prev => {
+          const updated = { ...prev };
+          Object.keys(updated).forEach(courseId => {
+            if (updated[courseId][estructuraId]) {
+              updated[courseId][estructuraId] = {
+                ...updated[courseId][estructuraId],
+                completado: true,
+                fecha_completado: new Date().toISOString(),
+                porcentaje_completado: 100,
+                ...completionData
+              };
+            }
+          });
+          return updated;
+        });
+
+        // Refrescar UTMCoins si se completó algo
+        await refreshUTMCoins();
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Error completando elemento:', error);
+      throw error;
+    }
+  };
+
+  // Desbloquear elemento (admin/docente)
+  const unlockElement = async (estudianteId, estructuraId) => {
+    return await funcionService.unlockElement(estudianteId, estructuraId);
+  };
+
+  // Obtener elementos desbloqueados
+  const getUnlockedElements = async (courseId, studentId = null) => {
+    return await funcionService.getUnlockedElements(courseId, studentId);
+  };
+
+  // Reiniciar progreso (admin)
+  const resetStudentProgress = async (courseId, studentId) => {
+    try {
+      const result = await funcionService.resetStudentProgress(courseId, studentId);
+
+      // Limpiar progreso local para este curso
+      if (result.success) {
+        setStudentProgress(prev => {
+          const updated = { ...prev };
+          delete updated[courseId];
+          return updated;
+        });
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Error reiniciando progreso:', error);
+      throw error;
+    }
+  };
+
+  // Obtener estadísticas de progreso de curso
+  const getCourseProgressStats = async (courseId) => {
+    return await funcionService.getCourseProgressStats(courseId);
+  };
+
+  // === FUNCIONES PARA ACTIVIDADES ===
+
+  // Responder pregunta de actividad
+  const submitActivityAnswer = async (actividadId, answerData) => {
+    try {
+      const result = await funcionService.submitActivityAnswer(actividadId, answerData);
+
+      // Si la respuesta fue correcta, actualizar progreso local
+      if (result.correcto) {
+        // Aquí podrías disparar una actualización del progreso
+        // o esperar a que el backend lo maneje automáticamente
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Error enviando respuesta:', error);
+      throw error;
+    }
+  };
+
+  // Obtener preguntas de actividad
+  const getActivityQuestions = async (actividadId) => {
+    return await funcionService.getActivityQuestions(actividadId);
+  };
+
+  // Completar juego de actividad
+  const completeActivityGame = async (actividadId, gameData) => {
+    try {
+      const result = await funcionService.completeActivityGame(actividadId, gameData);
+
+      // Actualizar progreso si el juego se completó exitosamente
+      if (result.completado) {
+        await refreshUTMCoins();
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Error completando juego:', error);
+      throw error;
+    }
+  };
+
+  // Obtener configuración de juego
+  const getActivityGameConfig = async (actividadId) => {
+    return await funcionService.getActivityGameConfig(actividadId);
+  };
+
+  // === FUNCIONES PARA TESTS ===
+
+  // Obtener tests habilitados
+  const getEnabledTests = async (courseId) => {
+    return await funcionService.getEnabledTests(courseId);
+  };
+
+  // Iniciar test
+  const startTestPresentation = async (testId) => {
+    return await funcionService.startTestPresentation(testId);
+  };
+
+  // Enviar respuestas de test
+  const submitTestAnswers = async (presentacionId, answers) => {
+    return await funcionService.submitTestAnswers(presentacionId, answers);
+  };
+
+  // Obtener resultados de test
+  const getTestResults = async (presentacionId) => {
+    return await funcionService.getTestResults(presentacionId);
+  };
+
+  // === FUNCIONES PARA GAMIFICACIÓN ===
+
+  // Obtener UTMCoins del estudiante
+  const getStudentUTMCoins = async () => {
+    try {
+      const result = await funcionService.getStudentUTMCoins();
+      setUTMCoins(result.utmcoins);
+      return result;
+    } catch (error) {
+      console.error('Error obteniendo UTMCoins:', error);
+      throw error;
+    }
+  };
+
+  // Refrescar UTMCoins (función auxiliar)
+  const refreshUTMCoins = async () => {
+    try {
+      await getStudentUTMCoins();
+    } catch (error) {
+      console.error('Error refrescando UTMCoins:', error);
+    }
+  };
+
+  // Obtener historial de UTMCoins
+  const getUTMCoinsHistory = async (page = 1, limit = 10) => {
+    return await funcionService.getUTMCoinsHistory(page, limit);
+  };
+
+  // Obtener racha del estudiante
+  const getStudentStreak = async () => {
+    try {
+      const result = await funcionService.getStudentStreak();
+      setStudentStreak(result.racha);
+      return result;
+    } catch (error) {
+      console.error('Error obteniendo racha:', error);
+      throw error;
+    }
+  };
+
+  // Registrar conexión diaria
+  const registerDailyConnection = async () => {
+    try {
+      const result = await funcionService.registerDailyConnection();
+
+      // Actualizar racha si cambió
+      if (result.racha_actualizada) {
+        await getStudentStreak();
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Error registrando conexión:', error);
+      throw error;
+    }
+  };
+
+  // === FUNCIONES ADMINISTRATIVAS ===
+
+  // Obtener reporte de progreso
+  const getProgressReport = async (courseId, filters = {}) => {
+    return await funcionService.getProgressReport(courseId, filters);
+  };
+
+  // Exportar datos de progreso
+  const exportProgressData = async (courseId, format = 'xlsx') => {
+    return await funcionService.exportProgressData(courseId, format);
+  };
+
+  // === FUNCIONES DE UTILIDAD ===
+
+  // Verificar si un elemento está completado
+  const isElementCompleted = (courseId, estructuraId) => {
+    return studentProgress[courseId]?.[estructuraId]?.completado || false;
+  };
+
+  // Verificar si un elemento está desbloqueado
+  const isElementUnlocked = (courseId, estructuraId) => {
+    return studentProgress[courseId]?.[estructuraId]?.desbloqueado || false;
+  };
+
+  // Obtener porcentaje de progreso de un elemento
+  const getElementProgress = (courseId, estructuraId) => {
+    return studentProgress[courseId]?.[estructuraId]?.porcentaje_completado || 0;
+  };
+
+  // Obtener progreso de actividades en una tarea
+  const getTaskActivityProgress = (courseId, tareaId, actividades = []) => {
+    if (!actividades.length) return { completed: 0, total: 0 };
+
+    const completed = actividades.filter(actividad =>
+      isElementCompleted(courseId, actividad.id)
+    ).length;
+
+    return { completed, total: actividades.length };
+  };
+
+  // Limpiar datos de progreso (logout)
+  const clearProgressData = () => {
+    setStudentProgress({});
+    setUTMCoins(null);
+    setStudentStreak(null);
+  };
+
+  // Inicializar datos del estudiante (al hacer login)
+  const initializeStudentData = useCallback(async () => {
+    try {
+      await Promise.all([
+        getStudentUTMCoins(),
+        getStudentStreak(),
+        registerDailyConnection()
+      ]);
+    } catch (error) {
+      console.error('Error inicializando datos del estudiante:', error);
+    }
+  }, [getStudentUTMCoins, getStudentStreak, registerDailyConnection]);
+
 
   return (
     <FuncionContext.Provider value={{
@@ -411,6 +749,52 @@ export const FuncionProvider = ({ children }) => {
       // Funciones de utilidad
       isContentTypeAllowed: canHaveContent, // Alias más claro
       getCourseStructureStudent,
+
+      // Funciones de progreso
+      getStudentProgress,
+      updateElementProgress,
+      completeElement,
+      unlockElement,
+      getUnlockedElements,
+      resetStudentProgress,
+      getCourseProgressStats,
+
+      // Funciones de actividades
+      submitActivityAnswer,
+      getActivityQuestions,
+      completeActivityGame,
+      getActivityGameConfig,
+
+      // Funciones de tests
+      getEnabledTests,
+      startTestPresentation,
+      submitTestAnswers,
+      getTestResults,
+
+      // Funciones de gamificación
+      getStudentUTMCoins,
+      refreshUTMCoins,
+      getUTMCoinsHistory,
+      getStudentStreak,
+      registerDailyConnection,
+
+      // Funciones administrativas
+      getProgressReport,
+      exportProgressData,
+
+      // Funciones de utilidad
+      isElementCompleted,
+      isElementUnlocked,
+      getElementProgress,
+      getTaskActivityProgress,
+      clearProgressData,
+      initializeStudentData,
+      // Estados
+      studentProgress,
+      utmCoins,
+      studentStreak,
+      progressLoading,
+
     }}>
       {children}
     </FuncionContext.Provider>
