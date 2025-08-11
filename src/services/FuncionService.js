@@ -1135,8 +1135,137 @@ export const funcionService = {
       console.error('Error exportando datos de progreso:', error);
       throw error;
     }
-  }
+  },
 
+  // === EXÁMENES ===
+  async fetchExams({ page = 1, limit = 20, search = '', curso_id = '', activo = '' } = {}) {
+    const params = new URLSearchParams({
+      page, limit,
+      ...(search && { search }),
+      ...(curso_id && { curso_id }),
+      ...(activo !== '' && { activo })
+    });
+    const response = await fetch(`${API_BASE}/api/exams?${params.toString()}`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
+
+  async createExam(examData) {
+    const response = await fetch(`${API_BASE}/api/exams`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(examData)
+    });
+    return await handleResponse(response);
+  },
+
+  async updateExam(id, examData) {
+    const response = await fetch(`${API_BASE}/api/exams/${id}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(examData)
+    });
+    return await handleResponse(response);
+  },
+
+  async deleteExam(id) {
+    const response = await fetch(`${API_BASE}/api/exams/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders()
+    });
+    if (!response.ok) {
+      if (response.status === 401) throw new Error('Token expirado o inválido');
+      if (response.status === 403) throw new Error('No tienes permisos para esta acción');
+      if (response.status === 404) throw new Error('Examen no encontrado');
+      throw new Error(`Error al eliminar examen: ${response.status}`);
+    }
+    return { success: true };
+  },
+
+  // === PREGUNTAS DEL EXAMEN ===
+  async fetchExamQuestions(examId) {
+    const response = await fetch(`${API_BASE}/api/exams/${examId}/questions`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response); // devuelve []
+  },
+
+  async addCustomExamQuestion(examId, payload) {
+    // payload: { pregunta, tipo_pregunta, opciones, respuesta_correcta, explicacion, nivel_dificultad, puntos, orden? }
+    const response = await fetch(`${API_BASE}/api/exams/${examId}/questions`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return await handleResponse(response);
+  },
+
+  async cloneExamQuestion(examId, payload) {
+    // payload: { fuente: 'estructura_preguntas'|'juego_item', fuente_id, puntos?, orden? }
+    const response = await fetch(`${API_BASE}/api/exams/${examId}/questions/clone`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return await handleResponse(response);
+  },
+  // ⬅️ NUEVO: actualizar pregunta del examen
+  async updateExamQuestion(examId, questionId, payload) {
+    const r = await fetch(`${API_BASE}/api/exams/${examId}/questions/${questionId}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(r);
+  },
+
+  async deleteExamQuestion(examId, questionId) {
+    const response = await fetch(`${API_BASE}/api/exams/${examId}/questions/${questionId}`, {
+      method: 'DELETE',
+      headers: getHeaders()
+    });
+    if (!response.ok) {
+      if (response.status === 404) throw new Error('Pregunta no encontrada');
+      throw new Error(`Error al eliminar pregunta: ${response.status}`);
+    }
+    return { success: true };
+  },
+  // === BÚSQUEDA DE PREGUNTAS FUENTE PARA CLONAR ===
+  async browseStructureQuestions(params = {}) {
+    const qs = new URLSearchParams(
+      Object.entries(params).reduce((acc, [k, v]) => {
+        if (v !== undefined && v !== null && v !== '') acc[k] = v;
+        return acc;
+      }, {})
+    );
+    const res = await fetch(`${API_BASE}/api/exams/sources/estructura_preguntas?` + qs.toString(), {
+      headers: getHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  // Meta para selects de Nivel/Módulo
+  async browseStructureMeta() {
+    const res = await fetch(`${API_BASE}/api/exams/sources/estructura_meta`, {
+      headers: getHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  async browseGameItemQuestions({ page = 1, limit = 10, search = '', tipo = '', nivel = '', juegoId = '' }) {
+    const params = new URLSearchParams({
+      page, limit,
+      ...(search && { search }),
+      ...(tipo && { tipo }),
+      ...(nivel && { nivel }),
+      ...(juegoId && { juegoId }),
+    });
+    const response = await fetch(`${API_BASE}/api/exams/sources/juego_items?${params.toString()}`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
 
 
 };

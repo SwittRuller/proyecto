@@ -8,8 +8,6 @@ export const FuncionProvider = ({ children }) => {
 
   const [allowedContentTypes, setAllowedContentTypes] = useState([]);
   const [allStructureTypes, setAllStructureTypes] = useState([]);
-  const [contentTypesLoading, setContentTypesLoading] = useState(true);
-  const [contentTypesError, setContentTypesError] = useState(null);
   // === Nuevas estados === 
   const [studentProgress, setStudentProgress] = useState({});
   const [utmCoins, setUTMCoins] = useState(null);
@@ -221,11 +219,50 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.updateExamSchedule(scheduleId, updateData);
   };
 
+
+  // 1) Definiciones (arriba, junto a las otras):
+  const fetchExams = async (params) => {
+    return await funcionService.fetchExams(params);
+  };
+  const createExam = async (examData) => {
+    return await funcionService.createExam(examData);
+  };
+  const updateExam = async (id, examData) => {
+    return await funcionService.updateExam(id, examData);
+  };
+  const deleteExam = async (id) => {
+    return await funcionService.deleteExam(id);
+  };
+
+  // Preguntas del examen
+  const fetchExamQuestions = async (examId) => {
+    return await funcionService.fetchExamQuestions(examId);
+  };
+  const addCustomExamQuestion = async (examId, payload) => {
+    return await funcionService.addCustomExamQuestion(examId, payload);
+  };
+  const cloneExamQuestion = async (examId, payload) => {
+    return await funcionService.cloneExamQuestion(examId, payload);
+  };
+
+  const updateExamQuestion = async (examId, questionId, payload) => {
+    return await funcionService.updateExamQuestion(examId, questionId, payload);
+  };
+  const deleteExamQuestion = async (examId, preguntaId) => {
+    return await funcionService.deleteExamQuestion(examId, preguntaId);
+  };
   // Eliminar horario de examen
   const deleteExamSchedule = async (scheduleId) => {
     return await funcionService.deleteExamSchedule(scheduleId);
   };
 
+  const browseStructureQuestions = async (params) => funcionService.browseStructureQuestions(params);
+  const browseStructureMeta = async () => funcionService.browseStructureMeta();
+
+
+  const browseGameItemQuestions = async (params) => {
+    return await funcionService.browseGameItemQuestions(params);
+  };
   // === FUNCIONES PARA GESTIÓN DE ESTUDIANTES EN EXÁMENES ===
 
   // Obtener estudiantes agendados para un horario específico
@@ -256,8 +293,6 @@ export const FuncionProvider = ({ children }) => {
   // Cargar tipos de contenido permitidos
   const loadAllowedContentTypes = async () => {
     try {
-      setContentTypesLoading(true);
-      setContentTypesError(null);
 
       const result = await funcionService.getAllowedContentTypes();
       setAllowedContentTypes(result.tipos_permitidos || []);
@@ -265,11 +300,9 @@ export const FuncionProvider = ({ children }) => {
       console.log('🎯 Tipos de contenido cargados:', result.tipos_permitidos);
     } catch (error) {
       console.error('❌ Error cargando tipos de contenido:', error);
-      setContentTypesError(error.message);
       // Fallback a valores por defecto
       setAllowedContentTypes(['modulo']);
     } finally {
-      setContentTypesLoading(false);
     }
   };
 
@@ -288,8 +321,6 @@ export const FuncionProvider = ({ children }) => {
   // Actualizar tipos de contenido permitidos
   const updateAllowedContentTypes = async (nuevos_tipos) => {
     try {
-      setContentTypesLoading(true);
-
       const result = await funcionService.updateAllowedContentTypes(nuevos_tipos);
 
       // Actualizar el estado local inmediatamente
@@ -301,7 +332,7 @@ export const FuncionProvider = ({ children }) => {
       console.error('❌ Error actualizando tipos de contenido:', error);
       throw error;
     } finally {
-      setContentTypesLoading(false);
+
     }
   };
 
@@ -563,7 +594,7 @@ export const FuncionProvider = ({ children }) => {
   // === FUNCIONES PARA GAMIFICACIÓN ===
 
   // Obtener UTMCoins del estudiante
-  const getStudentUTMCoins = async () => {
+  const getStudentUTMCoins = useCallback(async () => {
     try {
       const result = await funcionService.getStudentUTMCoins();
       setUTMCoins(result.utmcoins);
@@ -572,16 +603,16 @@ export const FuncionProvider = ({ children }) => {
       console.error('Error obteniendo UTMCoins:', error);
       throw error;
     }
-  };
+  }, []);
 
   // Refrescar UTMCoins (función auxiliar)
-  const refreshUTMCoins = async () => {
+  const refreshUTMCoins = useCallback(async () => {
     try {
       await getStudentUTMCoins();
     } catch (error) {
       console.error('Error refrescando UTMCoins:', error);
     }
-  };
+  }, [getStudentUTMCoins]);
 
   // Obtener historial de UTMCoins
   const getUTMCoinsHistory = async (page = 1, limit = 10) => {
@@ -589,7 +620,7 @@ export const FuncionProvider = ({ children }) => {
   };
 
   // Obtener racha del estudiante
-  const getStudentStreak = async () => {
+  const getStudentStreak = useCallback(async () => {
     try {
       const result = await funcionService.getStudentStreak();
       setStudentStreak(result.racha);
@@ -598,10 +629,9 @@ export const FuncionProvider = ({ children }) => {
       console.error('Error obteniendo racha:', error);
       throw error;
     }
-  };
-
+  }, []);
   // Registrar conexión diaria
-  const registerDailyConnection = async () => {
+  const registerDailyConnection = useCallback(async () => {
     try {
       const result = await funcionService.registerDailyConnection();
 
@@ -615,7 +645,7 @@ export const FuncionProvider = ({ children }) => {
       console.error('Error registrando conexión:', error);
       throw error;
     }
-  };
+  }, [getStudentStreak]);
 
   // === FUNCIONES ADMINISTRATIVAS ===
 
@@ -670,12 +700,13 @@ export const FuncionProvider = ({ children }) => {
       await Promise.all([
         getStudentUTMCoins(),
         getStudentStreak(),
-        registerDailyConnection()
+        registerDailyConnection(),
       ]);
     } catch (error) {
       console.error('Error inicializando datos del estudiante:', error);
     }
   }, [getStudentUTMCoins, getStudentStreak, registerDailyConnection]);
+
 
 
   return (
@@ -729,6 +760,21 @@ export const FuncionProvider = ({ children }) => {
       createExamSchedule,
       updateExamSchedule,
       deleteExamSchedule,
+      // === Exámenes ===
+      fetchExams,
+      createExam,
+      updateExam,
+      deleteExam,
+
+      // === Preguntas de examen ===
+      fetchExamQuestions,
+      addCustomExamQuestion,
+      cloneExamQuestion,
+      deleteExamQuestion,
+      updateExamQuestion,
+      browseStructureQuestions,
+      browseStructureMeta,
+      browseGameItemQuestions,
 
       // Funciones para estudiantes en exámenes
       fetchExamStudents,
