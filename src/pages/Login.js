@@ -68,7 +68,8 @@ const Login = () => {
     setErrors({});
     
     try {
-      await login(formData.email, formData.password);
+      const Hola = await login(formData.email, formData.password);
+      console.log("Token: " + JSON.stringify(Hola))
       // El contexto se encarga de la redirección
     } catch (error) {
       console.error('Error en handleSubmit:', error);

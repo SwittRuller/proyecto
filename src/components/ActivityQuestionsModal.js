@@ -1,5 +1,5 @@
 // src/components/ActivityQuestionsModal.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { X, Plus, Trash2, GripVertical } from "lucide-react";
 
 export default function ActivityQuestionsModal({
@@ -12,7 +12,6 @@ export default function ActivityQuestionsModal({
 }) {
   const [pregunta, setPregunta] = useState("");
   const [tipo, setTipo] = useState("respuesta_corta");
-  const [opciones, setOpciones] = useState([]);
   const [respuestaCorrecta, setRespuestaCorrecta] = useState("");
   const [explicacion, setExplicacion] = useState("");
   const [nivel, setNivel] = useState("medio");
@@ -38,22 +37,7 @@ export default function ActivityQuestionsModal({
     respuestasCorrectas: [""]
   });
 
-  useEffect(() => {
-    if (!isOpen) {
-      resetForm();
-      return;
-    }
-
-    if (selectedQuestion) {
-      // Modo edición: cargar datos existentes
-      loadQuestionData(selectedQuestion);
-    } else {
-      // Modo agregar: resetear form
-      resetForm();
-    }
-  }, [isOpen, selectedQuestion]);
-
-  const loadQuestionData = (question) => {
+  const loadQuestionData = useCallback((question) => {
     console.log("🔄 Cargando datos de pregunta para edición:", question);
 
     // Campos básicos
@@ -72,7 +56,32 @@ export default function ActivityQuestionsModal({
     setTimeout(() => {
       loadTipoSpecificData(question.tipo_pregunta || "respuesta_corta", question);
     }, 0);
-  };
+  }, []);
+
+  const resetForm = useCallback(() => {
+    setPregunta("");
+    setTipo("respuesta_corta");
+    setRespuestaCorrecta("");
+    setExplicacion("");
+    setNivel("medio");
+    setPuntos(1);
+    setTiempo("");
+    resetTipoSpecificFields();
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      resetForm();
+      return;
+    }
+
+    if (selectedQuestion) {
+      loadQuestionData(selectedQuestion);
+    } else {
+      resetForm();
+    }
+  }, [isOpen, selectedQuestion, loadQuestionData, resetForm]);
+
 
   const loadTipoSpecificData = (tipoDetectado, question) => {
     console.log("📝 Cargando datos específicos para tipo:", tipoDetectado);
@@ -199,25 +208,13 @@ export default function ActivityQuestionsModal({
   };
 
   useEffect(() => {
-    // Solo resetear campos específicos cuando cambia el tipo Y no estamos cargando datos existentes
     if (!selectedQuestion) {
       resetTipoSpecificFields();
     }
-  }, [tipo]);
+  }, [tipo, selectedQuestion]);
 
   const headerText = selectedQuestion ? "Editar Pregunta" : "Agregar Pregunta";
 
-  const resetForm = () => {
-    setPregunta("");
-    setTipo("respuesta_corta");
-    setOpciones([]);
-    setRespuestaCorrecta("");
-    setExplicacion("");
-    setNivel("medio");
-    setPuntos(1);
-    setTiempo("");
-    resetTipoSpecificFields();
-  };
 
   const resetTipoSpecificFields = () => {
     setOpcionesMultiple([
@@ -622,13 +619,15 @@ export default function ActivityQuestionsModal({
         <div className="aqm-header">
           <h2>{headerText}</h2>
           <div className="header-actions">
-            <button
-              type="button"
-              className="btn-switch"
-              onClick={onSwitchToAI}
-            >
-              Generar con IA
-            </button>
+            {!selectedQuestion && (
+              <button
+                type="button"
+                className="btn-switch"
+                onClick={onSwitchToAI}
+              >
+                Generar con IA
+              </button>
+            )}
             <button className="aqm-close" onClick={onClose}>
               <X />
             </button>
