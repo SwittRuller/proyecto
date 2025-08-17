@@ -1,8 +1,9 @@
 // src/pages/ComponenteTareas.jsx
-import React, { useEffect, useMemo, useState } from "react"
+import React, { useEffect, useMemo, useState, useCallback } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { useFuncion } from "../context/FuncionContext"
-import { ArrowLeft, Package, CheckSquare, Trophy, Target, Clock } from "lucide-react"
+import { ArrowLeft, Package, CheckSquare, Trophy, Target, Clock, HelpCircle, Gamepad2 } from "lucide-react"
+import TareasModal from "../components/tareas/tareasmodal"
 
 const ComponenteTareas = () => {
   const { codigoCurso, structureId } = useParams()
@@ -24,6 +25,13 @@ const ComponenteTareas = () => {
   const [loading, setLoading] = useState(true)
   const [firstComponentId, setFirstComponentId] = useState(null)
 
+  // Estado modal de tareas
+  const [taskModal, setTaskModal] = useState({
+    open: false,
+    tarea: null,
+    actividades: []
+  })
+
   useEffect(() => {
     let isMounted = true
     const load = async () => {
@@ -37,7 +45,7 @@ const ComponenteTareas = () => {
         if (found) {
           const structureData = await getCourseStructureStudent(found.id)
           if (!isMounted) return
-          // detectar primer componente (para desbloqueo inicial)
+          // primer componente desbloqueado "gratis"
           if (structureData.structure.length > 0) {
             const niv = structureData.structure[0]
             const mod = niv.children?.[0]
@@ -57,7 +65,7 @@ const ComponenteTareas = () => {
   }, [codigoCurso, fetchCourses, getCourseStructureStudent])
 
   const selectedComponent = useMemo(() => {
-    const id = parseInt(structureId)
+    const id = parseInt(structureId, 10)
     return estructura
       .flatMap(n => n.children || [])
       .flatMap(m => m.children || [])
@@ -73,21 +81,87 @@ const ComponenteTareas = () => {
   useEffect(() => {
     if (!loading && !progressLoading) {
       if (!selectedComponent || !isUnlocked(selectedComponent)) {
-        // Si no existe o está bloqueado, vuelve al overview
         navigate(`/curso/${codigoCurso}`, { replace: true })
       }
     }
   }, [loading, progressLoading, selectedComponent, codigoCurso, navigate])
+
+  // === Helpers: actividades sin duplicados ===
+  const collectTaskActivities = useCallback((tarea) => {
+    if (!tarea) return []
+
+    // 1) Si el backend ya trae actividades en children, usamos SOLO esas
+    const childActs = Array.isArray(tarea.children)
+      ? tarea.children.filter(ch => ch?.tipo === "actividad")
+      : []
+
+    if (childActs.length > 0) {
+      // Normalizamos por si falta 'tipo_actividad'
+      return childActs.map(a => ({
+        ...a,
+        tipo: "actividad",
+        tipo_actividad: a.tipo_actividad ?? (a.tipo === "juego" ? "juego" : "pregunta") // heurística mínima
+      }))
+    }
+
+    // 2) Si NO hay children de tipo actividad, construimos desde preguntas/juegos
+    const list = []
+
+    if (Array.isArray(tarea.preguntas)) {
+      tarea.preguntas.forEach((p, idx) => {
+        list.push({
+          ...p,
+          id: p.id ?? `pregunta-${tarea.id}-${idx}`,
+          tipo: "actividad",
+          tipo_actividad: "pregunta",
+          parent_id: tarea.id,
+        })
+      })
+    }
+
+    if (Array.isArray(tarea.juegos)) {
+      tarea.juegos.forEach((g, idx) => {
+        list.push({
+          ...g,
+          id: g.id ?? `juego-${tarea.id}-${idx}`,
+          tipo: "actividad",
+          tipo_actividad: "juego",
+          parent_id: tarea.id,
+        })
+      })
+    }
+
+    return list
+  }, [])
 
   const calculateRealProgress = (item) => {
     if (!curso || !item) return 0
     return getElementProgress(curso.id, item.id)
   }
 
+  // Conteo para dots/porcentaje y para mini resumen
   const getActivityProgress = (tarea) => {
-    if (!tarea?.children || !curso) return { completed: 0, total: 0 }
-    const actividades = tarea.children.filter(child => child.tipo === "actividad")
-    return getTaskActivityProgress(curso.id, tarea.id, actividades)
+    if (!curso || !tarea) return { completed: 0, total: 0, counts: { preguntas: 0, juegos: 0 } }
+    const actividades = collectTaskActivities(tarea)
+
+    // Contadores por tipo
+    const counts = actividades.reduce(
+      (acc, a) => {
+        if (a.tipo_actividad === "pregunta") acc.preguntas++
+        else if (a.tipo_actividad === "juego") acc.juegos++
+        return acc
+      },
+      { preguntas: 0, juegos: 0 }
+    )
+
+    // Preferir lógica del contexto si existe
+    try {
+      const { completed, total } = getTaskActivityProgress(curso.id, tarea.id, actividades)
+      return { completed, total, counts }
+    } catch {
+      const completedCount = actividades.filter(a => isElementCompleted(curso.id, a.id)).length
+      return { completed: completedCount, total: actividades.length, counts }
+    }
   }
 
   const isCompleted = (item) => (curso && item ? isElementCompleted(curso.id, item.id) : false)
@@ -108,10 +182,10 @@ const ComponenteTareas = () => {
     return (
       <div className="activity-progress">
         <div className="activity-stats">
-          <div className="stat-item">
+          {/* <div className="stat-item">
             <Target className="w-4 h-4" />
             <span>{completed}/{total} actividades</span>
-          </div>
+          </div> */}
           <div className="stat-percentage">{Math.round(percentage)}%</div>
         </div>
         <ProgressBar progress={percentage} size="small" />
@@ -123,6 +197,33 @@ const ComponenteTareas = () => {
       </div>
     )
   }
+
+  // --- Modal: abrir/cerrar e iniciar ---
+  const openTaskModal = useCallback((tarea) => {
+    if (!tarea) return
+    const actividadesRaw = collectTaskActivities(tarea)
+
+    const actividadesVM = actividadesRaw.map(act => ({
+      ...act,
+      _label: act.tipo_actividad === "juego" ? "Juego" : "Pregunta",
+      _completed: (curso && act?.id) ? !!isElementCompleted(curso.id, act.id) : false,
+    }))
+
+    setTaskModal({ open: true, tarea, actividades: actividadesVM })
+  }, [collectTaskActivities, curso, isElementCompleted])
+
+  const closeTaskModal = useCallback(() => {
+    setTaskModal({ open: false, tarea: null, actividades: [] })
+  }, [])
+
+  const handleStartTask = useCallback(() => {
+    if (!taskModal.tarea) return
+    // Si quieres arrancar en la primera actividad:
+    // const firstAct = taskModal.actividades[0]
+    // if (firstAct) navigate(`/curso/${codigoCurso}/actividad/${firstAct.id}`)
+    // else navigate(`/curso/${codigoCurso}/tarea/${taskModal.tarea.id}`)
+    navigate(`/curso/${codigoCurso}/tarea/${taskModal.tarea.id}`)
+  }, [navigate, codigoCurso, taskModal])
 
   if (loading || progressLoading) {
     return (
@@ -162,17 +263,25 @@ const ComponenteTareas = () => {
       {tareas.length > 0 ? (
         <div className="tasks-list">
           {tareas.map((tarea, idx) => {
-            const progress = calculateRealProgress(tarea)
-            const { completed, total } = getActivityProgress(tarea)
+            const { completed, total, counts } = getActivityProgress(tarea)
             const done = isCompleted(tarea)
             const tareaProgress = studentProgress[curso.id]?.[tarea.id]
 
             return (
-              <div key={tarea.id} className={`task-card ${done ? 'completed' : ''}`} style={{
-                background: "white", borderRadius: 12, padding: "1.5rem", marginBottom: "1.5rem",
-                boxShadow: "0 4px 12px rgba(0,0,0,0.05)", border: "2px solid transparent",
-                ...(done ? { borderColor: "#4CAF50", backgroundImage: "linear-gradient(135deg, #ffffff 0%, #f1f8e9 100%)" } : {})
-              }}>
+              <div
+                key={tarea.id}
+                className={`task-card ${done ? 'completed' : ''}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => openTaskModal(tarea)}
+                onKeyDown={(e) => { if (e.key === "Enter") openTaskModal(tarea) }}
+                style={{
+                  background: "white", borderRadius: 12, padding: "1.5rem", marginBottom: "1.5rem",
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.05)", border: "2px solid transparent",
+                  cursor: "pointer",
+                  ...(done ? { borderColor: "#4CAF50", backgroundImage: "linear-gradient(135deg, #ffffff 0%, #f1f8e9 100%)" } : {})
+                }}
+              >
                 <div className="task-header-content" style={{ display: "flex", alignItems: "flex-start", gap: "1rem", marginBottom: "1rem" }}>
                   <div className="task-icon" style={{ padding: 8, background: "#f0f0f0", borderRadius: 8 }}>
                     {done ? <Trophy className="w-5 h-5 text-green-600" /> : <CheckSquare className="w-5 h-5" />}
@@ -190,8 +299,40 @@ const ComponenteTareas = () => {
 
                 <ActivityProgress completed={completed} total={total} />
 
+                {/* Mini resumen ❓/🎮 */}
+                {(counts.preguntas > 0 || counts.juegos > 0) && (
+                  <div className="mini-summary" style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                    {counts.preguntas > 0 && (
+                      <span
+                        style={{
+                          display: "inline-flex", alignItems: "center", gap: 6,
+                          padding: "2px 8px", borderRadius: 9999, fontSize: 12,
+                          background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa"
+                        }}
+                        title={`${counts.preguntas} pregunta(s)`}
+                      >
+                        <HelpCircle className="w-4 h-4" />
+                        {counts.preguntas}
+                      </span>
+                    )}
+                    {counts.juegos > 0 && (
+                      <span
+                        style={{
+                          display: "inline-flex", alignItems: "center", gap: 6,
+                          padding: "2px 8px", borderRadius: 9999, fontSize: 12,
+                          background: "#f5f3ff", color: "#6d28d9", border: "1px solid #ddd6fe"
+                        }}
+                        title={`${counts.juegos} juego(s)`}
+                      >
+                        <Gamepad2 className="w-4 h-4" />
+                        {counts.juegos}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {tareaProgress?.fecha_completado && (
-                  <div className="completion-info" style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: "#4CAF50", fontSize: "0.9rem", marginTop: "1rem" }}>
+                  <div className="completion-info" style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: "#4CAF50", fontSize: "0.9rem", marginTop: "0.75rem" }}>
                     <Clock className="w-4 h-4" />
                     <span>Completada el {new Date(tareaProgress.fecha_completado).toLocaleDateString()}</span>
                   </div>
@@ -206,6 +347,15 @@ const ComponenteTareas = () => {
           <p>Este componente aún no tiene tareas.</p>
         </div>
       )}
+
+      {/* Modal de tareas */}
+      <TareasModal
+        open={taskModal.open}
+        onClose={closeTaskModal}
+        tarea={taskModal.tarea}
+        actividades={taskModal.actividades}
+        onStart={handleStartTask}
+      />
 
       <style>{`
         .task-card.completed { border-color: #4CAF50; }
