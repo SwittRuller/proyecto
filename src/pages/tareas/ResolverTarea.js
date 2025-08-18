@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
 import { ArrowLeft, Target, CheckCircle, RotateCcw } from "lucide-react";
+import PreguntaRenderer from "./renderers/PreguntaRenderer";
 
 export default function ResolverTarea() {
   const { codigoCurso, tareaId } = useParams();
@@ -311,33 +312,19 @@ export default function ResolverTarea() {
 }
 
 function ActivityRunner({ activity, onResult }) {
-  const isGame = activity?.tipo_actividad === "juego";
-  const isQuestion = activity?.tipo_actividad === "pregunta";
+  if (activity?.tipo_actividad === "pregunta") {
+    return <PreguntaRenderer key={activity.id} question={activity} onResult={onResult} />;
+  }
 
+  // Placeholder para juegos (lo haremos después)
   return (
     <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
-      <div style={{ fontSize: 14, color: "#6b7280", marginBottom: 6 }}>
-        {isGame ? "Juego" : isQuestion ? "Pregunta" : "Actividad"}
-      </div>
-      <h3 style={{ marginTop: 0, marginBottom: 8 }}>
-        {activity.nombre || `${isGame ? "Juego" : "Pregunta"} sin título`}
-      </h3>
-      {activity.descripcion && <p style={{ color: "#6b7280", marginTop: 0 }}>{activity.descripcion}</p>}
-
-      {/* Simulador provisional */}
+      <div style={{ fontSize: 14, color: "#6b7280", marginBottom: 6 }}>Juego</div>
+      <h3 style={{ marginTop: 0, marginBottom: 8 }}>{activity?.nombre || "Juego"}</h3>
+      <p style={{ color: "#6b7280" }}>Renderer de juego pendiente de implementar.</p>
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <button
-          onClick={() => onResult(true)}
-          style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#22c55e", color: "white", cursor: "pointer" }}
-        >
-          Marcar Correcta
-        </button>
-        <button
-          onClick={() => onResult(false)}
-          style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
-        >
-          Marcar Incorrecta
-        </button>
+        <button onClick={() => onResult(true)}  style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#22c55e", color: "white", cursor: "pointer" }}>Marcar Correcto</button>
+        <button onClick={() => onResult(false)} style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}>Marcar Incorrecto</button>
       </div>
     </div>
   );
