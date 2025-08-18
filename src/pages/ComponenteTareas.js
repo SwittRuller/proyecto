@@ -217,13 +217,20 @@ const ComponenteTareas = () => {
   }, [])
 
   const handleStartTask = useCallback(() => {
-    if (!taskModal.tarea) return
-    // Si quieres arrancar en la primera actividad:
-    // const firstAct = taskModal.actividades[0]
-    // if (firstAct) navigate(`/curso/${codigoCurso}/actividad/${firstAct.id}`)
-    // else navigate(`/curso/${codigoCurso}/tarea/${taskModal.tarea.id}`)
-    navigate(`/curso/${codigoCurso}/tarea/${taskModal.tarea.id}`)
-  }, [navigate, codigoCurso, taskModal])
+   if (!taskModal.tarea) return
+    // Enviamos cursoId, componentId y las actividades ya calculadas (¡sin duplicados!)
+    navigate(
+      `/curso/${codigoCurso}/tarea/${taskModal.tarea.id}/resolver`,
+      {
+        state: {
+          cursoId: curso?.id,
+          componentId: selectedComponent?.id,
+          tarea: taskModal.tarea,
+          actividades: taskModal.actividades, // ya viene del modal lista/normalizada
+        }
+      }
+    )
+  }, [navigate, codigoCurso, taskModal, curso?.id, selectedComponent?.id])
 
   if (loading || progressLoading) {
     return (
