@@ -14,11 +14,11 @@ export default function ResolverTarea() {
     fetchCourses,
     getCourseStructureStudent,
     isElementCompleted,
+    reportTaskCompletion,
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
   const [curso, setCurso] = useState(null);
-  const [estructura, setEstructura] = useState([]);
   const [tarea, setTarea] = useState(null);
   const [componentId, setComponentId] = useState(location.state?.componentId ?? null);
 
@@ -29,6 +29,11 @@ export default function ResolverTarea() {
 
   // Evitar doble carga en StrictMode
   const hasLoadedRef = useRef(false);
+
+  // controlar envío de “tarea completada” una sola vez
+  const sentCompletionRef = useRef(false);
+  const [startedAt] = useState(() => new Date()); // timestamp inicio
+  const [sending, setSending] = useState(false);
 
   // --- Helper: recolectar actividades sin duplicados ---
   const collectTaskActivities = useCallback((tareaObj) => {
@@ -88,6 +93,68 @@ export default function ResolverTarea() {
     return null;
   }, []);
 
+  const total = activities.length;
+
+  // calcular correctas ANTES de usar en `done`
+  const correctCount = useMemo(
+    () => Object.values(results).filter(r => r.correct).length,
+    [results]
+  );
+
+  // función para reportar finalización (declarada ANTES de usarse)
+  const sendTaskCompletion = useCallback(async () => {
+    if (!curso || !tarea || !reportTaskCompletion) return;
+
+    const finishedAt = new Date();
+    const payload = {
+      curso_id: curso.id,
+      tarea_id: tarea.id,
+      component_id: componentId ?? null,
+      codigo_curso: curso.codigo_curso,      // opcional
+      titulo_tarea: tarea.nombre,            // opcional
+      completada: true,
+      total_actividades: total,
+      correctas: correctCount,
+      actividades: activities.map(a => ({
+        id: a.id,
+        tipo: a.tipo_actividad,
+        correct: !!results[a.id]?.correct,
+        attempts: results[a.id]?.attempts ?? 0,
+      })),
+      started_at: startedAt.toISOString(),
+      finished_at: finishedAt.toISOString(),
+      meta: {
+        from: "ResolverTarea.jsx",
+        user_agent: navigator?.userAgent ?? "",
+      },
+    };
+
+    const r = await reportTaskCompletion(payload);
+    sentCompletionRef.current = true; // evita reenvíos posteriores
+    return r;
+  }, [curso, tarea, componentId, activities, results, total, correctCount, reportTaskCompletion, startedAt]);
+
+  const done = total > 0 && correctCount === total;
+
+  // Enviar automáticamente cuando todo esté correcto
+  useEffect(() => {
+    if (!done) return;
+    if (sentCompletionRef.current) return;
+    if (!curso || !tarea) return;
+
+    (async () => {
+      try {
+        setSending(true);
+        await sendTaskCompletion();
+      } catch (e) {
+        console.error(e);
+      } finally {
+        setSending(false);
+      }
+    })();
+  }, [done, curso, tarea, sendTaskCompletion]);
+
+  // Carga inicial (preload o fetch)
   useEffect(() => {
     if (hasLoadedRef.current) return;
     hasLoadedRef.current = true;
@@ -133,7 +200,6 @@ export default function ResolverTarea() {
 
         const structureData = await getCourseStructureStudent(foundCourse.id);
         const struct = structureData.structure || [];
-        setEstructura(struct);
 
         const tid = isNaN(Number(tareaId)) ? tareaId : Number(tareaId);
         const tareaNode = struct
@@ -169,15 +235,8 @@ export default function ResolverTarea() {
         setLoading(false);
       }
     })();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codigoCurso, tareaId]); // deps mínimos para no disparar más de lo necesario
-
-  const total = activities.length;
-  const correctCount = useMemo(
-    () => Object.values(results).filter(r => r.correct).length,
-    [results]
-  );
-  const done = total > 0 && correctCount === total;
 
   const currentIndex = queue[0] ?? null;
   const currentActivity = currentIndex != null ? activities[currentIndex] : null;
@@ -207,13 +266,24 @@ export default function ResolverTarea() {
     setQueue(activities.map((_, idx) => idx));
   }, [activities]);
 
-  const handleBackToComponent = useCallback(() => {
+  const handleBackToComponent = useCallback(async () => {
+    if (done && !sentCompletionRef.current && curso && tarea) {
+      try {
+        setSending(true);
+        await sendTaskCompletion(); // evita pérdida si vuelven muy rápido
+      } catch (e) {
+        console.error(e);
+      } finally {
+        setSending(false);
+      }
+    }
+
     if (componentId) {
       navigate(`/curso/${codigoCurso}/tarea/${componentId}`, { replace: true });
     } else {
       navigate(-1);
     }
-  }, [navigate, codigoCurso, componentId]);
+  }, [navigate, codigoCurso, componentId, done, curso, tarea, sendTaskCompletion]);
 
   if (loading) {
     return <div style={{ padding: "3rem", textAlign: "center", color: "#666" }}>Cargando tarea…</div>;
@@ -228,10 +298,11 @@ export default function ResolverTarea() {
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
         <button
           onClick={handleBackToComponent}
-          style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#f9fafb", cursor: "pointer" }}
+          disabled={sending}
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#f9fafb", cursor: "pointer", opacity: sending ? 0.6 : 1 }}
         >
           <ArrowLeft className="w-4 h-4" />
-          Volver
+          {sending ? "Guardando…" : "Volver"}
         </button>
         <div>
           <h2 style={{ margin: 0 }}>{tarea.nombre}</h2>
@@ -323,7 +394,7 @@ function ActivityRunner({ activity, onResult }) {
       <h3 style={{ marginTop: 0, marginBottom: 8 }}>{activity?.nombre || "Juego"}</h3>
       <p style={{ color: "#6b7280" }}>Renderer de juego pendiente de implementar.</p>
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <button onClick={() => onResult(true)}  style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#22c55e", color: "white", cursor: "pointer" }}>Marcar Correcto</button>
+        <button onClick={() => onResult(true)} style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#22c55e", color: "white", cursor: "pointer" }}>Marcar Correcto</button>
         <button onClick={() => onResult(false)} style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}>Marcar Incorrecto</button>
       </div>
     </div>

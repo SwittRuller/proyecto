@@ -708,6 +708,10 @@ export const FuncionProvider = ({ children }) => {
   }, [getStudentUTMCoins, getStudentStreak, registerDailyConnection]);
 
 
+  const reportTaskCompletion = async (payload) => {
+    return await funcionService.reportTaskCompletion(payload);
+  };
+
 
   return (
     <FuncionContext.Provider value={{
@@ -840,6 +844,8 @@ export const FuncionProvider = ({ children }) => {
       utmCoins,
       studentStreak,
       progressLoading,
+      //respuesta actividad
+      reportTaskCompletion
 
     }}>
       {children}

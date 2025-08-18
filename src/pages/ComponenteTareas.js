@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { useFuncion } from "../context/FuncionContext"
-import { ArrowLeft, Package, CheckSquare, Trophy, Target, Clock, HelpCircle, Gamepad2 } from "lucide-react"
+import { ArrowLeft, Package, CheckSquare, Trophy, Clock, HelpCircle, Gamepad2 } from "lucide-react"
 import TareasModal from "../components/tareas/tareasmodal"
 
 const ComponenteTareas = () => {

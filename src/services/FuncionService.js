@@ -1267,5 +1267,20 @@ export const funcionService = {
     return await handleResponse(response);
   },
 
+  async reportTaskCompletion(data = {}) {
+    if (!data?.curso_id) throw new Error("Falta curso_id");
+    if (!data?.tarea_id) throw new Error("Falta tarea_id");
+
+    const res = await fetch(
+      `${API_BASE}/api/activities/courses/${data.curso_id}/tasks/${data.tarea_id}/complete`,
+      {
+        method: "POST",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }
+    );
+    return handleResponse(res);
+  },
+
 
 };
