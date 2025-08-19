@@ -139,34 +139,64 @@ const CursoDetalle = () => {
     </div>
   )
 
-  const renderComponent = (component) => {
-    const progress = calculateRealProgress(component)
-    const completed = isCompleted(component)
-    const unlocked = component.id === firstComponentId || (curso && isElementUnlocked(curso.id, component.id))
-    return (
-      <div
-        key={component.id}
-        className={`component-card ${completed ? 'completed' : ''} ${!unlocked ? 'locked' : ''}`}
-        onClick={() => handleComponentClick(component)}
-        style={{ cursor: unlocked ? "pointer" : "not-allowed" }}
-      >
-        <div className="component-header" style={{ borderLeft: `6px solid ${getTypeColor(component.tipo)}` }}>
-          <div className="component-icon" style={{ background: completed ? "#4CAF50" : "#f0f0f0" }}>
-            {completed ? <Trophy className="w-4 h-4 text-white" /> : getIcon(component.tipo)}
-          </div>
-          <div className="component-info">
-            <h4>{component.nombre}</h4>
-            <p>{component.descripcion}</p>
-            {!unlocked && <span className="locked-badge">Bloqueado</span>}
-          </div>
-          <div className="component-progress-info">
-            <div className="progress-number">{progress}%</div>
-          </div>
+  const renderCircularComponent = (component) => {
+  const progress = calculateRealProgress(component)
+  const completed = isCompleted(component)
+  const unlocked = component.id === firstComponentId || (curso && isElementUnlocked(curso.id, component.id))
+
+  const SIZE = 120;      // antes 88
+  const R = 54;          // antes 36
+  const STROKE = 6;
+  const C = 2 * Math.PI * R;
+
+  return (
+    <button
+      key={component.id}
+      className={`circular-component ${completed ? "is-completed" : ""} ${!unlocked ? "is-locked" : ""}`}
+      onClick={() => unlocked && handleComponentClick(component)}
+      disabled={!unlocked}
+      title={unlocked ? "Abrir componente" : "Bloqueado"}
+    >
+      <div className="component-circle">
+        <svg className="progress-circle" width={SIZE} height={SIZE}>
+        <circle
+          className="progress-track"
+          cx={SIZE / 2}
+          cy={SIZE / 2}
+          r={R}
+          fill="none"
+          strokeWidth={STROKE}
+        />
+        <circle
+          className="progress-bar"
+          cx={SIZE / 2}
+          cy={SIZE / 2}
+          r={R}
+          fill="none"
+          strokeWidth={STROKE}
+          stroke={getProgressColor(progress)}
+          strokeDasharray={C}
+          strokeDashoffset={C * (1 - progress / 100)}
+          transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}
+        />
+      </svg>
+
+        <div className="component-icon" style={{ color: getTypeColor(component.tipo) }}>
+          {completed ? <Trophy className="w-5 h-5" /> : getIcon(component.tipo)}
         </div>
-        <ProgressBar progress={progress} />
+
+        <div className="progress-text">{progress}%</div>
+
+        {!unlocked && <span className="locked-chip">Bloqueado</span>}
       </div>
-    )
-  }
+
+      <div className="component-info">
+        <h4 className="component-name">{component.nombre}</h4>
+        <p className="component-status">{progress}% completado</p>
+      </div>
+    </button>
+  )
+}
 
   const renderModule = (modulo) => {
     const progress = calculateRealProgress(modulo)
@@ -178,8 +208,8 @@ const CursoDetalle = () => {
         </div>
         <p>{modulo.descripcion}</p>
         <ProgressBar progress={progress} />
-        <div className="components-list">
-          {modulo.children?.filter(c => c.tipo === "componente").map(renderComponent)}
+        <div className="components-grid">
+          {modulo.children?.filter(c => c.tipo === "componente").map(renderCircularComponent)}
         </div>
       </div>
     )
@@ -282,6 +312,75 @@ const CursoDetalle = () => {
           .component-progress-info { text-align: left; }
           .module-header, .level-header { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
         }
+
+                /* ===== COMPONENTES CIRCULARES ===== */
+        .components-grid{
+          display:grid;
+          grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+          gap: 24px;
+          padding-top: 10px;
+          align-items:start;
+          
+        }
+
+        .circular-component{
+          appearance:none; border:0; background:transparent;
+          display:flex; flex-direction:column; align-items:center; gap:10px;
+          cursor:pointer; padding:12px; border-radius:14px; transition:transform .2s, background .2s, box-shadow .2s;
+          width:100%;
+        }
+        .circular-component:hover:not(.is-locked){
+          transform: translateY(-4px);
+          background: rgba(123,31,162,.06);
+          box-shadow: 0 8px 22px rgba(0,0,0,.06);
+        }
+        .circular-component.is-locked{
+          cursor:not-allowed; opacity:.75;
+        }
+
+        .component-circle{ position:relative; width:120px; height:120px; }
+        .progress-circle{ display:block; }
+        .progress-track{ stroke:#e9ecef; opacity:.8; }
+        .progress-bar{ transition: stroke-dashoffset .45s ease; }
+
+        .component-icon{
+          position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+          font-size:2rem;
+          /* círculo sutil detrás del ícono */
+        }
+        .component-icon::before{
+          content:""; position:absolute; width:66px; height:66px; border-radius:999px;
+          background: rgba(123,31,162,.10);
+        }
+        .progress-text{
+          position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+          margin-top:42px; font-size:.75rem; font-weight:700; color:#2c3e50;
+        }
+
+        .locked-chip{
+          position:absolute; bottom:-6px; left:50%; transform:translateX(-50%);
+          background:#ff9800; color:#fff; border-radius:999px; font-size:.7rem;
+          padding:3px 8px; box-shadow:0 2px 8px rgba(0,0,0,.12);
+        }
+
+        .circular-component.is-completed .component-circle{
+          filter: drop-shadow(0 6px 16px rgba(76,175,80,.28));
+        }
+
+        .component-info{ text-align:center; max-width: 160px; }
+        .component-name{
+          margin:0 0 4px 0; color:#2c3e50; font-weight:600; font-size:.95rem; line-height:1.2;
+        }
+        .component-status{
+          margin:0; color:#6c757d; font-size:.8rem;
+        }
+
+        /* Responsive fino */
+        @media (max-width: 768px){
+          .components-grid{ grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 18px; }
+          .component-name{ font-size:.9rem; }
+        }
+        
       `}</style>
     </div>
   )

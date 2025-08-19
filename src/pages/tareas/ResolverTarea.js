@@ -4,6 +4,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
 import { ArrowLeft, Target, CheckCircle, RotateCcw } from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
+import JuegoRenderer from "./renderers/JuegoRenderer";
 
 export default function ResolverTarea() {
   const { codigoCurso, tareaId } = useParams();
@@ -383,8 +384,19 @@ export default function ResolverTarea() {
 }
 
 function ActivityRunner({ activity, onResult }) {
-  if (activity?.tipo_actividad === "pregunta") {
-    return <PreguntaRenderer key={activity.id} question={activity} onResult={onResult} />;
+   const isGame = activity?.tipo_actividad === "juego";
+  const isQuestion = activity?.tipo_actividad === "pregunta";
+
+  // Para compatibilidad con payloads:
+  // Los juegos deben traer: tipo_juego, configuracion, instrucciones | descripcion, tiempo_limite_segundos, puntuacion_maxima
+  // Las preguntas ya las maneja PreguntaRenderer.
+
+  if (isGame) {
+    return <JuegoRenderer game={activity} onResult={onResult} />;
+  }
+
+  if (isQuestion) {
+    return <PreguntaRenderer question={activity} onResult={onResult} />;
   }
 
   // Placeholder para juegos (lo haremos después)
