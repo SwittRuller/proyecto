@@ -13,7 +13,8 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import VerRecurso from './pages/verRecurso';
 import CursoDetalle from './pages/CursoDetalle';
-import ComponenteTareas from './pages/ComponenteTareas'; // 👈 NUEVO
+import ComponenteTareas from './pages/ComponenteTareas';
+import Examen from './pages/Examen'; // 👈 NUEVO
 
 // Admin
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -70,6 +71,16 @@ const App = () => {
                     <div style={{ padding: '40px 20px', textAlign: 'center' }}>
                       <h1>📊 Progreso</h1>
                       <p>Tu progreso académico...</p>
+                    </div>
+                  </ProtectedRoute>}
+                />
+
+                <Route
+                  path="/examen"
+                  element={<ProtectedRoute>
+                    <div style={{ padding: '40px 20px', textAlign: 'center' }}>
+                      <h1>📝 Examen</h1>
+                      <p>Aquí podrás rendir tus exámenes.</p>
                     </div>
                   </ProtectedRoute>}
                 />

@@ -210,6 +210,7 @@ const Header = () => {
             <>
               <Link to="/niveles" onClick={handleLinkClick}>Niveles</Link>
               <Link to="/progreso" onClick={handleLinkClick}>Progreso</Link>
+              <Link to="/examen" onClick={handleLinkClick}>Examen</Link>
 
               {/* Menú de Administrador - solo si es admin */}
               {isAdmin() && (
