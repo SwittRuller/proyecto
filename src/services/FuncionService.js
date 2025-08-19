@@ -1285,19 +1285,23 @@ export const funcionService = {
   // === EXÁMENES ===
 
   // Estudiante: listar exámenes visibles (agendado + presentación)
-  async fetchStudentExams({ status = 'all', page = 1, limit = 20, strictTime = false } = {}) {
+  async fetchStudentExams({ status = 'all', page = 1, limit = 20, strictTime = false, includeFinished = false } = {}) {
+    // clamp del límite a [1, 100] para cumplir con el backend
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 100));
+
     const params = new URLSearchParams({
       status,
-      page,
-      limit,
+      page: String(page),
+      limit: String(safeLimit),
       strictTime: String(!!strictTime),
+      includeFinished: String(!!includeFinished),
     });
-    const response = await fetch(`${API_BASE}/api/student/exams?${params.toString()}`, {
+
+    const response = await fetch(`${API_BASE}/api/exams/student/exams?${params.toString()}`, {
       headers: getHeaders()
     });
     return await handleResponse(response);
   },
-
   // Obtener examen con preguntas (el backend aplica gateo por presentación/tiempo)
   async getExamWithQuestions(examId, { shuffle = false, limit, revealAnswers = false, strictTime = true } = {}) {
     const params = new URLSearchParams({
