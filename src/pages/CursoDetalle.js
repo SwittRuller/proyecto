@@ -1,11 +1,15 @@
 // src/pages/CursoDetalle.jsx
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useMemo, useState } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { useFuncion } from "../context/FuncionContext"
-import { BookOpen, Layers, Package, CheckSquare, Play, Trophy, Coins, Zap } from "lucide-react"
+import {
+  BookOpen, Layers, Package, CheckSquare, Play, Trophy, Coins, Zap, Lock,
+  ChevronDown, ChevronUp, Filter, Info
+} from "lucide-react"
 
 const CursoDetalle = () => {
   const { codigoCurso } = useParams()
+  const navigate = useNavigate()
   const {
     fetchCourses,
     getCourseStructureStudent,
@@ -22,30 +26,30 @@ const CursoDetalle = () => {
   const [estructura, setEstructura] = useState([])
   const [loading, setLoading] = useState(true)
   const [firstComponentId, setFirstComponentId] = useState(null)
-  const navigate = useNavigate()
+
+  // UI
+  const [openModules, setOpenModules] = useState({})
+  const [filter, setFilter] = useState("all") // all | unlocked | completed
 
   useEffect(() => {
-    if (!utmCoins || !studentStreak) {
-      initializeStudentData()
-    }
+    if (!utmCoins || !studentStreak) initializeStudentData()
   }, [utmCoins, studentStreak, initializeStudentData])
 
   useEffect(() => {
     let isMounted = true
     setLoading(true)
-
-    const fetchData = async () => {
+    ;(async () => {
       try {
         const courseData = await fetchCourses({ search: codigoCurso })
         if (!isMounted) return
-
         const found = courseData.courses.find(c => c.codigo_curso === codigoCurso)
         setCurso(found || null)
 
         if (found) {
           const structureData = await getCourseStructureStudent(found.id)
           if (!isMounted) return
-          if (found && structureData.structure.length > 0) {
+
+          if (structureData.structure.length > 0) {
             const niv = structureData.structure[0]
             const mod = niv.children?.[0]
             const comp = mod?.children?.[0]
@@ -53,47 +57,22 @@ const CursoDetalle = () => {
           }
           setEstructura(structureData.structure)
         }
-      } catch (err) {
-        console.error("Error cargando curso:", err)
+      } catch (e) {
+        console.error("Error cargando curso:", e)
       } finally {
         if (isMounted) setLoading(false)
       }
-    }
-
-    fetchData()
+    })()
     return () => { isMounted = false }
   }, [codigoCurso, fetchCourses, getCourseStructureStudent])
 
-  // Navegar a la página de tareas del componente
-  const handleComponentClick = (component) => {
-    if (!curso) return
-    // primer componente siempre desbloqueado
-    const unlocked = component.id === firstComponentId || isElementUnlocked(curso.id, component.id)
-    if (unlocked) {
-      navigate(`/curso/${codigoCurso}/tarea/${component.id}`)
-    }
-  }
-
-  const calculateRealProgress = (item) => {
-    if (!curso) return 0
-    return getElementProgress(curso.id, item.id)
-  }
-
-  const isCompleted = (item) => (curso ? isElementCompleted(curso.id, item.id) : false)
-
-  const getTypeColor = (type) => ({
-    nivel: "#2E7D32",
-    modulo: "#1976D2",
-    componente: "#7B1FA2",
-    tarea: "#F57C00",
-    actividad: "#D32F2F"
-  }[type] || "#2E7D32")
-
-  const getProgressColor = (progress) => {
-    if (progress >= 80) return "#4CAF50"
-    if (progress >= 50) return "#FF9800"
-    if (progress >= 20) return "#FFC107"
-    return "#E0E0E0"
+  // ===== Helpers =====
+  const calculateRealProgress = (item) => (curso ? getElementProgress(curso.id, item.id) : 0)
+  const isCompletedItem = (item) => (curso ? isElementCompleted(curso.id, item.id) : false)
+  const isUnlockedItem = (item) => {
+    if (!curso) return false
+    if (item.tipo === "componente" && item.id === firstComponentId) return true
+    return isElementUnlocked(curso.id, item.id)
   }
 
   const getIcon = (type) => ({
@@ -104,139 +83,226 @@ const CursoDetalle = () => {
     actividad: <Play className="w-4 h-4" />
   }[type] || <BookOpen className="w-4 h-4" />)
 
-  const ProgressBar = ({ progress, size = "normal" }) => {
-    const height = size === "small" ? "6px" : "8px"
-    const borderRadius = size === "small" ? "3px" : "4px"
-    return (
-      <div style={{ background: "#eee", height, borderRadius, overflow: "hidden", margin: "0.5rem 0" }}>
-        <div style={{
-          height: "100%",
-          width: `${progress}%`,
-          backgroundColor: getProgressColor(progress),
-          transition: "width 0.3s ease",
-          borderRadius
-        }} />
+  const typeStyle = useMemo(() => ({
+    nivel:      { color: "#1e6f4a", bg: "linear-gradient(135deg,#e8f5f1,#f5fffb)" },
+    modulo:     { color: "#0f5fb8", bg: "linear-gradient(135deg,#e8f1fb,#f5f9ff)" },
+    componente: { color: "#6b1fa2", bg: "linear-gradient(135deg,#f4e9fb,#fcf7ff)" },
+    tarea:      { color: "#d96b00", bg: "linear-gradient(135deg,#fff1e6,#fff8f2)" },
+    actividad:  { color: "#b31919", bg: "linear-gradient(135deg,#fdeaea,#fff7f7)" }
+  }), [])
+
+  const getProgressColor = (p) => (p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6")
+
+  const handleComponentClick = (component) => {
+    if (!curso) return
+    if (isUnlockedItem(component)) navigate(`/curso/${codigoCurso}/tarea/${component.id}`)
+  }
+
+  // ===== Aggregate progress =====
+  const courseProgress = useMemo(() => {
+    if (!estructura?.length) return 0
+    const total = estructura.reduce((acc, niv) => acc + calculateRealProgress(niv), 0)
+    return Math.round(total / estructura.length)
+  }, [estructura])
+
+  // ===== UI Bits =====
+  const LinearProgress = ({ value, color, height = 10, label }) => (
+    <div className="lp-wrap">
+      <div className="lp-track" style={{ height }}>
+        <div className="lp-fill" style={{ width: `${value}%`, background: color }} />
       </div>
+      {label ? <span className="lp-label">{label}</span> : null}
+    </div>
+  )
+
+  const Ring = ({ size = 120, stroke = 10, value = 0, track = "#e9ecef", color }) => {
+    const r = (size - stroke) / 2
+    const c = 2 * Math.PI * r
+    return (
+      <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${value}%`}>
+        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+        <circle
+          cx={size/2} cy={size/2} r={r} fill="none" stroke={color}
+          strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)}
+          transform={`rotate(-90 ${size/2} ${size/2})`}
+          style={{ transition: "stroke-dashoffset .45s ease" }}
+        />
+      </svg>
     )
   }
 
+  // ===== Circular Component =====
+  const CircularComponent = ({ component }) => {
+    const progress = calculateRealProgress(component)
+    const completed = isCompletedItem(component)
+    const unlocked = isUnlockedItem(component)
+    const t = typeStyle[component.tipo] || {}
+
+    const SIZE = 156
+    const STROKE = 10
+    const COLOR = getProgressColor(progress)
+
+    return (
+      <button
+        key={component.id}
+        className={`circular-component ${completed ? "is-completed" : ""} ${!unlocked ? "is-locked" : ""}`}
+        onClick={() => unlocked && handleComponentClick(component)}
+        disabled={!unlocked}
+        title={unlocked ? "Abrir componente" : "Bloqueado"}
+        aria-label={`${component.nombre} ${progress}%`}
+      >
+        <div className="component-circle">
+          <Ring size={SIZE} stroke={STROKE} value={progress} color={COLOR} />
+          {/* Disco interior */}
+          <div className="inner-disk" />
+          {/* Icono */}
+          <div className="component-icon" style={{ color: t.color }}>
+            {completed ? <Trophy className="w-5 h-5" /> : getIcon(component.tipo)}
+          </div>
+          {/* Porcentaje centrado */}
+          <div className="center-percent" style={{ color: COLOR }}>{progress}%</div>
+
+          {!unlocked && (
+            <div className="lock-overlay" aria-hidden="true">
+              <Lock className="w-4 h-4" />
+            </div>
+          )}
+        </div>
+
+        {/* Texto fuera del círculo */}
+        <div className="component-info">
+          <h4 className="component-name" title={component.nombre}>{component.nombre}</h4>
+          <div className="tags-row">
+            <span className="pill muted">{component.tipo}</span>
+            {completed ? <span className="pill win">Completado</span> : null}
+            {!unlocked ? <span className="pill lock">Bloqueado</span> : null}
+          </div>
+        </div>
+      </button>
+    )
+  }
+
+  const filterComponents = (items = []) => {
+    switch (filter) {
+      case "completed": return items.filter(isCompletedItem)
+      case "unlocked":  return items.filter(isUnlockedItem)
+      default:          return items
+    }
+  }
+
+  // ===== Renderers =====
+  const renderModule = (mod) => {
+    const progress = calculateRealProgress(mod)
+    const open = !!openModules[mod.id]
+    const t = typeStyle[mod.tipo] || {}
+
+    const compsAll = (mod.children || []).filter(c => c.tipo === "componente")
+    const comps = filterComponents(compsAll)
+    const totalComps = compsAll.length
+    const doneComps = compsAll.filter(isCompletedItem).length
+
+    return (
+      <section key={mod.id} className="module-section" style={{ background: t.bg }}>
+        <header className="module-header">
+          <div className="module-title">
+            <span className="type-dot" style={{ background: t.color }} />
+            <h3 style={{ color: t.color }}>{mod.nombre}</h3>
+            <span className="soft-badge">{mod.tipo}</span>
+            <span className="count-badge" title="Completados / Total">
+              {doneComps}/{totalComps}
+            </span>
+          </div>
+          <div className="module-actions">
+            <div className="progress-chip" style={{ color: t.color }}>{progress}%</div>
+            <button className="ghost-btn" onClick={() => setOpenModules(s => ({ ...s, [mod.id]: !open }))}>
+              {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </button>
+          </div>
+        </header>
+
+        {/* BARRA de progreso de MÓDULO */}
+        <LinearProgress value={progress} color={t.color} height={8} />
+
+        {mod.descripcion ? <p className="muted mtop">{mod.descripcion}</p> : null}
+
+        <div className={`components-grid ${open ? "open" : "closed"}`}>
+          {comps.length ? comps.map(c => <CircularComponent key={c.id} component={c} />)
+                        : <div className="empty-mini">No hay componentes para este filtro</div>}
+        </div>
+      </section>
+    )
+  }
+
+  const renderLevel = (nivel) => {
+    const progress = calculateRealProgress(nivel)
+    const t = typeStyle[nivel.tipo] || {}
+    return (
+      <section key={nivel.id} className="level-section">
+        <header className="level-header">
+          <div className="level-title">
+            <div className="level-icon" style={{ background: t.bg, color: t.color }}>{getIcon(nivel.tipo)}</div>
+            <div>
+              <h2 style={{ color: t.color }}>Nivel: {nivel.nombre}</h2>
+              <p className="muted">{nivel.descripcion || "Sin descripción"}</p>
+            </div>
+          </div>
+          <div className="level-right">
+            <LinearProgress value={progress} color={t.color} height={10} />
+            <span className="progress-text">{progress}%</span>
+          </div>
+        </header>
+
+        {/* Controles */}
+        <div className="filters-row">
+          <div className="filters-left">
+            <span className="legend">
+              <span className="legend-dot" style={{ background: typeStyle.modulo.color }} /> Módulo
+              <span className="legend-dot" style={{ background: typeStyle.componente.color }} /> Componente
+            </span>
+          </div>
+          <div className="filters-right">
+            <Filter size={16} className="muted-icon" />
+            <button className={`chip ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>Todos</button>
+            <button className={`chip ${filter === "unlocked" ? "active" : ""}`} onClick={() => setFilter("unlocked")}>Desbloqueados</button>
+            <button className={`chip ${filter === "completed" ? "active" : ""}`} onClick={() => setFilter("completed")}>Completados</button>
+          </div>
+        </div>
+
+        <div className="modules-list">
+          {nivel.children?.filter(m => m.tipo === "modulo").map(renderModule)}
+        </div>
+      </section>
+    )
+  }
+
+  // ===== Header / Stats =====
   const GamificationStats = () => (
     <div className="gamification-stats">
       <div className="stat-card">
         <div className="stat-icon"><Coins className="w-5 h-5" /></div>
         <div className="stat-info">
-          <span className="stat-value">{utmCoins?.cantidad_actual || 0}</span>
+          <span className="stat-value">{utmCoins?.cantidad_actual ?? 0}</span>
           <span className="stat-label">UTMCoins</span>
         </div>
       </div>
       <div className="stat-card">
         <div className="stat-icon"><Zap className="w-5 h-5" /></div>
         <div className="stat-info">
-          <span className="stat-value">{studentStreak?.racha_actual_dias || 0}</span>
-          <span className="stat-label">Días seguidos</span>
+          <span className="stat-value">{studentStreak?.racha_actual_dias ?? 0}</span>
+          <span className="stat-label">Racha (días)</span>
         </div>
       </div>
     </div>
   )
 
-  const renderCircularComponent = (component) => {
-  const progress = calculateRealProgress(component)
-  const completed = isCompleted(component)
-  const unlocked = component.id === firstComponentId || (curso && isElementUnlocked(curso.id, component.id))
-
-  const SIZE = 120;      // antes 88
-  const R = 54;          // antes 36
-  const STROKE = 6;
-  const C = 2 * Math.PI * R;
-
-  return (
-    <button
-      key={component.id}
-      className={`circular-component ${completed ? "is-completed" : ""} ${!unlocked ? "is-locked" : ""}`}
-      onClick={() => unlocked && handleComponentClick(component)}
-      disabled={!unlocked}
-      title={unlocked ? "Abrir componente" : "Bloqueado"}
-    >
-      <div className="component-circle">
-        <svg className="progress-circle" width={SIZE} height={SIZE}>
-        <circle
-          className="progress-track"
-          cx={SIZE / 2}
-          cy={SIZE / 2}
-          r={R}
-          fill="none"
-          strokeWidth={STROKE}
-        />
-        <circle
-          className="progress-bar"
-          cx={SIZE / 2}
-          cy={SIZE / 2}
-          r={R}
-          fill="none"
-          strokeWidth={STROKE}
-          stroke={getProgressColor(progress)}
-          strokeDasharray={C}
-          strokeDashoffset={C * (1 - progress / 100)}
-          transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}
-        />
-      </svg>
-
-        <div className="component-icon" style={{ color: getTypeColor(component.tipo) }}>
-          {completed ? <Trophy className="w-5 h-5" /> : getIcon(component.tipo)}
-        </div>
-
-        <div className="progress-text">{progress}%</div>
-
-        {!unlocked && <span className="locked-chip">Bloqueado</span>}
-      </div>
-
-      <div className="component-info">
-        <h4 className="component-name">{component.nombre}</h4>
-        <p className="component-status">{progress}% completado</p>
-      </div>
-    </button>
-  )
-}
-
-  const renderModule = (modulo) => {
-    const progress = calculateRealProgress(modulo)
-    return (
-      <div key={modulo.id} className="module-section">
-        <div className="module-header">
-          <h3 style={{ color: getTypeColor(modulo.tipo) }}>{modulo.nombre}</h3>
-          <div className="module-progress"><span className="progress-text">{progress}% completado</span></div>
-        </div>
-        <p>{modulo.descripcion}</p>
-        <ProgressBar progress={progress} />
-        <div className="components-grid">
-          {modulo.children?.filter(c => c.tipo === "componente").map(renderCircularComponent)}
-        </div>
-      </div>
-    )
-  }
-
-  const renderLevel = (nivel) => {
-    const progress = calculateRealProgress(nivel)
-    return (
-      <div key={nivel.id} className="level-section">
-        <div className="level-header">
-          <h2 style={{ color: getTypeColor(nivel.tipo) }}>Nivel: {nivel.nombre}</h2>
-          <div className="level-progress"><span className="progress-text">{progress}% completado</span></div>
-        </div>
-        <p>{nivel.descripcion}</p>
-        <ProgressBar progress={progress} />
-        <div className="modules-list">
-          {nivel.children?.filter(m => m.tipo === "modulo").map(renderModule)}
-        </div>
-      </div>
-    )
-  }
-
+  // ===== Loading / Empty =====
   if (loading || progressLoading) {
     return (
-      <div className="loading-container">
-        <div className="loading-spinner"></div>
-        <p>Cargando curso y progreso...</p>
+      <div className="loading-wrap">
+        <div className="skeleton hero" />
+        <div className="skeleton row" />
+        <div className="skeleton card" />
+        <div className="skeleton card" />
       </div>
     )
   }
@@ -247,140 +313,263 @@ const CursoDetalle = () => {
 
   return (
     <div className="course-detail">
-      <div className="course-header">
-        <div className="course-title-section">
+      {/* HERO */}
+      <div className="hero">
+        <div className="hero-left">
+          <span className="code-pill">{curso.codigo_curso}</span>
           <h1>{curso.nombre}</h1>
-          <div className="course-info">
-            <p><strong>Código:</strong> {curso.codigo_curso}</p>
-            <p><strong>Descripción:</strong> {curso.descripcion}</p>
+          <p className="hero-desc">{curso.descripcion || "Este curso aún no tiene descripción."}</p>
+
+          <div className="hero-hints">
+            <Info size={16} /> <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
           </div>
         </div>
-        <GamificationStats />
+
+        {/* Progreso Global (anillo) + Stats */}
+        <div className="hero-right">
+          <div className="course-ring">
+            <Ring size={140} stroke={12} value={courseProgress} color={getProgressColor(courseProgress)} />
+            <div className="course-ring-center">
+              <span className="cr-title">Progreso</span>
+              <span className="cr-value" style={{ color: getProgressColor(courseProgress) }}>{courseProgress}%</span>
+            </div>
+          </div>
+          <GamificationStats />
+        </div>
       </div>
 
-      <hr className="divider" />
-
+      {/* ESTRUCTURA */}
       <div className="course-structure">
-        <h2>Estructura del curso</h2>
+        <div className="section-head">
+          <h2>Estructura del curso</h2>
+        </div>
+
         {estructura.length > 0 ? (
           estructura.map(renderLevel)
         ) : (
-          <div className="no-structure">
-            <BookOpen className="w-12 h-12 text-gray-400" />
-            <p>No hay estructura definida para este curso.</p>
+          <div className="empty-state">
+            <BookOpen className="empty-icon" />
+            <h3>No hay estructura definida</h3>
+            <p>Cuando el docente agregue niveles y módulos, podrás verlos aquí.</p>
           </div>
         )}
       </div>
 
-      {/* Mantengo tu CSS inline existente */}
+      {/* STYLES */}
       <style>{`
-        .course-detail { padding: 2rem; max-width: 1200px; margin: 0 auto; }
-        .course-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem; gap: 2rem; }
-        .course-title-section { flex: 1; }
-        .course-header h1 { color: #1976D2; margin-bottom: 1rem; }
-        .course-info { display: flex; gap: 2rem; flex-wrap: wrap; }
-        .gamification-stats { display: flex; gap: 1rem; }
-        .stat-card { background: white; border-radius: 12px; padding: 1rem; box-shadow: 0 2px 8px rgba(0,0,0,0.1); display: flex; align-items: center; gap: 0.75rem; min-width: 120px; }
-        .stat-icon { background: #f0f0f0; padding: 0.5rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-        .stat-info { display: flex; flex-direction: column; }
-        .stat-value { font-size: 1.25rem; font-weight: bold; color: #1976D2; }
-        .stat-label { font-size: 0.8rem; color: #666; }
-        .divider { border: none; height: 1px; background: #e0e0e0; margin: 2rem 0; }
-        .component-card { background: white; padding: 1.5rem; margin: 1rem 0; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); border: 2px solid transparent; transition: all 0.3s ease; }
-        .component-card:hover:not(.locked) { box-shadow: 0 6px 20px rgba(0,0,0,0.1); transform: translateY(-2px); }
-        .component-card.completed { border-color: #4CAF50; background: linear-gradient(135deg, #ffffff 0%, #f1f8e9 100%); }
-        .component-card.locked { opacity: 0.6; background: #f5f5f5; }
-        .component-header { display: flex; align-items: center; gap: 1rem; }
-        .component-icon { padding: 0.75rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-        .component-info { flex: 1; }
-        .component-info h4 { margin: 0 0 0.5rem 0; color: #333; }
-        .component-info p { margin: 0; color: #666; font-size: 0.9rem; }
-        .locked-badge { background: #ff9800; color: white; padding: 0.25rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-top: 0.5rem; display: inline-block; }
-        .component-progress-info { text-align: right; }
-        .progress-number { font-size: 1.2rem; font-weight: bold; color: #1976D2; }
-        .module-section, .level-section { background: white; border-radius: 12px; padding: 2rem; margin-bottom: 2rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
-        .module-header, .level-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-        .progress-text { color: #666; font-size: 0.9rem; }
-        .loading-container, .error-container, .no-structure { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4rem 2rem; text-align: center; color: #666; }
-        .loading-spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #1976D2; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 1rem; }
-        @keyframes spin { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
-        @media (max-width: 768px) {
-          .course-detail { padding: 1rem; }
-          .course-header { flex-direction: column; align-items: flex-start; }
-          .gamification-stats { width: 100%; justify-content: space-between; }
-          .component-header { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
-          .component-progress-info { text-align: left; }
-          .module-header, .level-header { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+        :root{
+          --radius: 16px;
+          --shadow-1: 0 6px 24px rgba(0,0,0,.06);
+          --shadow-2: 0 12px 38px rgba(0,0,0,.08);
+          --text: #1f2937;
+          --muted: #6b7280;
+          --border: #e5e7eb;
+          --bg: #fafafa;
+          --brand: #0f5fb8;
+        }
+        .course-detail{
+          padding: clamp(16px, 2vw, 28px);
+          max-width: 1200px; margin: 0 auto;
+          color: var(--text);
         }
 
-                /* ===== COMPONENTES CIRCULARES ===== */
+        /* HERO */
+        .hero{
+          display:grid; grid-template-columns: 1fr auto; gap:24px;
+          background: linear-gradient(135deg,#eef5ff,#f7fbff 60%,#ffffff);
+          border:1px solid var(--border);
+          padding: 24px; border-radius: 20px;
+          box-shadow: var(--shadow-1);
+        }
+        .hero-left h1{
+          margin: 6px 0 8px; color: var(--brand);
+          font-size: clamp(22px, 3vw, 30px);
+          letter-spacing: .2px;
+        }
+        .hero-desc{ color: var(--muted); max-width: 720px; }
+        .code-pill{
+          display:inline-flex; align-items:center; gap:8px;
+          background:#fff; border:1px dashed #c7d2fe; color:#4338ca;
+          padding:6px 10px; border-radius: 999px; font-weight:600; font-size:.85rem;
+        }
+        .hero-hints{ display:flex; align-items:center; gap:8px; margin-top:8px; }
+
+        .hero-right{ display:flex; align-items:center; gap:16px; }
+        .course-ring{ position:relative; width:140px; height:140px; }
+        .course-ring-center{
+          position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+        }
+        .cr-title{ font-size:.8rem; color: var(--muted); }
+        .cr-value{ font-size:1.4rem; font-weight:800; }
+
+        /* GAMIFICATION */
+        .gamification-stats{ display:flex; gap:12px; flex-wrap:wrap; }
+        .stat-card{
+          background:#fff; border:1px solid var(--border);
+          border-radius: 14px; padding:12px 14px; min-width: 150px;
+          display:flex; align-items:center; gap:10px; box-shadow: var(--shadow-1);
+        }
+        .stat-icon{
+          width:36px; height:36px; border-radius:999px; background:#f1f5ff;
+          display:flex; align-items:center; justify-content:center;
+        }
+        .stat-value{ font-weight:800; color: var(--brand); line-height:1; }
+        .stat-label{ color: var(--muted); font-size:.8rem; }
+
+        .section-head{ margin: 20px 2px 12px; display:flex; align-items:center; justify-content:space-between; }
+        .section-head h2{ margin:0; font-size: 1.25rem; color:#0b3b7a; }
+
+        /* LEVEL */
+        .level-section{
+          background:#fff; border:1px solid var(--border);
+          border-radius: var(--radius); padding:18px; margin: 16px 0 22px;
+          box-shadow: var(--shadow-1);
+        }
+        .level-header{
+          display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom: 12px;
+        }
+        .level-title{ display:flex; align-items:flex-start; gap:12px; }
+        .level-icon{
+          width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+          border:1px solid var(--border);
+        }
+        .level-right{ display:flex; align-items:center; gap:10px; min-width: 260px; }
+        .progress-text{ color: var(--muted); font-size:.85rem; min-width: 40px; text-align:right; }
+
+        /* LINEAR PROGRESS */
+        .lp-wrap{ display:flex; align-items:center; gap:10px; flex:1; }
+        .lp-track{
+          flex:1; background:#f2f4f7; border-radius:999px; overflow:hidden;
+          box-shadow: inset 0 1px 2px rgba(0,0,0,.04);
+        }
+        .lp-fill{ height:100%; border-radius:999px; transition: width .35s ease; }
+        .lp-label{ color: var(--muted); font-size:.85rem; }
+
+        /* FILTERS */
+        .filters-row{
+          display:flex; align-items:center; justify-content:space-between; gap:12px; margin: 10px 2px 6px;
+          flex-wrap: wrap;
+        }
+        .legend{ color: var(--muted); display:flex; align-items:center; gap:14px; }
+        .legend-dot{ width:10px; height:10px; border-radius:999px; display:inline-block; }
+        .muted-icon{ color: var(--muted); margin-right:6px; }
+        .chip{
+          border:1px solid var(--border); background:#fff; color:#374151; padding:6px 10px; border-radius:999px;
+          font-size:.85rem; transition: all .2s ease;
+        }
+        .chip:hover{ transform: translateY(-1px); box-shadow: var(--shadow-1); }
+        .chip.active{ border-color:#c7d2fe; background:#eef2ff; color:#3730a3; font-weight:600; }
+
+        /* MODULE */
+        .modules-list{ display:grid; gap:14px; }
+        .module-section{
+          border:1px solid var(--border); border-radius: 14px; padding:14px 14px 10px;
+          box-shadow: var(--shadow-1);
+        }
+        .module-header{
+          display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px;
+        }
+        .module-title{ display:flex; align-items:center; gap:10px; }
+        .type-dot{ width:10px; height:10px; border-radius:999px; display:inline-block; }
+        .soft-badge{
+          margin-left:6px; font-size:.75rem; color:#4b5563; background:#fff; border:1px dashed var(--border);
+          border-radius:999px; padding:3px 8px;
+        }
+        .count-badge{
+          margin-left:6px; font-size:.75rem; color:#1f2937; background:#fff; border:1px solid var(--border);
+          border-radius:999px; padding:3px 8px; font-weight:700;
+        }
+        .progress-chip{
+          background:#fff; border:1px dashed var(--border); border-radius:999px; padding:6px 10px; font-weight:600;
+        }
+        .ghost-btn{ border:none; background:transparent; padding:6px; border-radius:8px; cursor:pointer; }
+        .ghost-btn:hover{ background: rgba(0,0,0,.04); }
+
+        /* GRID de componentes */
         .components-grid{
-          display:grid;
-          grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-          gap: 24px;
-          padding-top: 10px;
-          align-items:start;
-          
+          display:grid; gap: 18px; padding: 12px 4px 14px;
+          grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
+          transition: grid-template-rows .25s ease, opacity .25s ease;
         }
+        .components-grid.closed{ opacity:.95; }
+        .empty-mini{ color: var(--muted); font-size:.9rem; padding: 8px 2px 14px; }
 
+        /* CIRCULARES */
         .circular-component{
-          appearance:none; border:0; background:transparent;
+          appearance:none; background:transparent; border:0; cursor:pointer;
           display:flex; flex-direction:column; align-items:center; gap:10px;
-          cursor:pointer; padding:12px; border-radius:14px; transition:transform .2s, background .2s, box-shadow .2s;
-          width:100%;
+          padding:10px; border-radius: 14px; transition: transform .2s, box-shadow .2s, background .2s;
         }
         .circular-component:hover:not(.is-locked){
           transform: translateY(-4px);
-          background: rgba(123,31,162,.06);
-          box-shadow: 0 8px 22px rgba(0,0,0,.06);
+          background: #fff;
+          box-shadow: var(--shadow-2);
         }
-        .circular-component.is-locked{
-          cursor:not-allowed; opacity:.75;
+        .circular-component.is-locked{ cursor:not-allowed; opacity:.75; }
+
+        .component-circle{ position:relative; width:156px; height:156px; }
+        .ring{ display:block; }
+        .inner-disk{
+          position:absolute; left:50%; top:50%; transform: translate(-50%,-50%);
+          width:104px; height:104px; border-radius:999px; background:#fff; border:1px solid var(--border);
+          box-shadow: inset 0 1px 0 rgba(0,0,0,.02), 0 2px 8px rgba(0,0,0,.05);
         }
-
-        .component-circle{ position:relative; width:120px; height:120px; }
-        .progress-circle{ display:block; }
-        .progress-track{ stroke:#e9ecef; opacity:.8; }
-        .progress-bar{ transition: stroke-dashoffset .45s ease; }
-
         .component-icon{
-          position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-          font-size:2rem;
-          /* círculo sutil detrás del ícono */
+          position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:2;
+          font-size: 1.25rem;
         }
-        .component-icon::before{
-          content:""; position:absolute; width:66px; height:66px; border-radius:999px;
-          background: rgba(123,31,162,.10);
+        .center-percent{
+          position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:3;
+          font-weight:800; font-size:1rem;
         }
-        .progress-text{
-          position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
-          margin-top:42px; font-size:.75rem; font-weight:700; color:#2c3e50;
-        }
-
-        .locked-chip{
-          position:absolute; bottom:-6px; left:50%; transform:translateX(-50%);
-          background:#ff9800; color:#fff; border-radius:999px; font-size:.7rem;
-          padding:3px 8px; box-shadow:0 2px 8px rgba(0,0,0,.12);
+        .lock-overlay{
+          position:absolute; right:10px; bottom:10px; z-index:3;
+          width:26px; height:26px; border-radius:999px; background:#111827; color:#fff;
+          display:flex; align-items:center; justify-content:center; box-shadow: 0 4px 12px rgba(0,0,0,.25);
         }
 
-        .circular-component.is-completed .component-circle{
-          filter: drop-shadow(0 6px 16px rgba(76,175,80,.28));
-        }
-
-        .component-info{ text-align:center; max-width: 160px; }
+        .component-info{ text-align:center; max-width: 200px; }
         .component-name{
-          margin:0 0 4px 0; color:#2c3e50; font-weight:600; font-size:.95rem; line-height:1.2;
+          margin:6px 0 4px; color:#111827; font-weight:700; font-size:.96rem; line-height:1.25;
         }
-        .component-status{
-          margin:0; color:#6c757d; font-size:.8rem;
+        .tags-row{ display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
+        .pill{
+          border:1px solid var(--border); background:#fff; color:#4b5563; font-size:.75rem; padding:4px 8px; border-radius:999px;
+          font-weight:600;
         }
+        .pill.win{ border-color:#b7e4c7; background:#ecfdf5; color:#047857; }
+        .pill.lock{ border-color:#fde68a; background:#fffbeb; color:#92400e; }
 
-        /* Responsive fino */
-        @media (max-width: 768px){
-          .components-grid{ grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 18px; }
-          .component-name{ font-size:.9rem; }
+        /* EMPTY / ERROR / LOADING */
+        .empty-state{
+          text-align:center; background:#fff; border:1px dashed var(--border); border-radius: 14px;
+          padding: 28px; color: var(--muted);
         }
-        
+        .empty-icon{ width:48px; height:48px; color:#9ca3af; margin-bottom: 8px; }
+        .error-container{ padding: 40px 12px; text-align:center; color:#b91c1c; }
+
+        .loading-wrap{
+          max-width: 1100px; margin: 14px auto; padding: 14px;
+          display:grid; gap:12px;
+        }
+        .skeleton{
+          background: linear-gradient(90deg,#f2f3f5 25%, #f6f7f9 37%, #f2f3f5 63%);
+          background-size: 400% 100%; animation: shimmer 1.4s infinite;
+          border-radius: 14px;
+        }
+        .skeleton.hero{ height: 120px; }
+        .skeleton.row{ height: 28px; }
+        .skeleton.card{ height: 180px; }
+        @keyframes shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+
+        .muted{ color: var(--muted); }
+        .mtop{ margin-top: 6px; }
+
+        @media (max-width: 860px){
+          .hero{ grid-template-columns: 1fr; }
+          .hero-right{ justify-content:flex-start; }
+          .level-right{ width:100%; }
+        }
       `}</style>
     </div>
   )
