@@ -17,6 +17,7 @@ import ComponenteTareas from './pages/ComponenteTareas';
 import Examen from './pages/Examen'; // 👈 NUEVO 
 import ResolverTarea from "./pages/tareas/ResolverTarea";// 👈 NUEVO
 
+
 // Admin
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminUsuarios from './pages/admin/AdminUsuarios';
@@ -73,7 +74,12 @@ const App = () => {
                       <h1>📊 Progreso</h1>
                       <p>Tu progreso académico...</p>
                     </div>
-                  </ProtectedRoute>} 
+                  </ProtectedRoute>}
+                />
+
+                <Route
+                  path="/Examen"
+                  element={<ProtectedRoute> <Examen /></ProtectedRoute>}
                 />
 
                 <Route
@@ -102,7 +108,7 @@ const App = () => {
                   path="/curso/:codigoCurso/tarea/:structureId"
                   element={<ProtectedRoute><ComponenteTareas /></ProtectedRoute>}
                 />
-                {/* Resolver Tareas*/ }
+                {/* Resolver Tareas*/}
                 <Route
                   path="/curso/:codigoCurso/tarea/:tareaId/resolver"
                   element={<ProtectedRoute><ResolverTarea /></ProtectedRoute>}
