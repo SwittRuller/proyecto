@@ -707,6 +707,39 @@ export const FuncionProvider = ({ children }) => {
     }
   }, [getStudentUTMCoins, getStudentStreak, registerDailyConnection]);
 
+  // === EXÁMENES ===
+
+  // Estudiante: exámenes visibles (agendado + presentación)
+  const fetchStudentExams = async (params = {}) => {
+    return await funcionService.fetchStudentExams(params);
+  };
+
+  // Obtener examen con preguntas (el backend gatea por presentación/tiempo)
+  const getExamWithQuestions = async (examId, params = {}) => {
+    return await funcionService.getExamWithQuestions(examId, params);
+  };
+
+  // Iniciar examen con código
+  const startExam = async (examId, payload) => {
+    return await funcionService.startExam(examId, payload);
+  };
+
+  // ===== Opcionales para staff =====
+
+  // Staff: crear presentaciones para un horario
+  const scheduleExamPresentations = async (examId, payload) => {
+    return await funcionService.scheduleExamPresentations(examId, payload);
+  };
+
+  // Staff: exámenes del curso con preguntas
+  const getCourseExamsWithQuestions = async (cursoId, params = {}) => {
+    return await funcionService.getCourseExamsWithQuestions(cursoId, params);
+  };
+
+
+  const reportTaskCompletion = async (payload) => {
+    return await funcionService.reportTaskCompletion(payload);
+  };
 
 
   return (
@@ -840,6 +873,16 @@ export const FuncionProvider = ({ children }) => {
       utmCoins,
       studentStreak,
       progressLoading,
+      //respuesta actividad
+      reportTaskCompletion,
+      // === EXÁMENES ===
+      fetchStudentExams,
+      getExamWithQuestions,
+      startExam,
+
+      // Opcionales staff:
+      scheduleExamPresentations,
+      getCourseExamsWithQuestions,
 
     }}>
       {children}
