@@ -1282,5 +1282,76 @@ export const funcionService = {
     return handleResponse(res);
   },
 
+  // === EXÁMENES ===
+
+  // Estudiante: listar exámenes visibles (agendado + presentación)
+  async fetchStudentExams({ status = 'all', page = 1, limit = 20, strictTime = false } = {}) {
+    const params = new URLSearchParams({
+      status,
+      page,
+      limit,
+      strictTime: String(!!strictTime),
+    });
+    const response = await fetch(`${API_BASE}/api/student/exams?${params.toString()}`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
+
+  // Obtener examen con preguntas (el backend aplica gateo por presentación/tiempo)
+  async getExamWithQuestions(examId, { shuffle = false, limit, revealAnswers = false, strictTime = true } = {}) {
+    const params = new URLSearchParams({
+      shuffle: String(!!shuffle),
+      revealAnswers: String(!!revealAnswers),
+      strictTime: String(!!strictTime),
+    });
+    if (Number(limit)) params.set('limit', String(Number(limit)));
+
+    const response = await fetch(`${API_BASE}/api/exams/${examId}/with-questions?${params.toString()}`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
+
+  // Estudiante: iniciar examen con código (valida agendamiento, horario, código)
+  async startExam(examId, { horario_examen_id, codigo, strictTime = true }) {
+    const body = {
+      horario_examen_id,
+      codigo,
+      strictTime: !!strictTime,
+    };
+    const response = await fetch(`${API_BASE}/api/exams/${examId}/start`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(body),
+    });
+    return await handleResponse(response);
+  },
+
+  // ===== Opcionales para staff (docente/admin) =====
+
+  // Staff: crear presentaciones para todos los agendados de un horario
+  async scheduleExamPresentations(examId, { horario_examen_id }) {
+    const response = await fetch(`${API_BASE}/api/exams/${examId}/presentations/schedule`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ horario_examen_id }),
+    });
+    return await handleResponse(response);
+  },
+
+  // Staff: exámenes de un curso con preguntas
+  async getCourseExamsWithQuestions(cursoId, { limitPerExam, revealAnswers = false } = {}) {
+    const params = new URLSearchParams({
+      revealAnswers: String(!!revealAnswers),
+    });
+    if (Number(limitPerExam)) params.set('limitPerExam', String(Number(limitPerExam)));
+
+    const response = await fetch(`${API_BASE}/api/exams/by-course/${cursoId}/with-questions?${params.toString()}`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
+
 
 };
