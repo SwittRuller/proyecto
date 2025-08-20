@@ -1,203 +1,121 @@
-// src/pages/Examen.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearchParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
+import { useAuth } from "../context/AuthContext";
 
-/* ------------------------- Helpers / Normalizadores ------------------------- */
-const normalize = (s) =>
-  (s || "")
-    .toString()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .trim()
-    .toLowerCase();
+const fmtDate = (d) => { try { const [y, m, da] = String(d).split("-"); return `${da}/${m}/${y}`; } catch { return d; } };
+const fmtTime = (t) => String(t).slice(0, 5);
 
-function fmtDate(d) {
-  try {
-    const [y, m, da] = String(d).split("-");
-    return `${da}/${m}/${y}`;
-  } catch {
-    return d;
-  }
-}
-function fmtTime(t) {
-  return String(t).slice(0, 5);
-}
-
-function normalizeOpcionItem(item, idx) {
-  if (item && typeof item === "object") {
-    const id = Number(item.id ?? idx + 1);
-    const texto = item.texto ?? item.label ?? String(item.value ?? "");
-    return { id, texto };
-  }
-  return { id: idx + 1, texto: String(item ?? "") };
-}
-
-function normalizeOpciones(op) {
-  if (typeof op === "string") {
-    try {
-      op = JSON.parse(op);
-    } catch {
-      /* ignore */
-    }
-  }
-  if (!op) return [];
-  if (Array.isArray(op)) return op.map(normalizeOpcionItem);
-  if (Array.isArray(op.opciones)) return op.opciones.map(normalizeOpcionItem);
-  if (Array.isArray(op.options)) return op.options.map(normalizeOpcionItem);
-  if (Array.isArray(op.items)) return op.items.map(normalizeOpcionItem);
-  return [];
-}
-
-/* --------------------------------- Componente -------------------------------- */
-const Examen = () => {
-  const { codigoCurso } = useParams(); // ← viene de /curso/:codigoCurso/examen
-  const [params] = useSearchParams();
+export default function Examen() {
+  const { codigoCurso } = useParams();
   const navigate = useNavigate();
-  const { getExamWithQuestions, startExam, fetchStudentExams } = useFuncion();
+  const [searchParams] = useSearchParams();
+  const qaMode = searchParams.get('qa') === '1' || searchParams.get('qa') === 'true';
+  const { user } = useAuth();
+  const {
+    resolveStudentCourseByCode,
+    fetchMyExamBookings,
+    fetchStudentExams,
+    fetchCourseExams,
+    startExam,
+    getExamWithQuestions,
+  } = useFuncion();
 
-  // Query params
-  const cursoId = Number(params.get("cursoId") || 0); // opcional: filtra por curso numérico si llega
-  const examenIdFromUrl = Number(params.get("examenId") || 0);
-  const allowBypass = params.get("ba") === "1"; // ← Modo bypass
-
-  // Estado principal
-  const [loading, setLoading] = useState(false);
-  const [fetching, setFetching] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Opciones de exámenes
-  const [examOptions, setExamOptions] = useState([]); // [{id, nombre, curso_id}]
-  const [selectedExamId, setSelectedExamId] = useState(examenIdFromUrl || "");
-  // Horarios del examen seleccionado
-  const [allowedSlots, setAllowedSlots] = useState([]);
-  const [horarioId, setHorarioId] = useState("");
+  const [course, setCourse] = useState(null);
+  const [mySchedule, setMySchedule] = useState(null);
+  const [examId, setExamId] = useState(null);
 
-  // Acceso
+  // Acceso + ejecución
   const [codigo, setCodigo] = useState("");
   const [accesoConcedido, setAccesoConcedido] = useState(false);
   const [presentacion, setPresentacion] = useState(null);
-
-  // Examen en ejecución
   const [examen, setExamen] = useState(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({});
   const [locked, setLocked] = useState(new Set());
   const [enviado, setEnviado] = useState(false);
   const [resultado, setResultado] = useState(null);
-
-  // Tiempo
   const [timeLeft, setTimeLeft] = useState(0);
   const [totalSeconds, setTotalSeconds] = useState(0);
   const timerRef = useRef(null);
 
-  /* ----------------------- Cargar exámenes del estudiante ---------------------- */
+  // 1) Cargar curso y mi horario agendado
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        setFetching(true);
-        setError("");
+        setLoading(true); setError("");
 
-        const data = await fetchStudentExams({
-          status: "all",
-          page: 1,
-          limit: 200,
-          includeFinished: true,
-        });
-
-        const items = Array.isArray(data?.items) ? data.items : [];
-
-        const itemsFiltered = cursoId
-          ? items.filter((it) => Number(it.exam?.curso_id) === Number(cursoId))
-          : items;
-
-        const examMap = new Map();
-        for (const it of itemsFiltered) {
-          const e = it.exam;
-          if (e?.id && !examMap.has(e.id)) {
-            examMap.set(e.id, { id: e.id, nombre: e.nombre, curso_id: e.curso_id });
-          }
-        }
-        const exams = Array.from(examMap.values());
+        const c = await resolveStudentCourseByCode?.(codigoCurso);
         if (!alive) return;
+        if (!c?.id) { setError("Curso no encontrado o no estás inscrito."); setCourse(null); return; }
+        setCourse(c);
 
-        setExamOptions(exams);
-        if (examenIdFromUrl && examMap.has(examenIdFromUrl)) {
-          setSelectedExamId(examenIdFromUrl);
-        } else if (!selectedExamId && exams.length === 1) {
-          setSelectedExamId(exams[0].id);
-        }
+        const mine = await fetchMyExamBookings?.({ curso_id: Number(c.id), upcoming: true, user_id: user?.id });
+        const list = Array.isArray(mine?.bookings) ? mine.bookings : (mine?.items || []);
+        const b = list[0] || null;
+        if (!alive) return;
+        if (!b) { setError("No tienes un horario agendado para este curso."); setMySchedule(null); return; }
 
-        setAllowedSlots([]);
-        setHorarioId("");
+        console.log(b);
+        setMySchedule({
+          horario_id: b.horario_id ?? b.horario_examen_id ?? b.horario_id,
+          fecha_examen: b.fecha_examen,
+          hora_inicio: b.hora_inicio,
+          hora_fin: b.hora_fin,
+        });
       } catch (e) {
         if (!alive) return;
-        setError(e?.message || "No se pudieron cargar tus exámenes.");
-      } finally {
-        if (alive) setFetching(false);
-      }
+        setError(e?.message || "No se pudo cargar tu horario."); setMySchedule(null);
+      } finally { if (alive) setLoading(false); }
     })();
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cursoId, fetchStudentExams]);
+    return () => { alive = false; };
+  }, [codigoCurso, resolveStudentCourseByCode, fetchMyExamBookings, user?.id]);
 
-  /* ------------------ Recalcular horarios al cambiar el examen ----------------- */
+  // 2) Seleccionar un examen al azar del curso
   useEffect(() => {
     let alive = true;
     (async () => {
-      if (!selectedExamId) {
-        setAllowedSlots([]);
-        setHorarioId("");
-        return;
-      }
+      if (!course?.id) { setExamId(null); return; }
       try {
-        const data = await fetchStudentExams({
-          status: "all",
-          page: 1,
-          limit: 200,
-          includeFinished: true,
-        });
-
+        const data = await fetchCourseExams?.(Number(course.id));
         const items = Array.isArray(data?.items) ? data.items : [];
-        const matches = items.filter((it) => Number(it.exam?.id) === Number(selectedExamId));
-
-        const slots = matches
-          .map((it) => ({
-            horario_id: it.horario?.horario_id,
-            fecha_examen: it.horario?.fecha_examen,
-            hora_inicio: it.horario?.hora_inicio,
-            hora_fin: it.horario?.hora_fin,
-            ventana: it.ventana, // 'ongoing' | 'upcoming' | 'past'
-          }))
-          .filter((s) => s.horario_id);
-
         if (!alive) return;
-        setAllowedSlots(slots);
-        setHorarioId(slots.length === 1 ? slots[0].horario_id : "");
-      } catch {
+
+        const uniqueExamIds = [...new Set(items
+          .map(item => item?.exam?.id)
+          .filter(id => id !== null && id !== undefined)
+        )];
+
+        if (uniqueExamIds.length === 0) {
+          setExamId(null);
+          console.log("⚠️ No se encontraron exámenes disponibles para este curso");
+          return;
+        }
+
+        const randomIndex = Math.floor(Math.random() * uniqueExamIds.length);
+        const randomExamId = uniqueExamIds[randomIndex];
+
+        console.log(`🎲 Examen seleccionado al azar: ${randomExamId} de ${uniqueExamIds.length} disponibles para el curso ${course.codigo || course.codigo_curso}`);
+        setExamId(randomExamId);
+      } catch (err) {
         if (!alive) return;
-        setAllowedSlots([]);
-        setHorarioId("");
+        console.error("Error al obtener exámenes del curso:", err);
+        setExamId(null);
       }
     })();
-    return () => {
-      alive = false;
-    };
-  }, [selectedExamId, fetchStudentExams]);
+    return () => { alive = false; };
+  }, [course?.id, fetchCourseExams]);
 
-  /* ------------------------- Temporizador con auto-envío ----------------------- */
+  // Timer
   useEffect(() => {
     if (!accesoConcedido || enviado) return;
     timerRef.current = setInterval(() => {
-      setTimeLeft((t) => {
-        if (t <= 1) {
-          clearInterval(timerRef.current);
-          handleSubmit(true);
-          return 0;
-        }
+      setTimeLeft(t => {
+        if (t <= 1) { clearInterval(timerRef.current); handleSubmit(true); return 0; }
         return t - 1;
       });
     }, 1000);
@@ -205,12 +123,64 @@ const Examen = () => {
   }, [accesoConcedido, enviado]);
 
   const minutosSegundos = useMemo(() => {
-    const m = Math.floor(timeLeft / 60).toString().padStart(2, "0");
-    const s = (timeLeft % 60).toString().padStart(2, "0");
+    const m = String(Math.floor(timeLeft / 60)).padStart(2, "0");
+    const s = String(timeLeft % 60).padStart(2, "0");
     return `${m}:${s}`;
   }, [timeLeft]);
 
-  /* --------------------------------- Acciones --------------------------------- */
+  const handleSubmit = (auto = false) => {
+    if (enviado) return;
+    const allLocked = new Set(locked);
+    for (const p of examen.preguntas) allLocked.add(p.id);
+    setLocked(allLocked);
+    const r = calificar();
+    setResultado(r);
+    setEnviado(true);
+    clearInterval(timerRef.current);
+    if (!auto) window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const calificar = () => {
+    let puntosTotal = 0, puntosGanados = 0, autoGradables = 0;
+    const detalle = [];
+    (examen.preguntas || []).forEach((p) => {
+      const puntos = p.puntos ?? 1;
+      const ans = answers[p.id];
+      let correcto = null;
+      let comentario = "";
+      const hasKey = typeof p.respuesta_correcta !== "undefined" && p.respuesta_correcta !== null;
+      if (hasKey) { puntosTotal += puntos; autoGradables++; }
+
+      switch (p.tipo_pregunta) {
+        case "opcion_multiple": if (hasKey) correcto = ans && ans === p.respuesta_correcta; break;
+        case "multi_seleccion":
+        case "seleccion_multiple":
+          if (hasKey) {
+            const esperado = new Set(Array.isArray(p.respuesta_correcta) ? p.respuesta_correcta : p.respuesta_correcta?.correctas || []);
+            const dado = new Set(ans || []);
+            correcto = esperado.size === dado.size && [...esperado].every((x) => dado.has(x));
+          }
+          break;
+        case "verdadero_falso": if (hasKey) correcto = typeof ans === "boolean" && ans === p.respuesta_correcta; break;
+        case "completar":
+        case "respuesta_corta":
+          if (hasKey) {
+            const norm = (s) => (s || "").toString().normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
+            const esperados = Array.isArray(p.respuesta_correcta) ? p.respuesta_correcta.map(norm) : [];
+            correcto = ans ? esperados.includes(norm(ans)) : false;
+          }
+          break;
+        default: correcto = null; comentario = "Calificación automática no disponible.";
+      }
+      if (correcto === true) puntosGanados += puntos;
+      detalle.push({ preguntaId: p.id, puntos: hasKey ? puntos : 0, respuesta: ans ?? null, correcto, explicacion: p.explicacion || comentario });
+    });
+
+    const porcentaje = puntosTotal > 0 ? Math.round((puntosGanados / puntosTotal) * 10000) / 100 : null;
+    const aprobado = porcentaje !== null ? porcentaje >= (examen.porcentaje_aprobacion || 70) : null;
+    return { puntosGanados, puntosTotal, porcentaje, aprobado, autoGradables, detalle };
+  };
+
   const setAnswer = (preguntaId, value) => {
     if (locked.has(preguntaId)) return;
     setAnswers((prev) => ({ ...prev, [preguntaId]: value }));
@@ -229,636 +199,226 @@ const Examen = () => {
     }
   };
 
-  const calificar = () => {
-    let puntosTotal = 0;
-    let puntosGanados = 0;
-    let autoGradables = 0;
-
-    const detalle = [];
-    (examen.preguntas || []).forEach((p) => {
-      const puntos = p.puntos ?? 1;
-      const ans = answers[p.id];
-      let correcto = null;
-      let comentario = "";
-
-      const hasKey =
-        typeof p.respuesta_correcta !== "undefined" && p.respuesta_correcta !== null;
-
-      if (hasKey) {
-        puntosTotal += puntos;
-        autoGradables++;
-      }
-
-      switch (p.tipo_pregunta) {
-        case "opcion_multiple":
-          if (hasKey) correcto = ans && ans === p.respuesta_correcta;
-          break;
-        case "multi_seleccion":
-        case "seleccion_multiple":
-          if (hasKey) {
-            const esperado = new Set(
-              Array.isArray(p.respuesta_correcta)
-                ? p.respuesta_correcta
-                : p.respuesta_correcta?.correctas || []
-            );
-            const dado = new Set(ans || []);
-            const sameSize = esperado.size === dado.size;
-            const allIn = [...esperado].every((x) => dado.has(x));
-            correcto = sameSize && allIn;
-          }
-          break;
-        case "verdadero_falso":
-          if (hasKey) correcto = typeof ans === "boolean" && ans === p.respuesta_correcta;
-          break;
-        case "completar":
-        case "respuesta_corta":
-          if (hasKey) {
-            const esperados = Array.isArray(p.respuesta_correcta)
-              ? p.respuesta_correcta.map(normalize)
-              : [];
-            correcto = ans ? esperados.includes(normalize(ans)) : false;
-          }
-          break;
-        case "emparejamiento":
-        case "ordenamiento":
-          correcto = null;
-          comentario = "Calificación automática no disponible para este tipo.";
-          break;
-        case "ensayo":
-          correcto = null;
-          comentario = "Revisión manual pendiente.";
-          break;
-        default:
-          correcto = null;
-          comentario = "Tipo no automatizado.";
-      }
-
-      if (correcto === true) puntosGanados += puntos;
-
-      detalle.push({
-        preguntaId: p.id,
-        tipo: p.tipo_pregunta,
-        puntos: hasKey ? puntos : 0,
-        respuesta: ans ?? null,
-        correcto,
-        explicacion: p.explicacion || comentario,
-      });
-    });
-
-    const porcentaje =
-      puntosTotal > 0
-        ? Math.round((puntosGanados / puntosTotal) * 10000) / 100
-        : null;
-    const aprobado =
-      porcentaje !== null ? porcentaje >= (examen.porcentaje_aprobacion || 70) : null;
-
-    return { puntosGanados, puntosTotal, porcentaje, aprobado, autoGradables, detalle };
-  };
-
-  const handleSubmit = (auto = false) => {
-    if (enviado) return;
-
-    const allLocked = new Set(locked);
-    for (const p of examen.preguntas) allLocked.add(p.id);
-    setLocked(allLocked);
-
-    const r = calificar();
-    setResultado(r);
-    setEnviado(true);
-    clearInterval(timerRef.current);
-
-    // TODO: enviar intento al backend (/submit) cuando tengas el endpoint
-
-    if (!auto) window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  // Iniciar (valida acceso). En modo bypass se relajan todos los requisitos.
+  // ——– Iniciar: usa examId + horario_examen_id + código ——–
   const handleAcceso = async (e) => {
     e.preventDefault();
-
-    if (!selectedExamId) {
-      setError("Selecciona un examen.");
-      setTimeout(() => setError(""), 2000);
-      return;
-    }
-
-    if (!allowBypass) {
-      if (!horarioId) {
-        setError("Selecciona un horario válido.");
-        setTimeout(() => setError(""), 2000);
-        return;
-      }
-      if (!codigo) {
-        setError("Ingresa el código del examen.");
-        setTimeout(() => setError(""), 2000);
-        return;
-      }
-    }
+    if (!mySchedule?.horario_id) { setError("No tienes horario válido."); return; }
+    if (!qaMode && !codigo?.trim()) { setError("Ingresa el código/contraseña."); return; }
+    if (!examId) { setError("No hay exámenes disponibles para este curso."); return; }
 
     try {
-      setLoading(true);
-      setError("");
+      setLoading(true); setError("");
 
-      let started = null;
-
-      if (!allowBypass) {
-        // flujo normal
-        started = await startExam(Number(selectedExamId), {
-          horario_examen_id: Number(horarioId),
-          codigo: String(codigo).trim(),
-          strictTime: true,
-        });
-      } else {
-        // flujo bypass: intenta registrar presentación (si el backend lo permite), sin restricciones
-        try {
-          started = await startExam(Number(selectedExamId), {
-            horario_examen_id: horarioId ? Number(horarioId) : undefined,
-            codigo: String(codigo || "BYPASS").trim(),
-            strictTime: false, // sin restricciones de ventana
-          });
-        } catch {
-          // si falla, seguimos sin presentación "oficial" (modo demo)
-          started = { presentacion_id: "bypass-local", modo: "bypass" };
-        }
-      }
-
-      setPresentacion(started);
-
-      // Traer examen + preguntas
-      const data = await getExamWithQuestions(Number(selectedExamId), {
-        shuffle: false,
-        strictTime: !allowBypass, // en bypass no aplicamos restricción temporal del servidor
+      console.log('📋 Estado del horario:', mySchedule);
+      console.log('👤 Usuario actual:', user);
+      console.log('🚀 Iniciando examen con:', {
+        examId: Number(examId),
+        horario_examen_id: Number(mySchedule.horario_id),
+        codigo: String(codigo).trim(),
+        strictTime: false,
+        qaMode
       });
 
-      const examMerged = {
-        ...(data.exam || {}),
-        preguntas: data.questions || [],
-      };
+      const codeToSend = (qaMode && !codigo?.trim()) ? 'QA-BYPASS' : String(codigo).trim();
+
+      const started = await startExam(Number(examId), {
+        horario_id: Number(mySchedule.horario_id),
+        horario_examen_id: Number(mySchedule.horario_id),
+        codigo: codeToSend,
+        strictTime: false,
+        qa: qaMode, // 👈 importante para que el service agregue ?qa=1
+      });
+
+      if (!started?.presentacion_id && !qaMode) {
+        throw new Error("No se recibió información válida de la presentación");
+      }
+
+      console.log('✅ Presentación creada:', started);
+      setPresentacion(started?.presentacion_id ? started : {
+        presentacion_id: -1,
+        estado: 'en_progreso',
+        fecha_inicio: new Date().toISOString(),
+        qa_bypass: qaMode
+      });
+
+      const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: false });
+      if (!data?.exam || !data?.questions) {
+        throw new Error("No se pudieron cargar las preguntas del examen");
+      }
+
+      const examMerged = { ...(data.exam || {}), preguntas: data.questions || [] };
       setExamen(examMerged);
 
       const limitMin = Number(examMerged.tiempo_limite_minutos || 10);
       const secs = limitMin * 60;
-      setTimeLeft(secs);
-      setTotalSeconds(secs);
+      setTimeLeft(secs); setTotalSeconds(secs);
 
       setAccesoConcedido(true);
       setCurrentIndex(0);
-      setAnswers({});
-      setLocked(new Set());
-      setEnviado(false);
-      setResultado(null);
+      setAnswers({}); setLocked(new Set());
+      setEnviado(false); setResultado(null);
+
+      console.log(`✅ Examen iniciado exitosamente: ${examId}, Presentación: ${started.presentacion_id}`);
     } catch (err) {
-      setError(err?.message || "No se pudo iniciar el examen.");
-      setTimeout(() => setError(""), 2200);
+      console.error("❌ Error completo al iniciar examen:", err);
+
+      let errorMessage = "No se pudo iniciar el examen.";
+      const errorCode = err?.code || err?.response?.data?.code;
+      const errorMsg = err?.message || err?.response?.data?.error || err?.response?.data?.message;
+
+      console.log('🔍 Detalles del error:', { errorCode, errorMsg, fullError: err });
+
+      if (qaMode && (errorCode === 'INVALID_CODE' || errorMsg?.includes('INVALID_CODE') || err?.status === 400)) {
+        console.warn('QA BYPASS: ignorando error de código y continuando.');
+        try {
+          const startedFake = {
+            presentacion_id: -1,
+            estado: 'en_progreso',
+            fecha_inicio: new Date().toISOString(),
+            qa_bypass: true
+          };
+          setPresentacion(startedFake);
+          const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: false });
+          if (!data?.exam || !data?.questions) {
+            throw new Error("No se pudieron cargar las preguntas del examen");
+          }
+          const examMerged = { ...(data.exam || {}), preguntas: data.questions || [] };
+          setExamen(examMerged);
+          const limitMin = Number(examMerged.tiempo_limite_minutos || 10);
+          const secs = limitMin * 60;
+          setTimeLeft(secs); setTotalSeconds(secs);
+          setAccesoConcedido(true);
+          setCurrentIndex(0);
+          setAnswers({}); setLocked(new Set());
+          setEnviado(false); setResultado(null);
+          return;
+        } catch (inner) {
+          console.error('QA BYPASS falló al cargar preguntas:', inner);
+          errorMessage = inner?.message || 'No se pudo cargar el examen en modo QA.';
+        }
+      } else if (errorCode === 'OUT_OF_WINDOW' || errorMsg?.includes('OUT_OF_WINDOW')) {
+        errorMessage = "Fuera del horario del examen. Verifica la fecha y hora.";
+      } else if (errorCode === 'ALREADY_FINISHED' || errorMsg?.includes('ALREADY_FINISHED')) {
+        errorMessage = "Este examen ya fue completado anteriormente.";
+      } else if (errorCode === 'NO_SCHEDULE' || errorMsg?.includes('NO_SCHEDULE')) {
+        errorMessage = "No tienes un agendamiento válido para este horario.";
+      } else if (errorCode === 'EXAM_COURSE_MISMATCH' || errorMsg?.includes('EXAM_COURSE_MISMATCH')) {
+        errorMessage = "El examen no pertenece al curso de este horario.";
+      } else if (errorCode === 'STUDENT_ONLY' || errorMsg?.includes('STUDENT_ONLY')) {
+        errorMessage = "Solo estudiantes pueden iniciar exámenes.";
+      } else if (errorCode === 'MISSING_STUDENT_ID' || errorMsg?.includes('MISSING_STUDENT_ID')) {
+        errorMessage = "Error de autenticación de estudiante. Intenta cerrar sesión y volver a entrar.";
+      } else if (err?.status === 403 || errorMsg?.includes('403')) {
+        errorMessage = "No tienes permisos para acceder a este examen. Verifica tu agendamiento.";
+      } else if (err?.status === 400 || errorMsg?.includes('400')) {
+        errorMessage = "Datos inválidos. Verifica el código y el horario.";
+      } else if (errorMsg) {
+        errorMessage = errorMsg;
+      }
+
+      setError(errorMessage);
+      setTimeout(() => setError(""), 8000);
     } finally {
       setLoading(false);
     }
   };
 
-  /* ----------------------------------- UI ------------------------------------ */
+  // ———— UI ————
+  const timePct = totalSeconds > 0 ? Math.max(0, Math.min(100, Math.round((timeLeft / totalSeconds) * 100))) : 0;
+  const questionPct = examen?.preguntas?.length ? Math.round(((currentIndex + 1) / examen.preguntas.length) * 100) : 0;
 
-  const timePct =
-    totalSeconds > 0 ? Math.max(0, Math.min(100, Math.round((timeLeft / totalSeconds) * 100))) : 0;
-
-  const questionPct =
-    examen?.preguntas?.length
-      ? Math.round(((currentIndex + 1) / examen.preguntas.length) * 100)
-      : 0;
-
-  if (fetching && !accesoConcedido) {
-    return (
-      <div style={{ padding: 32, textAlign: "center" }}>
-        <div style={{ fontSize: 18, color: "#374151" }}>Cargando tus exámenes…</div>
-      </div>
-    );
+  if (loading && !accesoConcedido) {
+    return <div style={{ padding: 32, textAlign: "center" }}>Cargando…</div>;
   }
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", padding: "32px 16px" }}>
-      {/* Encabezado bonito */}
-      <div
-        style={{
-          padding: "18px 20px",
-          borderRadius: 14,
-          background:
-            "linear-gradient(135deg, rgba(37,99,235,0.12), rgba(16,185,129,0.12))",
-          border: "1px solid #e5e7eb",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-          marginBottom: 16,
-        }}
-      >
-        <div>
-          <div style={{ fontSize: 13, color: "#4b5563" }}>
-            {codigoCurso ? "Curso" : "Examen"}
-          </div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>
-            📝 {examen?.nombre || "Examen"}{" "}
-            {codigoCurso && (
-              <span
-                style={{
-                  marginLeft: 8,
-                  fontSize: 14,
-                  padding: "4px 10px",
-                  borderRadius: 999,
-                  background: "#111827",
-                  color: "#fff",
-                }}
-              >
-                {codigoCurso}
-              </span>
-            )}
-          </h1>
-        </div>
-
-        {allowBypass && (
-          <div
-            title="Modo bypass activo"
-            style={{
-              fontSize: 13,
-              padding: "6px 10px",
-              borderRadius: 999,
-              background: "#fef3c7",
-              border: "1px solid #f59e0b",
-              color: "#7c2d12",
-              fontWeight: 600,
-              whiteSpace: "nowrap",
-            }}
-          >
-            Modo bypass: sin código/horario
-          </div>
-        )}
+      {/* Encabezado */}
+      <div style={{ padding: "18px 20px", borderRadius: 14, background: "linear-gradient(135deg, rgba(37,99,235,0.12), rgba(16,185,129,0.12))", border: "1px solid #e5e7eb", marginBottom: 16 }}>
+        <h1 style={{ margin: 0, fontSize: 22 }}>📝 Examen de Práctica — {codigoCurso}</h1>
+        <p style={{ margin: "4px 0 0 0", color: "#6b7280", fontSize: 14 }}>
+          🎲 Se asignará un examen aleatorio de los disponibles en este curso
+        </p>
       </div>
-
-      {/* Barra top de tiempo si ya inició */}
-      {accesoConcedido && (
-        <div style={{ marginBottom: 16 }}>
-          <div
-            style={{
-              height: 8,
-              width: "100%",
-              background: "#e5e7eb",
-              borderRadius: 999,
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                width: `${timePct}%`,
-                height: "100%",
-                background: timePct <= 10 ? "#ef4444" : "#3b82f6",
-                transition: "width .8s ease",
-              }}
-            />
-          </div>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              fontSize: 12,
-              color: "#6b7280",
-              marginTop: 6,
-            }}
-          >
-            <span>Tiempo restante</span>
-            <span>{minutosSegundos}</span>
-          </div>
-        </div>
-      )}
 
       {/* Panel de acceso */}
       {!accesoConcedido ? (
-        <form
-          onSubmit={handleAcceso}
-          style={{
-            border: "1px solid #e5e7eb",
-            borderRadius: 14,
-            padding: 20,
-            background: "#fff",
-            boxShadow: "0 4px 24px rgba(0,0,0,0.04)",
-          }}
-        >
+        <form onSubmit={handleAcceso} style={{ border: "1px solid #e5e7eb", borderRadius: 14, padding: 20, background: "#fff" }}>
           <div style={{ marginBottom: 10 }}>
-            <div style={{ fontWeight: 700, fontSize: 18, color: "#111827" }}>
-              Iniciar examen
-            </div>
-            <div style={{ color: "#6b7280", fontSize: 14 }}>
-              {cursoId
-                ? "Selecciona tu examen y horario, luego ingresa el código."
-                : "Selecciona un examen disponible para ti."}
-            </div>
+            <div style={{ fontWeight: 700, fontSize: 18 }}>Tu horario de examen</div>
+            <div style={{ color: "#6b7280", fontSize: 14 }}>Se muestra tu horario agendado. El examen se selecciona aleatoriamente de los disponibles en el curso.</div>
           </div>
 
-          {/* Selección de examen */}
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ display: "block", marginBottom: 6, fontWeight: 600 }}>
-              Examen
-            </label>
-            {examOptions.length <= 1 ? (
-              <div
-                style={{
-                  padding: "12px 14px",
-                  borderRadius: 10,
-                  background: "#eef2ff",
-                  border: "1px solid #c7d2fe",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-                title={
-                  examOptions[0] ? `Examen ID ${examOptions[0].id}` : "Sin exámenes"
-                }
-              >
-                {examOptions[0] ? (
-                  <>
-                    <input type="radio" checked readOnly />
-                    <span style={{ fontWeight: 600 }}>{examOptions[0].nombre}</span>
-                  </>
-                ) : (
-                  <strong>No tienes exámenes publicados{cursoId ? " en este curso" : ""}.</strong>
-                )}
-              </div>
+          <div style={{ padding: "12px 14px", borderRadius: 10, background: "#ecfeff", border: "1px solid #a5f3fc", marginBottom: 14 }}>
+            {mySchedule ? (
+              <>
+                <strong>Fecha y hora:</strong>{" "}
+                {fmtDate(mySchedule.fecha_examen)} {fmtTime(mySchedule.hora_inicio)}–{fmtTime(mySchedule.hora_fin)}
+                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 6 }}>
+                  Horario ID: {mySchedule.horario_id}
+                  {examId && <span> • Examen ID: {examId}</span>}
+                </div>
+              </>
             ) : (
-              <select
-                value={selectedExamId}
-                onChange={(e) => {
-                  setSelectedExamId(e.target.value);
-                  setHorarioId("");
-                }}
-                required
-                style={{
-                  width: "100%",
-                  padding: "10px 12px",
-                  borderRadius: 10,
-                  border: "1px solid #d1d5db",
-                  outline: "none",
-                  background: "#fff",
-                }}
-              >
-                <option value="" disabled>
-                  Elige un examen…
-                </option>
-                {examOptions.map((ex) => (
-                  <option key={ex.id} value={ex.id} title={`Examen ID ${ex.id}`}>
-                    {ex.nombre}
-                  </option>
-                ))}
-              </select>
+              <strong>No tienes un horario de examen agendado para este curso.</strong>
             )}
           </div>
 
-          {/* Horarios */}
-          {!allowBypass && (
-            <div style={{ marginBottom: 14 }}>
-              <label style={{ display: "block", marginBottom: 6, fontWeight: 600 }}>
-                Horario
-              </label>
-              {allowedSlots.length <= 1 ? (
-                <div
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: 10,
-                    background: "#ecfeff",
-                    border: "1px solid #a5f3fc",
-                  }}
-                >
-                  {allowedSlots[0] ? (
-                    <>
-                      <strong>Tu horario:</strong>{" "}
-                      {fmtDate(allowedSlots[0].fecha_examen)}{" "}
-                      {fmtTime(allowedSlots[0].hora_inicio)}–{fmtTime(allowedSlots[0].hora_fin)}
-                      <span
-                        style={{
-                          marginLeft: 8,
-                          padding: "2px 8px",
-                          borderRadius: 999,
-                          border: "1px solid #e5e7eb",
-                          background:
-                            allowedSlots[0].ventana === "ongoing"
-                              ? "#ecfdf5"
-                              : allowedSlots[0].ventana === "upcoming"
-                              ? "#eff6ff"
-                              : "#f5f3ff",
-                          fontSize: 12,
-                        }}
-                      >
-                        {allowedSlots[0].ventana === "ongoing"
-                          ? "En curso"
-                          : allowedSlots[0].ventana === "upcoming"
-                          ? "Próximo"
-                          : "Pasado"}
-                      </span>
-                    </>
-                  ) : (
-                    <strong>No tienes horarios publicados para este examen.</strong>
-                  )}
-                </div>
-              ) : (
-                <select
-                  value={horarioId}
-                  onChange={(e) => setHorarioId(e.target.value)}
-                  required
-                  style={{
-                    width: "100%",
-                    padding: "10px 12px",
-                    borderRadius: 10,
-                    border: "1px solid #d1d5db",
-                    outline: "none",
-                    background: "#fff",
-                  }}
-                >
-                  <option value="" disabled>
-                    Elige un horario…
-                  </option>
-                  {allowedSlots.map((h) => (
-                    <option key={h.horario_id} value={h.horario_id} title={`Horario ID ${h.horario_id}`}>
-                      {fmtDate(h.fecha_examen)} {fmtTime(h.hora_inicio)}–{fmtTime(h.hora_fin)} —{" "}
-                      {h.ventana === "ongoing" ? "En curso" : h.ventana === "upcoming" ? "Próximo" : "Pasado"}
-                    </option>
-                  ))}
-                </select>
-              )}
+          {qaMode && (
+            <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 10, background: "#fff7ed", border: "1px solid #fdba74", color: "#9a3412" }}>
+              ⚠️ Modo QA activo: la contraseña se ignora para iniciar el examen.
             </div>
           )}
 
-          {/* Código / contraseña */}
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <input
               type="password"
-              placeholder={allowBypass ? "Código (opcional por bypass)" : "Contraseña / código del examen"}
+              placeholder={qaMode ? "Contraseña (omitida en QA)" : "Contraseña / código del examen"}
               value={codigo}
               onChange={(e) => setCodigo(e.target.value)}
-              style={{
-                flex: 1,
-                padding: "10px 12px",
-                borderRadius: 10,
-                border: "1px solid #d1d5db",
-                outline: "none",
-                background: "#fff",
-              }}
-              required={!allowBypass}
+              required={!qaMode}
+              style={{ flex: 1, padding: "10px 12px", borderRadius: 10, border: "1px solid #d1d5db" }}
             />
             <button
               type="submit"
-              disabled={
-                loading ||
-                !selectedExamId ||
-                (!allowBypass &&
-                  ((allowedSlots.length > 1 && !horarioId) ||
-                    (allowedSlots.length === 1 && !horarioId && !allowedSlots[0]?.horario_id)))
-              }
-              style={{
-                padding: "10px 16px",
-                borderRadius: 10,
-                border: "none",
-                background: loading ? "#9ca3af" : "#2563eb",
-                color: "white",
-                cursor: loading ? "not-allowed" : "pointer",
-                whiteSpace: "nowrap",
-                boxShadow: "0 2px 10px rgba(37,99,235,0.25)",
-              }}
+              disabled={loading || !mySchedule?.horario_id || !examId}
+              style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: loading ? "#9ca3af" : "#2563eb", color: "white", cursor: loading ? "not-allowed" : "pointer" }}
             >
-              {loading ? "Validando…" : allowBypass ? "Entrar (Bypass)" : "Ingresar"}
+              {loading ? "Validando…" : "Iniciar Examen"}
             </button>
           </div>
 
-          {error && (
-            <p style={{ marginTop: 12, color: "crimson", fontWeight: 600 }}>
-              {error}
-            </p>
-          )}
+          {error && <p style={{ marginTop: 12, color: "crimson", fontWeight: 600 }}>{error}</p>}
         </form>
       ) : !examen ? (
-        <div style={{ padding: 24, textAlign: "center" }}>
-          <h2>Cargando examen…</h2>
-        </div>
-      ) : !examen.activo && !allowBypass ? (
-        <div style={{ padding: 24, textAlign: "center" }}>
-          <h2>Examen no disponible</h2>
-        </div>
+        <div style={{ padding: 24, textAlign: "center" }}><h2>Cargando examen…</h2></div>
       ) : (
         <>
-          {/* Barra de estado */}
-          <div
-            style={{
-              display: "flex",
-              gap: 12,
-              alignItems: "center",
-              justifyContent: "space-between",
-              margin: "16px 0",
-              padding: "12px 16px",
-              border: "1px solid #e5e7eb",
-              borderRadius: 12,
-              background: "#f8fafc",
-            }}
-          >
+          {/* Barra estado */}
+          <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", margin: "16px 0", padding: "12px 16px", border: "1px solid #e5e7eb", borderRadius: 12, background: "#f8fafc" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <strong>Tiempo:</strong>
-              <span
-                style={{
-                  fontVariantNumeric: "tabular-nums",
-                  padding: "4px 8px",
-                  borderRadius: 8,
-                  background: timeLeft <= 60 ? "#fee2e2" : "#e0f2fe",
-                }}
-              >
+              <span style={{ fontVariantNumeric: "tabular-nums", padding: "4px 8px", borderRadius: 8, background: timeLeft <= 60 ? "#fee2e2" : "#e0f2fe" }}>
                 {minutosSegundos}
               </span>
             </div>
             <div style={{ flex: 1, margin: "0 16px" }}>
-              <div
-                style={{
-                  height: 8,
-                  width: "100%",
-                  background: "#e5e7eb",
-                  borderRadius: 999,
-                  overflow: "hidden",
-                }}
-                aria-label="Progreso de preguntas"
-              >
-                <div
-                  style={{
-                    width: `${questionPct}%`,
-                    height: "100%",
-                    background: "#10b981",
-                    transition: "width .5s ease",
-                  }}
-                />
+              <div style={{ height: 8, width: "100%", background: "#e5e7eb", borderRadius: 999, overflow: "hidden" }}>
+                <div style={{ width: `${timePct}%`, height: "100%", background: "#10b981", transition: "width .5s ease" }} />
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: 12,
-                  color: "#6b7280",
-                  marginTop: 6,
-                }}
-              >
-                <span>
-                  Pregunta {Math.min(currentIndex + 1, examen.preguntas.length)} de{" "}
-                  {examen.preguntas.length}
-                </span>
-                {typeof examen.porcentaje_aprobacion !== "undefined" && (
-                  <span>Aprobación: {examen.porcentaje_aprobacion}%</span>
-                )}
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#6b7280", marginTop: 6 }}>
+                <span>Progreso del tiempo</span>
               </div>
             </div>
             <div>
-              <button
-                onClick={() => handleSubmit(false)}
-                disabled={enviado}
-                style={{
-                  padding: "10px 16px",
-                  borderRadius: 10,
-                  border: "none",
-                  background: enviado ? "#9ca3af" : "#16a34a",
-                  color: "white",
-                  cursor: enviado ? "not-allowed" : "pointer",
-                }}
-              >
+              <button onClick={() => handleSubmit(false)} disabled={enviado} style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: enviado ? "#9ca3af" : "#16a34a", color: "white" }}>
                 {enviado ? "Enviado" : "Enviar ahora"}
               </button>
             </div>
           </div>
 
-          {/* Resultado global */}
-          {resultado && (
-            <div
-              style={{
-                margin: "16px 0",
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #e5e7eb",
-                background:
-                  resultado.aprobado === null
-                    ? "#fff7ed"
-                    : resultado.aprobado
-                    ? "#ecfdf5"
-                    : "#fef2f2",
-              }}
-            >
-              <strong>
-                {resultado.aprobado === null
-                  ? "🕒 En revisión"
-                  : resultado.aprobado
-                  ? "✅ ¡Aprobado!"
-                  : "❌ Reprobado"}
-              </strong>{" "}
-              {resultado.porcentaje !== null ? (
-                <>
-                  — Puntaje: {resultado.puntosGanados}/{resultado.puntosTotal} (
-                  {resultado.porcentaje}%)
-                </>
-              ) : (
-                <> — Este intento se calificará manualmente o en el servidor.</>
-              )}
-            </div>
-          )}
-
-          {/* Pregunta actual */}
-          {!enviado && examen.preguntas.length > 0 && (
+          {/* Preguntas */}
+          {!enviado && examen.preguntas?.length > 0 && (
             <PreguntaActual
               pregunta={examen.preguntas[currentIndex]}
               valor={answers[examen.preguntas[currentIndex]?.id]}
@@ -869,46 +429,19 @@ const Examen = () => {
             />
           )}
 
-          {/* Resumen final */}
+          {/* Resumen */}
           {enviado && resultado && (
-            <div
-              style={{
-                padding: 16,
-                border: "1px solid #e5e7eb",
-                borderRadius: 12,
-                background: "#fafafa",
-              }}
-            >
-              <h3 style={{ marginTop: 0 }}>Resumen</h3>
+            <div style={{ padding: 16, border: "1px solid #e5e7eb", borderRadius: 12, background: "#fafafa" }}>
+              <h3 style={{ marginTop: 0 }}>Resumen del Examen de Práctica</h3>
               {resultado.porcentaje !== null && (
-                <p>
-                  <strong>Puntaje:</strong> {resultado.puntosGanados}/
-                  {resultado.puntosTotal} ({resultado.porcentaje}%)
-                </p>
+                <p><strong>Puntaje:</strong> {resultado.puntosGanados}/{resultado.puntosTotal} ({resultado.porcentaje}%)</p>
               )}
-              <p>
-                <strong>Estado:</strong>{" "}
-                {resultado.aprobado === null
-                  ? "En revisión"
-                  : resultado.aprobado
-                  ? "Aprobado ✅"
-                  : "Reprobado ❌"}
+              <p><strong>Estado:</strong> {resultado.aprobado === null ? "En revisión" : resultado.aprobado ? "Aprobado ✅" : "Reprobado ❌"}</p>
+              {presentacion?.presentacion_id && <p style={{ color: "#6b7280" }}>Presentación #{presentacion.presentacion_id}</p>}
+              <p style={{ color: "#6b7280", fontSize: 14 }}>
+                💡 Este fue un examen seleccionado aleatoriamente del curso {codigoCurso}
               </p>
-              {presentacion?.presentacion_id && (
-                <p style={{ color: "#6b7280" }}>Presentación #{presentacion.presentacion_id}</p>
-              )}
-              <button
-                onClick={() => navigate("/")}
-                style={{
-                  marginTop: 8,
-                  padding: "8px 12px",
-                  borderRadius: 10,
-                  border: "none",
-                  background: "#111827",
-                  color: "white",
-                  cursor: "pointer",
-                }}
-              >
+              <button onClick={() => navigate("/")} style={{ marginTop: 8, padding: "8px 12px", borderRadius: 10, border: "none", background: "#111827", color: "white" }}>
                 Volver al inicio
               </button>
             </div>
@@ -917,186 +450,116 @@ const Examen = () => {
       )}
     </div>
   );
-};
+}
 
 /* ----------------------------- Pregunta actual ----------------------------- */
 function PreguntaActual({ pregunta, valor, locked, setAnswer, nextQuestion, isLast }) {
   if (!pregunta) return null;
+  const opciones = (() => {
+    let op = pregunta.opciones;
+    if (typeof op === "string") { try { op = JSON.parse(op); } catch { } }
+    const norm = (it, idx) => {
+      if (it && typeof it === "object") return { id: Number(it.id ?? idx + 1), texto: it.texto ?? it.label ?? String(it.value ?? "") };
+      return { id: idx + 1, texto: String(it ?? "") };
+    };
+    if (Array.isArray(op)) return op.map(norm);
+    if (Array.isArray(op?.opciones)) return op.opciones.map(norm);
+    if (Array.isArray(op?.options)) return op.options.map(norm);
+    if (Array.isArray(op?.items)) return op.items.map(norm);
+    return [];
+  })();
+
   const tipo = pregunta.tipo_pregunta;
-  const opcionesNorm = normalizeOpciones(pregunta.opciones);
 
   return (
-    <div
-      style={{
-        padding: 18,
-        border: "1px solid #e5e7eb",
-        borderRadius: 12,
-        marginBottom: 12,
-        background: "#fff",
-        boxShadow: "0 2px 16px rgba(0,0,0,0.04)",
-      }}
-    >
+    <div style={{ padding: 18, border: "1px solid #e5e7eb", borderRadius: 12, marginBottom: 12, background: "#fff" }}>
       <div style={{ marginBottom: 10 }}>
         <div style={{ fontWeight: 700, fontSize: 16 }}>{pregunta.pregunta}</div>
-        <div style={{ color: "#6b7280", fontSize: 12 }}>
-          {pregunta.puntos ?? 1} punto{(pregunta.puntos ?? 1) === 1 ? "" : "s"}
-        </div>
+        <div style={{ color: "#6b7280", fontSize: 12 }}>{pregunta.puntos ?? 1} punto(s)</div>
       </div>
 
-      {/* Opción única */}
       {tipo === "opcion_multiple" && (
-        opcionesNorm.length > 0 ? (
+        opciones.length ? (
           <div style={{ display: "grid", gap: 8 }}>
-            {opcionesNorm.map((op, idx) => {
+            {opciones.map((op, idx) => {
               const id = Number(op.id ?? idx + 1);
-              const label = op.texto ?? op.label ?? String(op);
               const checked = Number(valor) === id;
               return (
-                <label
-                  key={id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    cursor: "pointer",
-                    padding: "10px 12px",
-                    borderRadius: 10,
-                    border: `1px solid ${checked ? "#2563eb" : "#e5e7eb"}`,
-                    background: checked ? "#eff6ff" : "#fff",
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name={`p_${pregunta.id}`}
-                    disabled={locked.has(pregunta.id)}
-                    checked={checked}
-                    onChange={() => setAnswer(pregunta.id, id)}
-                  />
-                  <span>{label}</span>
+                <label key={id} style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, border: `1px solid ${checked ? "#2563eb" : "#e5e7eb"}`, background: checked ? "#eff6ff" : "#fff" }}>
+                  <input type="radio" name={`p_${pregunta.id}`} disabled={locked.has(pregunta.id)} checked={checked} onChange={() => setAnswer(pregunta.id, id)} />
+                  <span>{op.texto}</span>
                 </label>
               );
             })}
           </div>
-        ) : (
-          <div style={{ color: "#6b7280" }}>Esta pregunta no tiene opciones.</div>
-        )
+        ) : <div style={{ color: "#6b7280" }}>Esta pregunta no tiene opciones.</div>
       )}
 
-      {/* Selección múltiple */}
       {(tipo === "multi_seleccion" || tipo === "seleccion_multiple") && (
-        opcionesNorm.length > 0 ? (
+        opciones.length ? (
           <div style={{ display: "grid", gap: 8 }}>
-            {opcionesNorm.map((op, idx) => {
+            {opciones.map((op, idx) => {
               const id = Number(op.id ?? idx + 1);
-              const label = op.texto ?? op.label ?? String(op);
-              const set = new Set((Array.isArray(valor) ? valor : []).map(Number));
-              const checked = set.has(id);
+              const checked = Array.isArray(valor) ? valor.includes(id) : false;
               return (
-                <label
-                  key={id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    cursor: "pointer",
-                    padding: "10px 12px",
-                    borderRadius: 10,
-                    border: `1px solid ${checked ? "#10b981" : "#e5e7eb"}`,
-                    background: checked ? "#ecfdf5" : "#fff",
-                  }}
-                >
+                <label key={id} style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, border: `1px solid ${checked ? "#2563eb" : "#e5e7eb"}`, background: checked ? "#eff6ff" : "#fff" }}>
                   <input
                     type="checkbox"
                     disabled={locked.has(pregunta.id)}
                     checked={checked}
-                    onChange={(e) => {
-                      const next = new Set((Array.isArray(valor) ? valor : []).map(Number));
-                      if (e.target.checked) next.add(id);
-                      else next.delete(id);
-                      setAnswer(pregunta.id, [...next]);
+                    onChange={() => {
+                      const current = Array.isArray(valor) ? valor : [];
+                      const newValue = checked
+                        ? current.filter(v => v !== id)
+                        : [...current, id];
+                      setAnswer(pregunta.id, newValue);
                     }}
                   />
-                  <span>{label}</span>
+                  <span>{op.texto}</span>
                 </label>
               );
             })}
           </div>
-        ) : (
-          <div style={{ color: "#6b7280" }}>Esta pregunta no tiene opciones.</div>
-        )
+        ) : <div style={{ color: "#6b7280" }}>Esta pregunta no tiene opciones.</div>
       )}
 
-      {/* Verdadero/Falso */}
       {tipo === "verdadero_falso" && (
-        <div style={{ display: "flex", gap: 12 }}>
-          <label style={{ display: "flex", gap: 8, cursor: "pointer", padding: "8px 10px", borderRadius: 10, border: "1px solid #e5e7eb" }}>
-            <input
-              type="radio"
-              name={`p_${pregunta.id}`}
-              disabled={locked.has(pregunta.id)}
-              checked={valor === true}
-              onChange={() => setAnswer(pregunta.id, true)}
-            />
-            Verdadero
+        <div style={{ display: "grid", gap: 8 }}>
+          <label style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, border: `1px solid ${valor === true ? "#2563eb" : "#e5e7eb"}`, background: valor === true ? "#eff6ff" : "#fff" }}>
+            <input type="radio" name={`p_${pregunta.id}`} disabled={locked.has(pregunta.id)} checked={valor === true} onChange={() => setAnswer(pregunta.id, true)} />
+            <span>Verdadero</span>
           </label>
-          <label style={{ display: "flex", gap: 8, cursor: "pointer", padding: "8px 10px", borderRadius: 10, border: "1px solid #e5e7eb" }}>
-            <input
-              type="radio"
-              name={`p_${pregunta.id}`}
-              disabled={locked.has(pregunta.id)}
-              checked={valor === false}
-              onChange={() => setAnswer(pregunta.id, false)}
-            />
-            Falso
+          <label style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, border: `1px solid ${valor === false ? "#2563eb" : "#e5e7eb"}`, background: valor === false ? "#eff6ff" : "#fff" }}>
+            <input type="radio" name={`p_${pregunta.id}`} disabled={locked.has(pregunta.id)} checked={valor === false} onChange={() => setAnswer(pregunta.id, false)} />
+            <span>Falso</span>
           </label>
         </div>
       )}
 
-      {/* Respuesta corta / completar */}
       {(tipo === "completar" || tipo === "respuesta_corta") && (
-        <input
-          type="text"
-          disabled={locked.has(pregunta.id)}
-          placeholder="Escribe tu respuesta…"
-          value={valor || ""}
-          onChange={(e) => setAnswer(pregunta.id, e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") nextQuestion();
-          }}
-          style={{
-            width: "100%",
-            padding: "10px 12px",
-            borderRadius: 10,
-            border: "1px solid #d1d5db",
-            outline: "none",
-          }}
-        />
+        <div>
+          <input
+            type="text"
+            placeholder="Escribe tu respuesta..."
+            value={valor || ""}
+            disabled={locked.has(pregunta.id)}
+            onChange={(e) => setAnswer(pregunta.id, e.target.value)}
+            style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid #d1d5db" }}
+          />
+        </div>
       )}
 
-      {(tipo === "emparejamiento" || tipo === "ordenamiento") && (
-        <div style={{ color: "#6b7280" }}>
-          Tipo de pregunta no soportado en esta vista (próximamente).
+      {!["opcion_multiple", "multi_seleccion", "seleccion_multiple", "verdadero_falso", "completar", "respuesta_corta"].includes(tipo) && (
+        <div style={{ color: "#6b7280", fontStyle: "italic" }}>
+          Tipo de pregunta no soportado: {tipo}
         </div>
       )}
 
       <div style={{ marginTop: 14, display: "flex", justifyContent: "flex-end" }}>
-        <button
-          onClick={nextQuestion}
-          style={{
-            padding: "10px 16px",
-            borderRadius: 10,
-            border: "none",
-            background: "#2563eb",
-            color: "white",
-            cursor: "pointer",
-            boxShadow: "0 2px 10px rgba(37,99,235,0.25)",
-          }}
-        >
+        <button onClick={nextQuestion} style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: "#2563eb", color: "#fff" }}>
           {isLast ? "Enviar examen" : "Siguiente"}
         </button>
       </div>
     </div>
   );
 }
-
-export default Examen;

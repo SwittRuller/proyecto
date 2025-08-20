@@ -718,6 +718,10 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.fetchStudentExams(params);
   };
 
+  const fetchCourseExams = async (courseId) => {
+    return await funcionService.fetchCourseExams(courseId);
+  };
+
   // Obtener examen con preguntas (el backend gatea por presentación/tiempo)
   const getExamWithQuestions = async (examId, params = {}) => {
     return await funcionService.getExamWithQuestions(examId, params);
@@ -747,7 +751,6 @@ export const FuncionProvider = ({ children }) => {
 
   const getMyEligibleCourses = async () => funcionService.getMyEligibleCourses();
   const fetchCourseExamSchedules = async (cursoId, opts) => funcionService.fetchCourseExamSchedules(cursoId, opts);
-  const selfScheduleExam = async (scheduleId) => funcionService.selfScheduleExam(scheduleId);
   const fetchMyExamBookings = async (params) => funcionService.fetchMyExamBookings(params);
   const cancelMyExamBooking = async (bookingId) => funcionService.cancelMyExamBooking(bookingId);
   const setStudentExamEnabled = async (examId, studentId, habilitado) => {
@@ -775,11 +778,15 @@ export const FuncionProvider = ({ children }) => {
   const getCachedTaskSubmission = (courseId, tareaId) =>
     taskSubmissions?.[courseId]?.[tareaId] ?? null;
 
+  const selfScheduleExam = async (horarioId, userId) => {
+    return await funcionService.selfScheduleExam(horarioId, userId); // 👈
+  };
 
   return (
     <FuncionContext.Provider value={{
-      
+
       getModuleResources,
+      fetchCourseExams,
       // Funciones existentes
       fetchCourses,
       fetchStudentCourses,

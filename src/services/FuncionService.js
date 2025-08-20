@@ -27,7 +27,7 @@ const handleResponse = async (response) => {
 
 export const funcionService = {
   // === FUNCIONES EXISTENTES ===
-  
+
   // Admin: Obtener todos los cursos
   async fetchCourses({ page = 1, limit = 20, search = '' }) {
     const params = new URLSearchParams({ page, limit, search });
@@ -725,29 +725,51 @@ export const funcionService = {
     return normalized;
   },
 
-  async  fetchCourseExamSchedules(cursoId, opts = {}) {
-const params = new URLSearchParams();
-params.set("curso_id", cursoId);
-if (opts.status) params.set("status", opts.status);
-if (opts.upcoming) params.set("upcoming", "1");
-const res = await fetch(`${API_BASE}/api/exam-schedules?${params.toString()}`, { headers: getHeaders() });
-if (res.status === 404) return { items: [] }; // permitir probar aunque el endpoint no exista aún
-return handleResponse(res); // tu helper habitual
-},
+  async fetchCourseExamSchedules(cursoId, opts = {}) {
+    const params = new URLSearchParams();
+    params.set("curso_id", cursoId);
+    if (opts.status) params.set("status", opts.status);
+    if (opts.upcoming) params.set("upcoming", "1");
+    const res = await fetch(`${API_BASE}/api/users/exam-schedules?${params.toString()}`, { headers: getHeaders() });
+    if (res.status === 404) return { items: [] }; // permitir probar aunque el endpoint no exista aún
+    return handleResponse(res); // tu helper habitual
+  },
 
 
-  async  selfScheduleExam(scheduleId) {
-const res = await fetch(`${API_BASE}/api/exam-schedules/${scheduleId}/self`, { method: 'POST', headers: getHeaders() });
-return handleResponse(res);
-},
+  async selfScheduleExam(scheduleId) {
+    const res = await fetch(`${API_BASE}/api/users/exam-schedules/${scheduleId}/self`, { method: 'POST', headers: getHeaders() });
+    return handleResponse(res);
+  },
 
 
-  async  fetchMyExamBookings(params = {}) {
-const usp = new URLSearchParams();
-if (params.curso_id) usp.set("curso_id", params.curso_id);
-const res = await fetch(`${API_BASE}/api/student/exam-bookings?${usp.toString()}`, { headers: getHeaders() });
-if (res.status === 404) return { items: [] };
-return handleResponse(res);
+  async fetchMyExamBookings(params = {}) {
+    const qp = new URLSearchParams();
+
+    if (params.curso_id != null) qp.set("curso_id", String(params.curso_id));
+    if (params.upcoming != null) qp.set("upcoming", params.upcoming ? "1" : "0");
+    if (params.status) qp.set("status", String(params.status));
+    if (params.page) qp.set("page", String(params.page));
+    if (params.limit) qp.set("limit", String(params.limit));
+    if (params.user_id != null) qp.set("user_id", String(params.user_id)); // 👈 aquí
+
+    const basePath = `${API_BASE}/api/users/student/exam-bookings`; // asegúrate que coincide con tu backend
+    const url = qp.toString() ? `${basePath}?${qp.toString()}` : basePath;
+
+    const res = await fetch(url, { headers: getHeaders() });
+    if (res.status === 404) return { items: [] };
+    return handleResponse(res);
+  },
+
+  async selfScheduleExam(horarioId, userId) {
+    const payload = { horario_examen_id: Number(horarioId) };
+    if (userId != null) payload.user_id = Number(userId); // 👈 enviar user_id opcional
+
+    const res = await fetch(`${API_BASE}/api/users/student/exam-bookings`, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res); // { booking, schedule }
   },
 
 
@@ -1425,6 +1447,13 @@ return handleResponse(res);
     });
     return await handleResponse(response);
   },
+
+  async fetchCourseExams(courseId) {
+    const response = await fetch(`${API_BASE}/api/exams/course/${courseId}/exams`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response);
+  },
   // Obtener examen con preguntas (el backend aplica gateo por presentación/tiempo)
   async getExamWithQuestions(examId, { shuffle = false, limit, revealAnswers = false, strictTime = true } = {}) {
     const params = new URLSearchParams({
@@ -1441,16 +1470,18 @@ return handleResponse(res);
   },
 
   // Estudiante: iniciar examen con código (valida agendamiento, horario, código)
-  async startExam(examId, { horario_examen_id, codigo, strictTime = true }) {
-    const body = {
-      horario_examen_id,
-      codigo,
+  async startExam(examId, { horario_examen_id, horario_id, codigo, strictTime = true, qa } = {}) {
+    const payload = {
+      // usa el que venga; convierte a número
+      horario_id: Number(horario_id ?? horario_examen_id),
+      codigo: String(codigo || "").trim(),
       strictTime: !!strictTime,
     };
-    const response = await fetch(`${API_BASE}/api/exams/${examId}/start`, {
+    const qs = qa ? '?qa=1' : '';
+    const response = await fetch(`${API_BASE}/api/exams/${Number(examId)}/start${qs}`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(body),
+      headers: getHeaders(), // asegúrate de incluir 'Content-Type': 'application/json'
+      body: JSON.stringify(payload),
     });
     return await handleResponse(response);
   },
@@ -1490,6 +1521,6 @@ return handleResponse(res);
     });
     return handleResponse(res);
   },
-  
+
 
 };

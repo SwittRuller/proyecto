@@ -2,11 +2,12 @@
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
+import { useAuth } from "../context/AuthContext";
 
 function formatTime(t) {
   if (!t) return "";
-  try { return new Date(`2000-01-01T${String(t).slice(0,5)}`).toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" }); }
-  catch { return String(t).slice(0,5); }
+  try { return new Date(`2000-01-01T${String(t).slice(0, 5)}`).toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" }); }
+  catch { return String(t).slice(0, 5); }
 }
 function formatDate(d) {
   if (!d) return "";
@@ -18,6 +19,7 @@ export default function AgendarExamen() {
   const { codigoCurso } = useParams();
   const [searchParams] = useSearchParams();
   const qaBypass = searchParams.get("qa") === "1"; // habilita agendar aunque el curso no esté completado
+  const { user } = useAuth();
 
   const {
     // NUEVAS funciones requeridas
@@ -68,23 +70,55 @@ export default function AgendarExamen() {
 
   // 2) Cargar horarios y mis agendamientos cuando ya tengo el curso
   const loadData = useCallback(async (cursoId) => {
-    if (!cursoId) { setSchedules([]); setMyBookings([]); return; }
-    setLoadingSchedules(true); setSchedulesErr("");
-    try {
-      const data = await fetchCourseExamSchedules?.(Number(cursoId), { status: "activo", upcoming: true });
-      const items = Array.isArray(data) ? data : (data?.items || []);
-      // Ordenar por fecha + hora
-      items.sort((a,b) => `${a.fecha_examen} ${a.hora_inicio}`.localeCompare(`${b.fecha_examen} ${b.hora_inicio}`));
-      setSchedules(items);
+    if (!cursoId) {
+      setSchedules([]);
+      setMyBookings([]);
+      return;
+    }
 
-      const mine = await fetchMyExamBookings?.({ curso_id: Number(cursoId) });
-      const my = Array.isArray(mine) ? mine : (mine?.items || []);
+    setLoadingSchedules(true);
+    setSchedulesErr("");
+
+    try {
+      // Llamada API
+      const data = await fetchCourseExamSchedules?.(
+        Number(cursoId),
+        { status: "activo", upcoming: true }
+      );
+      console.log("📦 Schedules API:", data);
+
+      // Extraer de la respuesta { schedules, pagination }
+      const items = Array.isArray(data?.schedules)
+        ? data.schedules
+        : [];
+
+      // Ordenar por fecha + hora
+      items.sort((a, b) =>
+        `${a.fecha_examen} ${a.hora_inicio}`.localeCompare(
+          `${b.fecha_examen} ${b.hora_inicio}`
+        )
+      );
+
+      setSchedules(items);
+      console.log(user)
+      // Obtener mis reservas
+      const mine = await fetchMyExamBookings?.({
+        curso_id: Number(cursoId),
+        upcoming: true,
+        user_id: user?.id,        // 👈 aquí
+      });
+      const my = Array.isArray(mine?.bookings) ? mine.bookings : (mine?.items || []);
       setMyBookings(my);
+
     } catch (e) {
-      setSchedules([]); setMyBookings([]);
+      setSchedules([]);
+      setMyBookings([]);
       setSchedulesErr(e?.message || "No se pudieron cargar los horarios");
-    } finally { setLoadingSchedules(false); }
+    } finally {
+      setLoadingSchedules(false);
+    }
   }, [fetchCourseExamSchedules, fetchMyExamBookings]);
+
 
   useEffect(() => { if (course?.id) loadData(course.id); }, [course?.id, loadData]);
 
@@ -96,9 +130,12 @@ export default function AgendarExamen() {
     if (!courseCompleted) return;
     if (alreadyBooked) return;
     if (!window.confirm(`¿Confirmas agendarte para el ${formatDate(schedule.fecha_examen)} ${formatTime(schedule.hora_inicio)}–${formatTime(schedule.hora_fin)}?`)) return;
+
+    if (!user?.id) { setSchedulesErr("No se encontró el usuario en sesión."); return; }
+
     setBusy(true); setToast(""); setSchedulesErr("");
     try {
-      await selfScheduleExam?.(Number(schedule.id));
+      await selfScheduleExam?.(Number(schedule.id), Number(user.id)); // 👈 enviar user_id
       setToast("✅ Te agendaste con éxito");
       await loadData(course.id);
     } catch (e) {
@@ -238,7 +275,7 @@ export default function AgendarExamen() {
           ) : (
             <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8 }}>
               {myBookings.map(b => (
-                <li key={b.id} style={{ border: "1px solid #e5e7eb", borderRadius: 10, padding: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <li key={b.booking_id} style={{ border: "1px solid #e5e7eb", borderRadius: 10, padding: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div>
                     <div style={{ fontWeight: 600 }}>{formatDate(b.fecha_examen)} — {formatTime(b.hora_inicio)}–{formatTime(b.hora_fin)}</div>
                     <div style={{ fontSize: 12, color: "#6b7280" }}>Estado: {String(b.estado || "agendado").toUpperCase()}</div>
@@ -252,83 +289,3 @@ export default function AgendarExamen() {
     </div>
   );
 }
-
-/* ======================================================================================
-   PARCHES de service/context
-====================================================================================== */
-
-// --- 1) src/services/funcionService.js ---
-// Añade estas funciones si no existen (ajusta nombres si tu archivo exporta distinto)
-/*
-async function resolveStudentCourseByCode(codigoCurso) {
-  // Busca entre los cursos del estudiante y hace match exacto por código (case-insensitive)
-  const res = await fetch(`${API_BASE}/api/courses/student?page=1&limit=200`, { headers: getHeaders() });
-  const data = await handleResponse(res);
-  const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : (data?.courses || []));
-  if (!items || !items.length) return null;
-  const found = items.find(c => String(c.codigo_curso || c.codigo || c.code || "").toLowerCase() === String(codigoCurso).toLowerCase());
-  if (!found) return null;
-  return {
-    id: found.id ?? found.curso_id ?? found.courseId,
-    codigo_curso: found.codigo_curso ?? found.codigo ?? found.code ?? String(codigoCurso).toUpperCase(),
-    nombre: found.nombre ?? found.curso_nombre ?? found.title ?? "Curso",
-    // Considera completado si estado === 'aprobado' o flag completado=true
-    completado: (typeof found.estado === 'string' && found.estado.toLowerCase() === 'aprobado') || found.completado === true
-  };
-}
-
-async function fetchCourseExamSchedules(cursoId, opts = {}) {
-  const params = new URLSearchParams();
-  params.set("curso_id", cursoId);
-  if (opts.status) params.set("status", opts.status);
-  if (opts.upcoming) params.set("upcoming", "1");
-  const res = await fetch(`${API_BASE}/api/exam-schedules?${params.toString()}`, { headers: getHeaders() });
-  if (res.status === 404) return { items: [] }; // permitir probar aunque el endpoint no exista aún
-  return handleResponse(res); // tu helper habitual
-}
-
-async function selfScheduleExam(scheduleId) {
-  const res = await fetch(`${API_BASE}/api/exam-schedules/${scheduleId}/self`, { method: 'POST', headers: getHeaders() });
-  return handleResponse(res);
-}
-
-async function fetchMyExamBookings(params = {}) {
-  const usp = new URLSearchParams();
-  if (params.curso_id) usp.set("curso_id", params.curso_id);
-  const res = await fetch(`${API_BASE}/api/student/exam-bookings?${usp.toString()}`, { headers: getHeaders() });
-  if (res.status === 404) return { items: [] };
-  return handleResponse(res);
-}
-
-export const funcionService = {
-  // ...tus métodos existentes,
-  resolveStudentCourseByCode,
-  fetchCourseExamSchedules,
-  selfScheduleExam,
-  fetchMyExamBookings,
-};
-*/
-
-// --- 2) src/context/FuncionContext.jsx ---
-/*
-import { createContext, useContext } from 'react';
-import { funcionService } from '../services/funcionService';
-
-const FuncionContext = createContext(null);
-export const FuncionProvider = ({ children }) => {
-  const resolveStudentCourseByCode = (codigo) => funcionService.resolveStudentCourseByCode(codigo);
-  const fetchCourseExamSchedules = (courseId, opts) => funcionService.fetchCourseExamSchedules(courseId, opts);
-  const selfScheduleExam = (scheduleId) => funcionService.selfScheduleExam(scheduleId);
-  const fetchMyExamBookings = (params) => funcionService.fetchMyExamBookings(params);
-
-  const value = {
-    // ...otros métodos previos
-    resolveStudentCourseByCode,
-    fetchCourseExamSchedules,
-    selfScheduleExam,
-    fetchMyExamBookings,
-  };
-  return <FuncionContext.Provider value={value}>{children}</FuncionContext.Provider>;
-};
-export const useFuncion = () => useContext(FuncionContext);
-*/
