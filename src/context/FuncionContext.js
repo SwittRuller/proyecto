@@ -741,6 +741,14 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.reportTaskCompletion(payload);
   };
 
+  const setStudentExamEnabled = async (examId, studentId, habilitado) => {
+    return await funcionService.setStudentExamEnabled(examId, studentId, habilitado);
+  };
+
+  const getTaskSubmission = async (courseId, tareaId) => {
+    return await funcionService.getTaskSubmission(courseId, tareaId);
+  };
+
 
   return (
     <FuncionContext.Provider value={{
@@ -883,6 +891,8 @@ export const FuncionProvider = ({ children }) => {
       // Opcionales staff:
       scheduleExamPresentations,
       getCourseExamsWithQuestions,
+      setStudentExamEnabled,
+      getTaskSubmission,
 
     }}>
       {children}
