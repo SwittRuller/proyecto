@@ -3,6 +3,7 @@ import { useFuncion } from '../context/FuncionContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { Link } from "react-router-dom"
 import '../CSS/CourseList.css';
 
 const CourseList = () => {
@@ -272,7 +273,7 @@ const CourseList = () => {
       )}
 
       {/* Grid de cursos */}
-      <div className="courses-grid">
+      <div className={`courses-grid ${paginatedCourses.length === 1 ? 'single' : ''}`}>
         {paginatedCourses.length === 0 ? (
           <div className="no-results">
             <div className="no-results-icon">📚</div>
@@ -280,8 +281,7 @@ const CourseList = () => {
             <p>
               {searchTerm
                 ? `No se encontraron cursos que coincidan con "${searchTerm}"`
-                : getNoResultsMessage()
-              }
+                : getNoResultsMessage()}
             </p>
             {searchTerm && (
               <button
@@ -296,23 +296,26 @@ const CourseList = () => {
             )}
           </div>
         ) : (
-          paginatedCourses.map(course => {
+          paginatedCourses.map((course) => {
             const studentStatus = isStudent ? getStudentStatus(course.enrollmentStatus) : null;
+            const newLocal =
+              course.enrollmentStatus === 'completado' || course.enrollmentStatus === 'retirado';
 
-            const newLocal = course.enrollmentStatus === 'completado' || course.enrollmentStatus === 'retirado';
             return (
-              <div key={course.id} className={`course-card ${course.featured ? 'featured' : ''} ${!course.active ? 'inactive' : ''} ${studentStatus ? 'enrolled' : ''}`}>
+              <div
+                key={course.id}
+                className={`course-card ${course.featured ? 'featured' : ''} ${!course.active ? 'inactive' : ''
+                  } ${studentStatus ? 'enrolled' : ''}`}
+              >
                 {course.featured && <div className="featured-badge">Destacado</div>}
                 {!course.active && <div className="inactive-badge">Inactivo</div>}
-                {studentStatus && <div className={`status-badge ${studentStatus.color}`}>{studentStatus.text}</div>}
+                {studentStatus && (
+                  <div className={`status-badge ${studentStatus.color}`}>{studentStatus.text}</div>
+                )}
 
                 <div className="course-image">
                   <img src={course.image} alt={course.title} />
-                  <div className="course-overlay">
-                    <button className="preview-btn">
-                      {isAdmin ? 'Gestionar' : isTeacher ? 'Enseñar' : 'Acceder'}
-                    </button>
-                  </div>
+                  <div className="course-overlay"></div>
                 </div>
 
                 <div className="course-content">
@@ -323,7 +326,7 @@ const CourseList = () => {
                   <h3 className="course-title">{course.title}</h3>
                   <p className="course-description">{course.description}</p>
 
-                  {/* Vista de Administrador */}
+                  {/* Admin */}
                   {isAdmin && (
                     <>
                       <div className="course-details">
@@ -358,20 +361,24 @@ const CourseList = () => {
                             {course.active ? 'Activo' : 'Inactivo'}
                           </span>
                         </div>
-                        <button className="enroll-btn admin-btn">
-                          Gestionar
-                        </button>
+                        <Link to="/admin">
+                          <button className="enroll-btn admin-btn">Configurar</button>
+                        </Link>
+
+
                       </div>
                     </>
                   )}
 
-                  {/* Vista de Docente */}
+                  {/* Docente */}
                   {isTeacher && (
                     <>
                       <div className="course-details">
                         <div className="detail-item">
                           <span className="detail-label">Tipo de asignación:</span>
-                          <span className="detail-value">{course.assignmentType === 'titular' ? 'Titular' : 'Asistente'}</span>
+                          <span className="detail-value">
+                            {course.assignmentType === 'titular' ? 'Titular' : 'Asistente'}
+                          </span>
                         </div>
                         <div className="detail-item">
                           <span className="detail-label">Porcentaje mínimo:</span>
@@ -407,7 +414,7 @@ const CourseList = () => {
                     </>
                   )}
 
-                  {/* Vista de Estudiante */}
+                  {/* Estudiante */}
                   {isStudent && (
                     <>
                       <div className="student-info">
@@ -421,7 +428,9 @@ const CourseList = () => {
                           <div className="detail-item">
                             <span className="detail-label">Fecha de inscripción:</span>
                             <span className="detail-value">
-                              {course.enrollmentDate ? course.enrollmentDate.toLocaleDateString() : 'No disponible'}
+                              {course.enrollmentDate
+                                ? course.enrollmentDate.toLocaleDateString()
+                                : 'No disponible'}
                             </span>
                           </div>
                         </div>
@@ -441,10 +450,13 @@ const CourseList = () => {
                           </div>
                         )}
 
-                        {course.finalGrade !== null && course.finalGrade !== undefined && (
+                        {(course.finalGrade ?? null) !== null && (
                           <div className="final-grade">
                             <span className="grade-label">Nota final:</span>
-                            <span className={`grade-value ${course.finalGrade >= course.minExamPercentage ? 'passed' : 'failed'}`}>
+                            <span
+                              className={`grade-value ${course.finalGrade >= course.minExamPercentage ? 'passed' : 'failed'
+                                }`}
+                            >
                               {course.finalGrade}%
                             </span>
                           </div>
@@ -458,7 +470,11 @@ const CourseList = () => {
                         </div>
                         <div className="stat">
                           <span className="icon">📅</span>
-                          <span>{course.enrollmentDate ? course.enrollmentDate.toLocaleDateString() : 'Sin fecha'}</span>
+                          <span>
+                            {course.enrollmentDate
+                              ? course.enrollmentDate.toLocaleDateString()
+                              : 'Sin fecha'}
+                          </span>
                         </div>
                         <div className="stat">
                           <span className="icon">📈</span>
@@ -477,9 +493,13 @@ const CourseList = () => {
                           onClick={() => navigate(`/curso/${course.code}`)}
                           disabled={newLocal}
                         >
-                          {course.enrollmentStatus === 'activo' ? 'Continuar' :
-                            course.enrollmentStatus === 'completado' ? 'Completado' :
-                              course.enrollmentStatus === 'retirado' ? 'Retirado' : 'Acceder'}
+                          {course.enrollmentStatus === 'activo'
+                            ? 'Continuar'
+                            : course.enrollmentStatus === 'completado'
+                              ? 'Completado'
+                              : course.enrollmentStatus === 'retirado'
+                                ? 'Retirado'
+                                : 'Acceder'}
                         </button>
                       </div>
                     </>
@@ -490,6 +510,8 @@ const CourseList = () => {
           })
         )}
       </div>
+
+
 
       {/* Paginación */}
       {totalPages > 1 && (

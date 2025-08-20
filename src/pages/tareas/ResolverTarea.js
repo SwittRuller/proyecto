@@ -76,6 +76,11 @@ export default function ResolverTarea() {
     }
   };
 
+  // Pon esto arriba dentro de ReviewAnswers (o fuera del componente si prefieres)
+
+
+
+
   /* ========================== helpers de estructura ========================== */
   const collectTaskActivities = useCallback((tareaObj) => {
     if (!tareaObj) return [];
@@ -191,6 +196,7 @@ export default function ResolverTarea() {
     hasLoadedRef.current = true;
 
     const pre = location.state || {};
+    console.log("Preload data:", pre);
     const preloadActs = pre.actividades;
     const preloadTarea = pre.tarea;
     const preloadCursoId = pre.cursoId;
@@ -460,6 +466,7 @@ export default function ResolverTarea() {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
         {activities.map((a, i) => {
           const r = results[a.id] || { correct: false };
+          console.log({ a, r });
           const isCurrent = !isReview && i === (queue[0] ?? null);
           return (
             <div
@@ -521,8 +528,6 @@ export default function ResolverTarea() {
   );
 }
 
-/* ===================== SUBCOMPONENTES ===================== */
-
 // ÚNICA definición de ActivityRunner
 function ActivityRunner({ activity, onResult, onSkip }) {
   const isGame = activity?.tipo_actividad === "juego";
@@ -566,6 +571,27 @@ function ReviewAnswers({ activities, results }) {
     return String(v);
   };
 
+  const getCorrectAnswerText = (a, r) => {
+  const correctId = a?.respuesta_correcta?.correctas?.[0];
+
+  const opcionesArr = Array.isArray(a?.opciones)
+    ? a.opciones
+    : Array.isArray(a?.opciones?.opciones)
+      ? a.opciones.opciones
+      : [];
+
+  const encontrada = opcionesArr.find(
+    (opt) => String(opt.id) === String(correctId)
+  );
+
+  if (encontrada?.texto) return encontrada.texto;
+
+  if (Array.isArray(r?.expected)) return r.expected.join(", ");
+  if (r?.expected != null && r?.expected !== "") return String(r.expected);
+
+  return "—";
+};
+
   return (
     <div style={{ display: "grid", gap: 12 }}>
       {activities.map((a, idx) => {
@@ -575,32 +601,7 @@ function ReviewAnswers({ activities, results }) {
           r.expected !== null &&
           String(r.expected) !== "";
 
-        return (
-          <div key={a.id} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <strong>Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}</strong>
-            </div>
-
-            <div style={{ color: "#374151", fontSize: 14 }}>
-              <div>
-                <strong>Tu respuesta:</strong> {a.respuesta_correcta?.respuesta || r.answer || ""}
-              </div>
-              {typeof r.attempts === "number" && (
-                <div><strong>Intentos:</strong> {r.attempts}</div>
-              )}
-              {hasExpected && (
-                <div style={{ marginTop: 4 }}>
-                  <strong>Respuesta correcta:</strong> {formatValue(r.expected)}
-                </div>
-              )}
-              {r.meta?.explicacion && (
-                <div style={{ marginTop: 6, color: "#6b7280" }}>
-                  <strong>Explicación:</strong> {r.meta.explicacion}
-                </div>
-              )}
-            </div>
-          </div>
-        );
+        return ( <div key={a.id} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}> <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}> <strong>Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}</strong> </div> <div style={{ color: "#374151", fontSize: 14 }}> <div> <strong>Tu respuesta:</strong> {a.respuesta_correcta?.respuesta || r.answer || ""} </div> {typeof r.attempts === "number" && ( <div><strong>Intentos:</strong> {r.attempts}</div> )} {hasExpected && ( <div style={{ marginTop: 4 }}> <strong>Respuesta correcta:</strong> {formatValue(r.expected)} </div> )} {r.meta?.explicacion && ( <div style={{ marginTop: 6, color: "#6b7280" }}> <strong>Explicación:</strong> {r.meta.explicacion} </div> )} </div> </div> );
       })}
     </div>
   );
