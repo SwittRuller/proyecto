@@ -14,9 +14,8 @@ export default function ResolverTarea() {
     fetchCourses,
     getCourseStructureStudent,
     isElementCompleted,
-    reportTaskCompletion,
-    // Debe devolver {curso_id, tarea_id, answers: [{actividad_id, expected, respuesta, tipo_pregunta, puntos, explicacion}]}
-    getTaskSubmission,
+    reportTaskCompletion,   // lo reutilizamos para enviar {curso_id, tarea_id, answers}
+    getTaskSubmission,      // debe devolver {curso_id, tarea_id, answers: [{actividad_id, expected, respuesta, tipo_pregunta, puntos, explicacion}]}
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
@@ -25,7 +24,7 @@ export default function ResolverTarea() {
   const [componentId, setComponentId] = useState(location.state?.componentId ?? null);
 
   // Estado
-  // results[actividadId] = { correct, attempts, answer, expected, meta }
+  // results[actividadId] = { correct, attempts, answer, expected, meta:{tipo_pregunta, puntos, explicacion} }
   const [activities, setActivities] = useState([]);
   const [queue, setQueue] = useState([]);
   const [results, setResults] = useState({});
@@ -46,40 +45,112 @@ export default function ResolverTarea() {
     if (typeof v === "string") return v;
     try { return JSON.stringify(v); } catch { return String(v); }
   };
-  const norm = (s) => toStr(s).trim().toLowerCase();
+  const norm = (s) => toStr(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
   const toArray = (v) => Array.isArray(v) ? v : (v == null || v === "" ? [] : [v]);
   const isPlainObject = (x) => x != null && typeof x === "object" && !Array.isArray(x);
 
-  const compareByType = (tipo_pregunta, expected, respuesta) => {
-    switch ((tipo_pregunta || "").toLowerCase()) {
-      case "respuesta_corta": {
-        const opts = toArray(expected).map(norm).filter(Boolean);
-        if (opts.length === 0) return null;
-        return opts.includes(norm(respuesta));
+  // Normaliza la respuesta por tipo (para el payload)
+  const normalizeAnswerByType = (tipo, raw) => {
+    const t = (tipo || "").toLowerCase();
+    switch (t) {
+      case "opcion_multiple":
+        if (raw == null || raw === "") return null;
+        return Number.isNaN(Number(raw)) ? String(raw) : Number(raw);
+      case "seleccion_multiple":
+      case "multi_seleccion": {
+        const arr = Array.isArray(raw) ? raw : (raw == null ? [] : [raw]);
+        const normArr = [...new Set(arr.map(v => Number.isNaN(Number(v)) ? String(v) : Number(v)))];
+        normArr.sort((a, b) => (a > b ? 1 : (a < b ? -1 : 0)));
+        return normArr;
       }
-      case "completar": {
-        if (isPlainObject(expected) && isPlainObject(respuesta)) {
-          const keys = Object.keys(expected);
-          if (keys.length === 0) return null;
-          return keys.every((k) => norm(respuesta[k]) === norm(expected[k]));
-        }
-        const expArr = toArray(expected).map(norm).sort();
-        const ansArr = toArray(respuesta).map(norm).sort();
-        if (expArr.length === 0) return null;
-        if (expArr.length !== ansArr.length) return false;
-        return expArr.every((v, i) => v === ansArr[i]);
-      }
-      default: {
-        if (expected == null || expected === "") return null;
-        return norm(respuesta) === norm(expected);
-      }
+      case "verdadero_falso":
+        return typeof raw === "boolean" ? raw : (String(raw).toLowerCase() === "true");
+      case "completar":
+      case "respuesta_corta":
+        return (raw ?? "").toString().trim();
+      default:
+        return raw ?? null;
     }
   };
 
-  // Pon esto arriba dentro de ReviewAnswers (o fuera del componente si prefieres)
+  // Compara cliente (para feedback) – ignora orden en multi selección
+  const compareByType = (tipo_pregunta, expected, respuesta) => {
+    const t = (tipo_pregunta || "").toLowerCase();
 
+    if (t === "seleccion_multiple" || t === "multi_seleccion") {
+      const exp = Array.isArray(expected?.correctas) ? expected.correctas
+        : (Array.isArray(expected) ? expected : []);
+      const res = Array.isArray(respuesta) ? respuesta : (respuesta == null ? [] : [respuesta]);
+      const toKey = v => Number.isNaN(Number(v)) ? String(v) : Number(v);
+      const A = [...new Set(exp.map(toKey))].sort();
+      const B = [...new Set(res.map(toKey))].sort();
+      if (A.length === 0) return null;
+      if (A.length !== B.length) return false;
+      for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) return false;
+      return true;
+    }
 
+    if (t === "opcion_multiple") {
+      const exp = expected?.correcta ?? expected;
+      if (exp == null || exp === "") return null;
+      const left = Number.isNaN(Number(respuesta)) ? String(respuesta) : Number(respuesta);
+      const right = Number.isNaN(Number(exp)) ? String(exp) : Number(exp);
+      return left === right;
+    }
 
+    if (t === "verdadero_falso") {
+      const exp = expected?.correcta ?? expected;
+      if (typeof exp === "undefined" || exp === null) return null;
+      return Boolean(respuesta) === Boolean(exp);
+    }
+
+    if (t === "completar") {
+      if (isPlainObject(expected) && isPlainObject(respuesta)) {
+        const keys = Object.keys(expected);
+        if (keys.length === 0) return null;
+        return keys.every((k) => norm(respuesta[k]) === norm(expected[k]));
+      }
+      const expArr = toArray(expected).map(norm).sort();
+      const ansArr = toArray(respuesta).map(norm).sort();
+      if (expArr.length === 0) return null;
+      if (expArr.length !== ansArr.length) return false;
+      return expArr.every((v, i) => v === ansArr[i]);
+    }
+
+    if (t === "respuesta_corta") {
+      const opts = toArray(expected).map(norm).filter(Boolean);
+      if (opts.length === 0) return null;
+      return opts.includes(norm(respuesta));
+    }
+
+    // Fallback igualdad simple
+    if (expected == null || expected === "") return null;
+    return norm(respuesta) === norm(expected);
+  };
+
+  // Construye el payload final a enviar
+  const buildSubmissionPayload = (cursoId, tareaIdNum, acts, resMap) => {
+    const answers = acts.map((a) => {
+      const r = resMap[a.id] || {};
+      const tipo = r?.meta?.tipo_pregunta || a?.tipo_pregunta || a?.tipo || "pregunta";
+      const rawAnswer = r?.answer ?? null;
+      const respuesta = normalizeAnswerByType(tipo, rawAnswer);
+
+      return {
+        actividad_id: Number(a.id),
+        tipo_pregunta: tipo,
+        respuesta,
+        puntos: r?.meta?.puntos ?? a?.puntos ?? 1,
+        explicacion: r?.meta?.explicacion ?? a?.explicacion ?? null,
+      };
+    });
+
+    return {
+      curso_id: Number(cursoId),
+      tarea_id: Number(tareaIdNum),
+      answers,
+    };
+  };
 
   /* ========================== helpers de estructura ========================== */
   const collectTaskActivities = useCallback((tareaObj) => {
@@ -150,31 +221,86 @@ export default function ResolverTarea() {
 
     const finishedAt = new Date();
 
-    const payload = {
-      curso_id: curso.id,
-      tarea_id: tarea.id,
-      component_id: componentId ?? null,
-      codigo_curso: curso.codigo_curso,
-      titulo_tarea: tarea.nombre,
-      completada: true,
-      total_actividades: total,
-      correctas: correctCount,
-      actividades: activities.map((a) => ({
-        id: a.id,
-        tipo: a.tipo_actividad,
-        correct: !!results[a.id]?.correct,
-        attempts: results[a.id]?.attempts ?? 0,
-        respuesta: results[a.id]?.answer ?? null,
-      })),
+    // 👉 Payload nuevo: {curso_id, tarea_id, answers:[...]}
+    const answersPayload = buildSubmissionPayload(curso.id, tarea.id, activities, results);
+
+    // Puedes adjuntar metadata si tu backend lo guarda
+    const metaWrap = {
+      ...answersPayload,
       started_at: startedAt.toISOString(),
       finished_at: finishedAt.toISOString(),
       meta: { from: "ResolverTarea.jsx", user_agent: navigator?.userAgent ?? "" },
     };
 
-    const r = await reportTaskCompletion(payload);
+    const r = await reportTaskCompletion(metaWrap);
     sentCompletionRef.current = true;
     return r;
-  }, [curso, tarea, componentId, activities, results, total, correctCount, reportTaskCompletion, startedAt]);
+  }, [curso, tarea, activities, results, reportTaskCompletion, startedAt]);
+
+  // Normaliza distintas formas de "opciones" que puede traer cada actividad
+  const extractOptions = (a) => {
+    let op = a?.opciones;
+    if (typeof op === "string") { try { op = JSON.parse(op); } catch { } }
+    if (Array.isArray(op)) return op;
+    if (Array.isArray(op?.opciones)) return op.opciones;
+    if (Array.isArray(op?.options)) return op.options;
+    if (Array.isArray(op?.items)) return op.items;
+    return [];
+  };
+
+  const toId = (v) => (Number.isNaN(Number(v)) ? String(v) : Number(v));
+
+  const optionTextMap = (a) => {
+    const list = extractOptions(a);
+    const map = new Map();
+    list.forEach((it, idx) => {
+      const id = toId(it?.id ?? idx + 1);
+      const texto = it?.texto ?? it?.label ?? String(it?.value ?? "");
+      map.set(id, texto);
+    });
+    return map;
+  };
+
+  // Convierte expected/respuesta a texto legible usando las opciones de la actividad
+  const toDisplay = (tipo, value, a) => {
+    const t = (tipo || "").toLowerCase();
+    const map = optionTextMap(a);
+
+    const join = (arr) => arr.filter(Boolean).join(", ");
+
+    if (t === "verdadero_falso") {
+      if (typeof value === "boolean") return value ? "Verdadero" : "Falso";
+      const s = String(value).toLowerCase();
+      if (s === "true") return "Verdadero";
+      if (s === "false") return "Falso";
+      return String(value ?? "—");
+    }
+
+    if (t === "opcion_multiple") {
+      const id = toId(value?.correcta ?? value);
+      return map.get(id) ?? String(value ?? "—");
+    }
+
+    if (t === "seleccion_multiple" || t === "multi_seleccion") {
+      const arr = Array.isArray(value?.correctas)
+        ? value.correctas
+        : (Array.isArray(value) ? value : (value == null ? [] : [value]));
+      const labels = arr.map((v) => map.get(toId(v)) ?? String(v));
+      return labels.length ? join(labels) : "—";
+    }
+
+    if (t === "completar" || t === "respuesta_corta") {
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        try { return JSON.stringify(value); } catch { return String(value); }
+      }
+      if (Array.isArray(value)) return join(value.map(String));
+      return String(value ?? "—");
+    }
+
+    // Fallback
+    return String(value ?? "—");
+  };
+
 
   useEffect(() => {
     if (!done || isReview) return;
@@ -196,69 +322,11 @@ export default function ResolverTarea() {
     hasLoadedRef.current = true;
 
     const pre = location.state || {};
-    console.log("Preload data:", pre);
     const preloadActs = pre.actividades;
     const preloadTarea = pre.tarea;
     const preloadCursoId = pre.cursoId;
     const preloadComponentId = pre.componentId;
 
-    // Caso 1: venimos con datos precargados
-    if (preloadActs && preloadTarea && preloadCursoId) {
-      const fakeCourse = { id: preloadCursoId, codigo_curso: codigoCurso };
-      setCurso(fakeCourse);
-      setTarea(preloadTarea);
-      setActivities(preloadActs);
-      setComponentId(preloadComponentId ?? null);
-
-      (async () => {
-        if (isReview && getTaskSubmission) {
-          try {
-            const submission = await getTaskSubmission(preloadCursoId, Number(tareaId));
-            if (submission?.answers?.length) {
-              const map = {};
-              preloadActs.forEach((a) => {
-                const s = submission.answers.find((x) => String(x.actividad_id) === String(a.id)) || {};
-                const correct = compareByType(s.tipo_pregunta, s.expected, s.respuesta);
-                map[a.id] = {
-                  correct: !!correct,
-                  attempts: 1,
-                  answer: s.respuesta ?? null,
-                  expected: s.expected ?? null,
-                  meta: {
-                    tipo_pregunta: s.tipo_pregunta,
-                    puntos: s.puntos,
-                    explicacion: s.explicacion,
-                  },
-                };
-              });
-              setResults(map);
-              setQueue([]); // en review no hay cola
-              setLoading(false);
-              return;
-            }
-          } catch (e) { }
-        }
-        // Flujo normal
-        const init = {};
-        preloadActs.forEach((a) => {
-          init[a.id] = {
-            correct: !!isElementCompleted?.(preloadCursoId, a.id),
-            attempts: 0,
-            answer: null,
-          };
-        });
-        const initialQueue = preloadActs
-          .map((a, idx) => ({ a, idx }))
-          .filter(({ a }) => !init[a.id].correct)
-          .map(({ idx }) => idx);
-
-        setResults(init);
-        setQueue(initialQueue);
-        setLoading(false);
-      })();
-
-      return;
-    }
 
     // Caso 2: pedir al backend curso + estructura (+ submission si review)
     (async () => {
@@ -292,29 +360,47 @@ export default function ResolverTarea() {
         if (isReview && getTaskSubmission) {
           try {
             const submission = await getTaskSubmission(foundCourse.id, Number(tareaId));
-            if (submission?.answers?.length) {
+            if (Array.isArray(submission?.answers) && submission.answers.length) {
               const map = {};
               acts.forEach((a) => {
-                const s = submission.answers.find((x) => String(x.actividad_id) === String(a.id)) || {};
-                const correct = compareByType(s.tipo_pregunta, s.expected, s.respuesta);
+                // 👇 OJO: usa la misma clave que tengas en DB para empatar actividad
+                const s = submission.answers.find(
+                  x => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
+                ) || {};
+
+                const tipo = s.tipo_pregunta ?? a.tipo_pregunta;
+                const expected = s.expected ?? a.expected ?? null;     // crudo (IDs, bool, etc.)
+                const respuesta = s.respuesta ?? a.respuesta ?? null;   // crudo (IDs, bool, etc.)
+
+                // ✨ Texto legible
+                const expectedText = toDisplay(tipo, expected, a);
+                const answerText = toDisplay(tipo, respuesta, a);
+
+                const correct = compareByType(tipo, expected, respuesta);
+
                 map[a.id] = {
                   correct: !!correct,
                   attempts: 1,
-                  answer: s.respuesta ?? null,
-                  expected: s.expected ?? null,
+                  answer: respuesta,          // crudo
+                  answerText,                  // ✨ humano
+                  expected,                    // crudo
+                  expectedText,                // ✨ humano
                   meta: {
-                    tipo_pregunta: s.tipo_pregunta,
-                    puntos: s.puntos,
-                    explicacion: s.explicacion,
+                    tipo_pregunta: tipo,
+                    puntos: s.puntos ?? a.puntos ?? 1,
+                    explicacion: s.explicacion ?? a.explicacion ?? '',
                   },
                 };
               });
+
               setResults(map);
-              setQueue([]);
+              setQueue([]); // en review no hay cola
               setLoading(false);
               return;
             }
-          } catch { }
+          } catch (e) {
+            console.error('Error cargando review:', e);
+          }
         }
 
         // No review o sin submission
@@ -364,8 +450,8 @@ export default function ResolverTarea() {
 
       const isObj = typeof res === "object" && res !== null;
       const isCorrect = isObj ? !!res.correct : !!res;
-      const answer = isObj ? res.answer ?? null : results[currentActivity.id]?.answer ?? null;
-      const meta = isObj ? res.meta ?? null : results[currentActivity.id]?.meta ?? null;
+      const answer = isObj ? res.answer ?? null : (results[currentActivity.id]?.answer ?? null);
+      const meta = isObj ? res.meta ?? null : (results[currentActivity.id]?.meta ?? null);
 
       setResults((prev) => ({
         ...prev,
@@ -466,7 +552,6 @@ export default function ResolverTarea() {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
         {activities.map((a, i) => {
           const r = results[a.id] || { correct: false };
-          console.log({ a, r });
           const isCurrent = !isReview && i === (queue[0] ?? null);
           return (
             <div
@@ -517,8 +602,6 @@ export default function ResolverTarea() {
               onResult={handleResult}
               onSkip={skipQuestion}
             />
-
-
           ) : (
             <div style={{ color: "#6b7280", textAlign: "center", padding: "2rem 1rem" }}>Cargando actividad…</div>
           )}
@@ -534,12 +617,10 @@ function ActivityRunner({ activity, onResult, onSkip }) {
   const isQuestion = activity?.tipo_actividad === "pregunta";
 
   if (isGame) {
-    // El juego no usa onSkip; onSkip es solo para preguntas
     return <JuegoRenderer game={activity} onResult={onResult} />;
   }
 
   if (isQuestion) {
-    // Usa TU PreguntaRenderer importado, que muestra “Saltar pregunta” al fallar
     return <PreguntaRenderer question={activity} onResult={onResult} onSkip={onSkip} />;
   }
 
@@ -571,41 +652,25 @@ function ReviewAnswers({ activities, results }) {
     return String(v);
   };
 
-  const getCorrectAnswerText = (a, r) => {
-  const correctId = a?.respuesta_correcta?.correctas?.[0];
-
-  const opcionesArr = Array.isArray(a?.opciones)
-    ? a.opciones
-    : Array.isArray(a?.opciones?.opciones)
-      ? a.opciones.opciones
-      : [];
-
-  const encontrada = opcionesArr.find(
-    (opt) => String(opt.id) === String(correctId)
-  );
-
-  if (encontrada?.texto) return encontrada.texto;
-
-  if (Array.isArray(r?.expected)) return r.expected.join(", ");
-  if (r?.expected != null && r?.expected !== "") return String(r.expected);
-
-  return "—";
-};
-
   return (
     <div style={{ display: "grid", gap: 12 }}>
       {activities.map((a, idx) => {
         const r = results[a.id] || {};
-        const hasExpected =
-          typeof r.expected !== "undefined" &&
-          r.expected !== null &&
-          String(r.expected) !== "";
+        const showAnswer = r.answerText ?? formatValue(r.answer);
+        const showExpected = r.expectedText ?? formatValue(r.expected);
 
-        return ( <div key={a.id} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}> <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}> <strong>Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}</strong> </div> <div style={{ color: "#374151", fontSize: 14 }}> <div> <strong>Tu respuesta:</strong> {a.respuesta_correcta?.respuesta || r.answer || ""} </div> {typeof r.attempts === "number" && ( <div><strong>Intentos:</strong> {r.attempts}</div> )} {hasExpected && ( <div style={{ marginTop: 4 }}> <strong>Respuesta correcta:</strong> {formatValue(r.expected)} </div> )} {r.meta?.explicacion && ( <div style={{ marginTop: 6, color: "#6b7280" }}> <strong>Explicación:</strong> {r.meta.explicacion} </div> )} </div> </div> );
+        return (
+          <div key={a.id} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <strong>Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}</strong>
+            </div>
+            <div style={{ color: "#374151", fontSize: 14 }}>
+              <div style={{ marginTop: 4 }}><strong>Respuesta correcta:</strong> {showExpected}</div>
+              {r.meta?.explicacion && (<div style={{ marginTop: 6, color: "#6b7280" }}><strong>Explicación:</strong> {r.meta.explicacion}</div>)}
+            </div>
+          </div>
+        );
       })}
     </div>
   );
 }
-
-
-
