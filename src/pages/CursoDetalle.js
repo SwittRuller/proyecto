@@ -4,7 +4,7 @@ import { useParams, useNavigate } from "react-router-dom"
 import { useFuncion } from "../context/FuncionContext"
 import {
   BookOpen, Layers, Package, CheckSquare, Play, Trophy, Coins, Zap, Lock,
-  ChevronDown, ChevronUp, Filter, Info
+  ChevronDown, ChevronUp, Filter, Info, FolderOpen
 } from "lucide-react"
 
 const CursoDetalle = () => {
@@ -38,31 +38,31 @@ const CursoDetalle = () => {
   useEffect(() => {
     let isMounted = true
     setLoading(true)
-    ;(async () => {
-      try {
-        const courseData = await fetchCourses({ search: codigoCurso })
-        if (!isMounted) return
-        const found = courseData.courses.find(c => c.codigo_curso === codigoCurso)
-        setCurso(found || null)
-
-        if (found) {
-          const structureData = await getCourseStructureStudent(found.id)
+      ; (async () => {
+        try {
+          const courseData = await fetchCourses({ search: codigoCurso })
           if (!isMounted) return
+          const found = courseData.courses.find(c => c.codigo_curso === codigoCurso)
+          setCurso(found || null)
 
-          if (structureData.structure.length > 0) {
-            const niv = structureData.structure[0]
-            const mod = niv.children?.[0]
-            const comp = mod?.children?.[0]
-            if (comp) setFirstComponentId(comp.id)
+          if (found) {
+            const structureData = await getCourseStructureStudent(found.id)
+            if (!isMounted) return
+
+            if (structureData.structure.length > 0) {
+              const niv = structureData.structure[0]
+              const mod = niv.children?.[0]
+              const comp = mod?.children?.[0]
+              if (comp) setFirstComponentId(comp.id)
+            }
+            setEstructura(structureData.structure)
           }
-          setEstructura(structureData.structure)
+        } catch (e) {
+          console.error("Error cargando curso:", e)
+        } finally {
+          if (isMounted) setLoading(false)
         }
-      } catch (e) {
-        console.error("Error cargando curso:", e)
-      } finally {
-        if (isMounted) setLoading(false)
-      }
-    })()
+      })()
     return () => { isMounted = false }
   }, [codigoCurso, fetchCourses, getCourseStructureStudent])
 
@@ -84,11 +84,11 @@ const CursoDetalle = () => {
   }[type] || <BookOpen className="w-4 h-4" />)
 
   const typeStyle = useMemo(() => ({
-    nivel:      { color: "#1e6f4a", bg: "linear-gradient(135deg,#e8f5f1,#f5fffb)" },
-    modulo:     { color: "#0f5fb8", bg: "linear-gradient(135deg,#e8f1fb,#f5f9ff)" },
+    nivel: { color: "#1e6f4a", bg: "linear-gradient(135deg,#e8f5f1,#f5fffb)" },
+    modulo: { color: "#0f5fb8", bg: "linear-gradient(135deg,#e8f1fb,#f5f9ff)" },
     componente: { color: "#6b1fa2", bg: "linear-gradient(135deg,#f4e9fb,#fcf7ff)" },
-    tarea:      { color: "#d96b00", bg: "linear-gradient(135deg,#fff1e6,#fff8f2)" },
-    actividad:  { color: "#b31919", bg: "linear-gradient(135deg,#fdeaea,#fff7f7)" }
+    tarea: { color: "#d96b00", bg: "linear-gradient(135deg,#fff1e6,#fff8f2)" },
+    actividad: { color: "#b31919", bg: "linear-gradient(135deg,#fdeaea,#fff7f7)" }
   }), [])
 
   const getProgressColor = (p) => (p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6")
@@ -120,11 +120,11 @@ const CursoDetalle = () => {
     const c = 2 * Math.PI * r
     return (
       <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${value}%`}>
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
         <circle
-          cx={size/2} cy={size/2} r={r} fill="none" stroke={color}
+          cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color}
           strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)}
-          transform={`rotate(-90 ${size/2} ${size/2})`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
           style={{ transition: "stroke-dashoffset .45s ease" }}
         />
       </svg>
@@ -185,8 +185,8 @@ const CursoDetalle = () => {
   const filterComponents = (items = []) => {
     switch (filter) {
       case "completed": return items.filter(isCompletedItem)
-      case "unlocked":  return items.filter(isUnlockedItem)
-      default:          return items
+      case "unlocked": return items.filter(isUnlockedItem)
+      default: return items
     }
   }
 
@@ -210,6 +210,17 @@ const CursoDetalle = () => {
           </div>
           <div className="module-actions">
             <div className="progress-chip" style={{ color: t.color }}>{progress}%</div>
+            <button
+              className="chip"
+              title="Ver recursos del módulo"
+              onClick={() => navigate(`/curso/${codigoCurso}/modulo/${mod.id}/recursos`)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
+              <FolderOpen size={16} /> Recursos
+              {typeof mod.recursos_count === "number" && (
+                <span className="count-badge">{mod.recursos_count}</span>
+              )}
+            </button>
             <button className="ghost-btn" onClick={() => setOpenModules(s => ({ ...s, [mod.id]: !open }))}>
               {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
             </button>
@@ -223,7 +234,7 @@ const CursoDetalle = () => {
 
         <div className={`components-grid ${open ? "open" : "closed"}`}>
           {comps.length ? comps.map(c => <CircularComponent key={c.id} component={c} />)
-                        : <div className="empty-mini">No hay componentes para este filtro</div>}
+            : <div className="empty-mini">No hay componentes para este filtro</div>}
         </div>
       </section>
     )

@@ -14,7 +14,7 @@ export const FuncionProvider = ({ children }) => {
   const [utmCoins, setUTMCoins] = useState(null);
   const [studentStreak, setStudentStreak] = useState(null);
   const [progressLoading, setProgressLoading] = useState(false);
-
+  const [taskSubmissions, setTaskSubmissions] = useState({});
 
   // === FUNCIONES EXISTENTES ===
 
@@ -749,10 +749,36 @@ export const FuncionProvider = ({ children }) => {
   const selfScheduleExam = async (scheduleId) => funcionService.selfScheduleExam(scheduleId);
   const fetchMyExamBookings = async (params) => funcionService.fetchMyExamBookings(params);
   const cancelMyExamBooking = async (bookingId) => funcionService.cancelMyExamBooking(bookingId);
+  const setStudentExamEnabled = async (examId, studentId, habilitado) => {
+    return await funcionService.setStudentExamEnabled(examId, studentId, habilitado);
+  };
+
+  const getTaskSubmission = async (courseId, tareaId) => {
+    const data = await funcionService.getTaskSubmission(courseId, tareaId);
+    setTaskSubmissions(prev => ({
+      ...prev,
+      [courseId]: { ...(prev[courseId] || {}), [tareaId]: data }
+    }));
+    return data;
+  };
+
+  const getModuleResources = async (moduloId, filters = {}) => {
+    try {
+      return await funcionService.getModuleResources(moduloId, filters);
+    } catch (error) {
+      console.error("Error al obtener recursos del módulo:", error);
+      throw error;
+    }
+  };
+
+  const getCachedTaskSubmission = (courseId, tareaId) =>
+    taskSubmissions?.[courseId]?.[tareaId] ?? null;
 
 
   return (
     <FuncionContext.Provider value={{
+      
+      getModuleResources,
       // Funciones existentes
       fetchCourses,
       fetchStudentCourses,
@@ -897,6 +923,11 @@ export const FuncionProvider = ({ children }) => {
       // Opcionales staff:
       scheduleExamPresentations,
       getCourseExamsWithQuestions,
+      setStudentExamEnabled,
+      getTaskSubmission,
+      getTaskSubmission,
+      getCachedTaskSubmission,
+      taskSubmissions,
 
     }}>
       {children}

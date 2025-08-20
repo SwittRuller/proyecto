@@ -7,7 +7,7 @@ export default function ActivityQuestionsModal({
   onClose,
   onSubmit,
   parentId,
-  selectedQuestion, // ← Aceptamos la prop
+  selectedQuestion,
   onSwitchToAI
 }) {
   const [pregunta, setPregunta] = useState("");
@@ -18,7 +18,14 @@ export default function ActivityQuestionsModal({
   const [puntos, setPuntos] = useState(1);
   const [tiempo, setTiempo] = useState("");
 
-  // Estados específicos para diferentes tipos de pregunta
+  // === NUEVO: Adjuntos ===
+  const [mediaType, setMediaType] = useState("");            // '', 'image', 'audio'
+  const [mediaFile, setMediaFile] = useState(null);          // File | null
+  const [mediaPreview, setMediaPreview] = useState("");      // objectURL para preview
+  const [mediaAlt, setMediaAlt] = useState("");              // alt/descripcion para imagen
+  const [mediaCaption, setMediaCaption] = useState("");      // pie de media (opcional)
+
+  // Específicos de tipos
   const [opcionesMultiple, setOpcionesMultiple] = useState([
     { id: 1, texto: "", esCorrecta: false },
     { id: 2, texto: "", esCorrecta: false }
@@ -38,21 +45,26 @@ export default function ActivityQuestionsModal({
   });
 
   const loadQuestionData = useCallback((question) => {
-    console.log("🔄 Cargando datos de pregunta para edición:", question);
-
-    // Campos básicos
     setPregunta(question.nombre || "");
     setTipo(question.tipo_pregunta || "respuesta_corta");
     setExplicacion(question.explicacion || "");
     setNivel(question.nivel_dificultad || "medio");
     setPuntos(question.puntos || 1);
     setTiempo(
-      question.tiempo_limite_segundos != null
-        ? String(question.tiempo_limite_segundos)
-        : ""
+      question.tiempo_limite_segundos != null ? String(question.tiempo_limite_segundos) : ""
     );
 
-    // Cargar datos específicos según el tipo
+    // === NUEVO: Adjuntos (cargar si existieran en edición) ===
+    if (question.media?.type) {
+      setMediaType(question.media.type);           // 'image' | 'audio'
+      setMediaAlt(question.media.alt || "");
+      setMediaCaption(question.media.caption || "");
+      // Si viniera una URL pública, podrías previsualizarla:
+      if (question.media.url) setMediaPreview(question.media.url);
+    } else {
+      clearMedia(); // limpia por si acaso
+    }
+
     setTimeout(() => {
       loadTipoSpecificData(question.tipo_pregunta || "respuesta_corta", question);
     }, 0);
@@ -67,6 +79,7 @@ export default function ActivityQuestionsModal({
     setPuntos(1);
     setTiempo("");
     resetTipoSpecificFields();
+    clearMedia(); // === NUEVO
   }, []);
 
   useEffect(() => {
@@ -74,7 +87,6 @@ export default function ActivityQuestionsModal({
       resetForm();
       return;
     }
-
     if (selectedQuestion) {
       loadQuestionData(selectedQuestion);
     } else {
@@ -82,126 +94,78 @@ export default function ActivityQuestionsModal({
     }
   }, [isOpen, selectedQuestion, loadQuestionData, resetForm]);
 
-
   const loadTipoSpecificData = (tipoDetectado, question) => {
-    console.log("📝 Cargando datos específicos para tipo:", tipoDetectado);
-
     switch (tipoDetectado) {
       case "seleccion_multiple":
         if (question.opciones?.opciones) {
           const opciones = question.opciones.opciones;
           const correctas = question.respuesta_correcta?.correctas || [];
-
           const opcionesConCorrectas = opciones.map(o => ({
             id: o.id || Math.random(),
             texto: o.texto || "",
             esCorrecta: correctas.includes(o.id)
           }));
-
-          // Asegurar mínimo 2 opciones
-          if (opcionesConCorrectas.length < 2) {
-            while (opcionesConCorrectas.length < 2) {
-              opcionesConCorrectas.push({
-                id: Math.max(...opcionesConCorrectas.map(o => o.id), 0) + 1,
-                texto: "",
-                esCorrecta: false
-              });
-            }
+          while (opcionesConCorrectas.length < 2) {
+            opcionesConCorrectas.push({
+              id: Math.max(...opcionesConCorrectas.map(o => o.id), 0) + 1,
+              texto: "",
+              esCorrecta: false
+            });
           }
-
           setOpcionesMultiple(opcionesConCorrectas);
-          console.log("✅ Opciones múltiples cargadas:", opcionesConCorrectas);
         }
         break;
-
       case "verdadero_falso":
         if (question.respuesta_correcta?.respuesta) {
           setRespuestaVerdaderoFalso(question.respuesta_correcta.respuesta);
-          console.log("✅ Verdadero/Falso cargado:", question.respuesta_correcta.respuesta);
         }
         break;
-
       case "ordenamiento":
         if (question.opciones?.opciones && question.respuesta_correcta?.orden_correcto) {
           const opciones = question.opciones.opciones;
           const ordenCorrecto = question.respuesta_correcta.orden_correcto;
-
-          // Reconstruir opciones con el orden correcto
           const opcionesOrdenadas = ordenCorrecto.map((id, index) => {
             const opcion = opciones.find(o => o.id === id);
-            return {
-              id: id,
-              texto: opcion?.texto || "",
-              orden: index + 1
-            };
+            return { id, texto: opcion?.texto || "", orden: index + 1 };
           });
-
-          // Asegurar mínimo 2 elementos
-          if (opcionesOrdenadas.length < 2) {
-            while (opcionesOrdenadas.length < 2) {
-              const newId = Math.max(...opcionesOrdenadas.map(o => o.id), 0) + 1;
-              opcionesOrdenadas.push({
-                id: newId,
-                texto: "",
-                orden: opcionesOrdenadas.length + 1
-              });
-            }
+          while (opcionesOrdenadas.length < 2) {
+            const newId = Math.max(...opcionesOrdenadas.map(o => o.id), 0) + 1;
+            opcionesOrdenadas.push({ id: newId, texto: "", orden: opcionesOrdenadas.length + 1 });
           }
-
           setOpcionesOrdenamiento(opcionesOrdenadas);
-          console.log("✅ Ordenamiento cargado:", opcionesOrdenadas);
         }
         break;
-
       case "emparejamiento":
         if (question.opciones?.columna_a && question.opciones?.columna_b) {
           const columnaA = question.opciones.columna_a;
           const columnaB = question.opciones.columna_b;
-
           const pares = columnaA.map((itemA, index) => ({
             id: itemA.id || index + 1,
             columnaA: itemA.texto || "",
             columnaB: columnaB[index]?.texto || ""
           }));
-
-          // Asegurar mínimo 2 pares
-          if (pares.length < 2) {
-            while (pares.length < 2) {
-              pares.push({
-                id: Math.max(...pares.map(p => p.id), 0) + 1,
-                columnaA: "",
-                columnaB: ""
-              });
-            }
+          while (pares.length < 2) {
+            pares.push({ id: Math.max(...pares.map(p => p.id), 0) + 1, columnaA: "", columnaB: "" });
           }
-
           setParesEmparejamiento(pares);
-          console.log("✅ Emparejamiento cargado:", pares);
         }
         break;
-
       case "completar":
         if (question.opciones?.texto_con_espacios && question.respuesta_correcta?.respuestas) {
           const textoCompleto = {
             textoConEspacios: question.opciones.texto_con_espacios,
             respuestasCorrectas: question.respuesta_correcta.respuestas || [""]
           };
-
-          // Asegurar mínimo 1 respuesta
           if (textoCompleto.respuestasCorrectas.length === 0) {
             textoCompleto.respuestasCorrectas = [""];
           }
-
           setTextosCompletar(textoCompleto);
-          console.log("✅ Completar espacios cargado:", textoCompleto);
         }
         break;
-
       case "respuesta_corta":
       default:
         if (question.respuesta_correcta?.respuesta) {
           setRespuestaCorrecta(question.respuesta_correcta.respuesta);
-          console.log("✅ Respuesta corta cargada:", question.respuesta_correcta.respuesta);
         }
         break;
     }
@@ -214,7 +178,6 @@ export default function ActivityQuestionsModal({
   }, [tipo, selectedQuestion]);
 
   const headerText = selectedQuestion ? "Editar Pregunta" : "Agregar Pregunta";
-
 
   const resetTipoSpecificFields = () => {
     setOpcionesMultiple([
@@ -230,90 +193,102 @@ export default function ActivityQuestionsModal({
       { id: 1, columnaA: "", columnaB: "" },
       { id: 2, columnaA: "", columnaB: "" }
     ]);
-    setTextosCompletar({
-      textoConEspacios: "",
-      respuestasCorrectas: [""]
-    });
+    setTextosCompletar({ textoConEspacios: "", respuestasCorrectas: [""] });
   };
 
-  // Funciones para selección múltiple
+  // === NUEVO: Adjuntos – helpers/stubs ===
+  const clearMedia = () => {
+    if (mediaPreview && mediaPreview.startsWith("blob:")) {
+      URL.revokeObjectURL(mediaPreview);
+    }
+    setMediaType("");
+    setMediaFile(null);
+    setMediaPreview("");
+    setMediaAlt("");
+    setMediaCaption("");
+  };
+
+  const handlePickMedia = (file) => {
+    // Solo prepara preview y estado. NO sube nada.
+    if (!file) {
+      clearMedia();
+      return;
+    }
+    setMediaFile(file);
+    if (mediaPreview && mediaPreview.startsWith("blob:")) {
+      URL.revokeObjectURL(mediaPreview);
+    }
+    setMediaPreview(URL.createObjectURL(file));
+  };
+
+  // Función placeholder para que implementes subida/guardado donde corresponda
+  const uploadMediaPlaceholder = async () => {
+    // TODO: Implementar subida al backend/S3 y devolver { url, storageKey, ... }
+    // return { url: 'https://...', storageKey: '...' }
+    return null;
+  };
+
+  // Selección múltiple
   const agregarOpcionMultiple = () => {
     const nuevaId = Math.max(...opcionesMultiple.map(o => o.id)) + 1;
     setOpcionesMultiple([...opcionesMultiple, { id: nuevaId, texto: "", esCorrecta: false }]);
   };
-
   const eliminarOpcionMultiple = (id) => {
     if (opcionesMultiple.length > 2) {
       setOpcionesMultiple(opcionesMultiple.filter(o => o.id !== id));
     }
   };
-
   const actualizarOpcionMultiple = (id, campo, valor) => {
-    setOpcionesMultiple(opcionesMultiple.map(o =>
-      o.id === id ? { ...o, [campo]: valor } : o
-    ));
+    setOpcionesMultiple(opcionesMultiple.map(o => (o.id === id ? { ...o, [campo]: valor } : o)));
   };
 
-  // Funciones para ordenamiento
+  // Ordenamiento
   const agregarOpcionOrdenamiento = () => {
     const nuevaId = Math.max(...opcionesOrdenamiento.map(o => o.id)) + 1;
     const nuevoOrden = opcionesOrdenamiento.length + 1;
     setOpcionesOrdenamiento([...opcionesOrdenamiento, { id: nuevaId, texto: "", orden: nuevoOrden }]);
   };
-
   const eliminarOpcionOrdenamiento = (id) => {
     if (opcionesOrdenamiento.length > 2) {
-      const nuevasOpciones = opcionesOrdenamiento.filter(o => o.id !== id);
-      // Reordenar
-      const opcionesReordenadas = nuevasOpciones.map((o, index) => ({ ...o, orden: index + 1 }));
-      setOpcionesOrdenamiento(opcionesReordenadas);
+      const nuevas = opcionesOrdenamiento.filter(o => o.id !== id);
+      setOpcionesOrdenamiento(nuevas.map((o, idx) => ({ ...o, orden: idx + 1 })));
     }
   };
-
   const actualizarOpcionOrdenamiento = (id, texto) => {
-    setOpcionesOrdenamiento(opcionesOrdenamiento.map(o =>
-      o.id === id ? { ...o, texto } : o
-    ));
+    setOpcionesOrdenamiento(opcionesOrdenamiento.map(o => (o.id === id ? { ...o, texto } : o)));
   };
 
-  // Funciones para emparejamiento
+  // Emparejamiento
   const agregarParEmparejamiento = () => {
     const nuevaId = Math.max(...paresEmparejamiento.map(p => p.id)) + 1;
     setParesEmparejamiento([...paresEmparejamiento, { id: nuevaId, columnaA: "", columnaB: "" }]);
   };
-
   const eliminarParEmparejamiento = (id) => {
     if (paresEmparejamiento.length > 2) {
       setParesEmparejamiento(paresEmparejamiento.filter(p => p.id !== id));
     }
   };
-
   const actualizarParEmparejamiento = (id, campo, valor) => {
-    setParesEmparejamiento(paresEmparejamiento.map(p =>
-      p.id === id ? { ...p, [campo]: valor } : p
-    ));
+    setParesEmparejamiento(paresEmparejamiento.map(p => (p.id === id ? { ...p, [campo]: valor } : p)));
   };
 
-  // Funciones para completar
+  // Completar
   const agregarRespuestaCompletar = () => {
-    setTextosCompletar({
-      ...textosCompletar,
-      respuestasCorrectas: [...textosCompletar.respuestasCorrectas, ""]
-    });
+    setTextosCompletar({ ...textosCompletar, respuestasCorrectas: [...textosCompletar.respuestasCorrectas, ""] });
   };
-
   const eliminarRespuestaCompletar = (index) => {
     if (textosCompletar.respuestasCorrectas.length > 1) {
-      const nuevasRespuestas = textosCompletar.respuestasCorrectas.filter((_, i) => i !== index);
-      setTextosCompletar({ ...textosCompletar, respuestasCorrectas: nuevasRespuestas });
+      setTextosCompletar({
+        ...textosCompletar,
+        respuestasCorrectas: textosCompletar.respuestasCorrectas.filter((_, i) => i !== index)
+      });
     }
   };
-
   const actualizarRespuestaCompletar = (index, valor) => {
-    const nuevasRespuestas = textosCompletar.respuestasCorrectas.map((r, i) =>
-      i === index ? valor : r
-    );
-    setTextosCompletar({ ...textosCompletar, respuestasCorrectas: nuevasRespuestas });
+    setTextosCompletar({
+      ...textosCompletar,
+      respuestasCorrectas: textosCompletar.respuestasCorrectas.map((r, i) => (i === index ? valor : r))
+    });
   };
 
   const handleSave = () => {
@@ -325,52 +300,32 @@ export default function ActivityQuestionsModal({
         opcionesFinales = {
           opciones: opcionesMultiple.map(o => ({ texto: o.texto, id: o.id }))
         };
-        respuestaCorrectaFinal = {
-          correctas: opcionesMultiple.filter(o => o.esCorrecta).map(o => o.id)
-        };
+        respuestaCorrectaFinal = { correctas: opcionesMultiple.filter(o => o.esCorrecta).map(o => o.id) };
         break;
-
       case "verdadero_falso":
-        opcionesFinales = {
-          opciones: [
-            { texto: "Verdadero", valor: "verdadero" },
-            { texto: "Falso", valor: "falso" }
-          ]
-        };
+        opcionesFinales = { opciones: [{ texto: "Verdadero", valor: "verdadero" }, { texto: "Falso", valor: "falso" }] };
         respuestaCorrectaFinal = { respuesta: respuestaVerdaderoFalso };
         break;
-
       case "ordenamiento":
-        opcionesFinales = {
-          opciones: opcionesOrdenamiento.map(o => ({ texto: o.texto, id: o.id }))
-        };
+        opcionesFinales = { opciones: opcionesOrdenamiento.map(o => ({ texto: o.texto, id: o.id })) };
         respuestaCorrectaFinal = {
-          orden_correcto: opcionesOrdenamiento
-            .sort((a, b) => a.orden - b.orden)
-            .map(o => o.id)
+          orden_correcto: opcionesOrdenamiento.sort((a, b) => a.orden - b.orden).map(o => o.id)
         };
         break;
-
       case "emparejamiento":
         opcionesFinales = {
           columna_a: paresEmparejamiento.map(p => ({ id: p.id, texto: p.columnaA })),
           columna_b: paresEmparejamiento.map(p => ({ id: p.id, texto: p.columnaB }))
         };
-        respuestaCorrectaFinal = {
-          pares_correctos: paresEmparejamiento.map(p => ({ a: p.id, b: p.id }))
-        };
+        respuestaCorrectaFinal = { pares_correctos: paresEmparejamiento.map(p => ({ a: p.id, b: p.id })) };
         break;
-
       case "completar":
         opcionesFinales = {
           texto_con_espacios: textosCompletar.textoConEspacios,
           numero_espacios: textosCompletar.respuestasCorrectas.length
         };
-        respuestaCorrectaFinal = {
-          respuestas: textosCompletar.respuestasCorrectas
-        };
+        respuestaCorrectaFinal = { respuestas: textosCompletar.respuestasCorrectas };
         break;
-
       case "respuesta_corta":
       default:
         opcionesFinales = {};
@@ -378,7 +333,23 @@ export default function ActivityQuestionsModal({
         break;
     }
 
-    // Construye el payload, incluyendo el id si estamos en modo edición
+    // === NUEVO: Adjuntos – solo metadatos (no sube nada)
+    const mediaMeta =
+      mediaType && (mediaFile || mediaPreview)
+        ? {
+            media: {
+              type: mediaType,                                // 'image' | 'audio'
+              name: mediaFile?.name || null,
+              size: mediaFile?.size || null,
+              mime: mediaFile?.type || null,
+              alt: mediaAlt || null,                          // solo para imagen
+              caption: mediaCaption || null,
+              // Si luego implementas uploadMediaPlaceholder, podrás incluir:
+              // url: 'https://...' (cuando subas)
+            }
+          }
+        : {};
+
     const payload = {
       ...(selectedQuestion && { id: selectedQuestion.id }),
       estructura_id: parentId,
@@ -390,10 +361,10 @@ export default function ActivityQuestionsModal({
       nivel_dificultad: nivel,
       puntos,
       tiempo_limite_segundos: tiempo ? Number(tiempo) : null,
-      activo: true
+      activo: true,
+      ...mediaMeta
     };
 
-    console.log("💾 Guardando pregunta:", payload);
     onSubmit(payload);
     onClose();
   };
@@ -424,11 +395,7 @@ export default function ActivityQuestionsModal({
                     <span>Correcta</span>
                   </label>
                   {opcionesMultiple.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => eliminarOpcionMultiple(opcion.id)}
-                      className="btn-eliminar"
-                    >
+                    <button type="button" onClick={() => eliminarOpcionMultiple(opcion.id)} className="btn-eliminar">
                       <Trash2 size={16} />
                     </button>
                   )}
@@ -440,7 +407,6 @@ export default function ActivityQuestionsModal({
             </div>
           </div>
         );
-
       case "verdadero_falso":
         return (
           <div className="form-group">
@@ -469,18 +435,15 @@ export default function ActivityQuestionsModal({
             </div>
           </div>
         );
-
       case "ordenamiento":
         return (
           <div className="form-group">
             <label>Elementos a ordenar</label>
             <p className="help-text">Los estudiantes deberán ordenar estos elementos en el orden correcto</p>
             <div className="opciones-container">
-              {opcionesOrdenamiento.map((opcion, index) => (
+              {opcionesOrdenamiento.map((opcion) => (
                 <div key={opcion.id} className="opcion-item">
-                  <div className="grip-handle">
-                    <GripVertical size={16} />
-                  </div>
+                  <div className="grip-handle"><GripVertical size={16} /></div>
                   <div className="orden-numero">#{opcion.orden}</div>
                   <input
                     type="text"
@@ -490,11 +453,7 @@ export default function ActivityQuestionsModal({
                     className="opcion-input"
                   />
                   {opcionesOrdenamiento.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => eliminarOpcionOrdenamiento(opcion.id)}
-                      className="btn-eliminar"
-                    >
+                    <button type="button" onClick={() => eliminarOpcionOrdenamiento(opcion.id)} className="btn-eliminar">
                       <Trash2 size={16} />
                     </button>
                   )}
@@ -506,7 +465,6 @@ export default function ActivityQuestionsModal({
             </div>
           </div>
         );
-
       case "emparejamiento":
         return (
           <div className="form-group">
@@ -518,7 +476,7 @@ export default function ActivityQuestionsModal({
                 <div className="columna-header">Columna B</div>
                 <div className="acciones-header">Acciones</div>
               </div>
-              {paresEmparejamiento.map((par, index) => (
+              {paresEmparejamiento.map((par) => (
                 <div key={par.id} className="par-item">
                   <input
                     type="text"
@@ -535,11 +493,7 @@ export default function ActivityQuestionsModal({
                     className="par-input"
                   />
                   {paresEmparejamiento.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => eliminarParEmparejamiento(par.id)}
-                      className="btn-eliminar"
-                    >
+                    <button type="button" onClick={() => eliminarParEmparejamiento(par.id)} className="btn-eliminar">
                       <Trash2 size={16} />
                     </button>
                   )}
@@ -551,19 +505,16 @@ export default function ActivityQuestionsModal({
             </div>
           </div>
         );
-
       case "completar":
         return (
           <div className="form-group">
             <label>Texto con espacios en blanco</label>
-            <p className="help-text">
-              Escribe el texto y usa _____ (5 guiones bajos) para marcar los espacios en blanco
-            </p>
+            <p className="help-text">Usa _____ (5 guiones bajos) para marcar los espacios.</p>
             <textarea
               value={textosCompletar.textoConEspacios}
               onChange={(e) => setTextosCompletar({ ...textosCompletar, textoConEspacios: e.target.value })}
               rows={3}
-              placeholder="Ejemplo: El _____ es el planeta más cercano al _____."
+              placeholder="Ej: El _____ es el planeta más cercano al _____."
             />
             <label>Respuestas correctas (en orden)</label>
             <div className="respuestas-container">
@@ -578,11 +529,7 @@ export default function ActivityQuestionsModal({
                     className="respuesta-input"
                   />
                   {textosCompletar.respuestasCorrectas.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => eliminarRespuestaCompletar(index)}
-                      className="btn-eliminar"
-                    >
+                    <button type="button" onClick={() => eliminarRespuestaCompletar(index)} className="btn-eliminar">
                       <Trash2 size={16} />
                     </button>
                   )}
@@ -594,7 +541,6 @@ export default function ActivityQuestionsModal({
             </div>
           </div>
         );
-
       case "respuesta_corta":
       default:
         return (
@@ -620,17 +566,11 @@ export default function ActivityQuestionsModal({
           <h2>{headerText}</h2>
           <div className="header-actions">
             {!selectedQuestion && (
-              <button
-                type="button"
-                className="btn-switch"
-                onClick={onSwitchToAI}
-              >
+              <button type="button" className="btn-switch" onClick={onSwitchToAI}>
                 Generar con IA
               </button>
             )}
-            <button className="aqm-close" onClick={onClose}>
-              <X />
-            </button>
+            <button className="aqm-close" onClick={onClose}><X /></button>
           </div>
         </div>
 
@@ -659,6 +599,90 @@ export default function ActivityQuestionsModal({
 
           {renderTipoSpecificFields()}
 
+          {/* === NUEVO: Apartado de adjuntos (opcional) === */}
+          <div className="form-group">
+            <label>Adjunto (opcional)</label>
+            <div className="media-switch">
+              <button
+                type="button"
+                className={`media-chip ${mediaType === "image" ? "active" : ""}`}
+                onClick={() => { if (mediaType !== "image") { clearMedia(); setMediaType("image"); } }}
+              >
+                Imagen
+              </button>
+              <button
+                type="button"
+                className={`media-chip ${mediaType === "audio" ? "active" : ""}`}
+                onClick={() => { if (mediaType !== "audio") { clearMedia(); setMediaType("audio"); } }}
+              >
+                Audio
+              </button>
+              <button type="button" className="media-chip ghost" onClick={clearMedia}>
+                Quitar adjunto
+              </button>
+            </div>
+
+            {mediaType === "image" && (
+              <div className="media-card">
+                <div className="media-row">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handlePickMedia(e.target.files?.[0])}
+                  />
+                </div>
+                {mediaPreview ? (
+                  <div className="media-preview">
+                    {/* Solo preview local si se seleccionó archivo o si vino url en edición */}
+                    <img src={mediaPreview} alt={mediaAlt || "Vista previa"} style={{ maxWidth: "100%", borderRadius: 8, border: "1px solid #e5e7eb" }} />
+                  </div>
+                ) : null}
+                <div className="media-row two">
+                  <input
+                    type="text"
+                    placeholder="Texto alternativo (accesibilidad)"
+                    value={mediaAlt}
+                    onChange={(e) => setMediaAlt(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Pie de imagen (opcional)"
+                    value={mediaCaption}
+                    onChange={(e) => setMediaCaption(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {mediaType === "audio" && (
+              <div className="media-card">
+                <div className="media-row">
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    onChange={(e) => handlePickMedia(e.target.files?.[0])}
+                  />
+                </div>
+                {mediaPreview ? (
+                  <div className="media-preview">
+                    <audio controls src={mediaPreview} style={{ width: "100%" }} />
+                  </div>
+                ) : null}
+                <div className="media-row">
+                  <input
+                    type="text"
+                    placeholder="Descripción del audio (opcional)"
+                    value={mediaCaption}
+                    onChange={(e) => setMediaCaption(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Stub para futura subida */}
+            {/* <button type="button" className="btn-agregar" onClick={uploadMediaPlaceholder}>Subir adjunto (stub)</button> */}
+          </div>
+
           <div className="form-group">
             <label>Explicación (opcional)</label>
             <textarea
@@ -681,23 +705,12 @@ export default function ActivityQuestionsModal({
 
             <div className="form-group">
               <label>Puntos</label>
-              <input
-                type="number"
-                min={1}
-                value={puntos}
-                onChange={e => setPuntos(Number(e.target.value))}
-              />
+              <input type="number" min={1} value={puntos} onChange={e => setPuntos(Number(e.target.value))} />
             </div>
 
             <div className="form-group">
               <label>Tiempo límite (s)</label>
-              <input
-                type="number"
-                min={0}
-                value={tiempo}
-                onChange={e => setTiempo(e.target.value)}
-                placeholder="Opcional"
-              />
+              <input type="number" min={0} value={tiempo} onChange={e => setTiempo(e.target.value)} placeholder="Opcional" />
             </div>
           </div>
         </div>
@@ -710,224 +723,68 @@ export default function ActivityQuestionsModal({
         </div>
 
         <style>{`
-          .aqm-overlay {
-            position: fixed; inset: 0;
-            background: rgba(0,0,0,0.7);
-            display: flex; align-items: center; justify-content: center;
-            z-index: 1000;
-            padding: 1rem;
-          }
-          .aqm-content {
-            background: #fff; border-radius: 12px;
-            width: 100%; max-width: 700px; max-height: 90vh;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
-            display: flex; flex-direction: column;
-            overflow: hidden;
-          }
-          .aqm-header {
-            padding: 1.5rem; border-bottom: 1px solid #e5e7eb;
-            display: flex; justify-content: space-between; align-items: center;
-            background: #f8fafc;
-          }
+          .aqm-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:1000;padding:1rem;}
+          .aqm-content{background:#fff;border-radius:12px;width:100%;max-width:700px;max-height:90vh;box-shadow:0 20px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;overflow:hidden;}
+          .aqm-header{padding:1.5rem;border-bottom:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center;background:#f8fafc;}
+          .header-actions{display:flex;align-items:center;gap:.5rem;}
+          .btn-switch{background:#fbbf24;color:#fff;border:none;padding:.5rem 1rem;border-radius:6px;font-size:.875rem;cursor:pointer;transition:.2s;}
+          .btn-switch:hover{background:#f59e0b;}
+          .aqm-close{background:none;border:none;cursor:pointer;padding:.5rem;border-radius:6px;color:#6b7280;transition:.2s;}
+          .aqm-close:hover{background:#f3f4f6;color:#374151;}
+          .aqm-body{padding:1.5rem;display:flex;flex-direction:column;gap:1.5rem;overflow-y:auto;flex:1;}
+          .form-group{display:flex;flex-direction:column;gap:.5rem;}
+          .form-row{display:grid;grid-template-columns:2fr 1fr 1fr;gap:1rem;}
+          .form-group label{font-weight:600;color:#374151;font-size:.875rem;}
+          .help-text{font-size:.75rem;color:#6b7280;margin:0;font-style:italic;}
+          .form-group textarea,.form-group input,.form-group select{width:100%;padding:.75rem;border:2px solid #e5e7eb;border-radius:6px;font-size:.875rem;transition:.2s;}
+          .form-group textarea:focus,.form-group input:focus,.form-group select:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.1);}
 
-          .header-actions {
-           display: flex;
-           align-items: center;
-           gap: 0.5rem;
-         }
-         .btn-switch {
-           background: #fbbf24;
-           color: white;
-           border: none;
-           padding: 0.5rem 1rem;
-           border-radius: 6px;
-           font-size: 0.875rem;
-           cursor: pointer;
-           transition: background 0.2s;
-         }
-        .btn-switch:hover {
-           background: #f59e0b;
-         }
-          .aqm-header h2 {
-            margin: 0; font-size: 1.5rem; font-weight: 600; color: #1f2937;
+          .opciones-container{display:flex;flex-direction:column;gap:.75rem;}
+          .opcion-item{display:flex;align-items:center;gap:.75rem;padding:.75rem;border:1px solid #e5e7eb;border-radius:6px;background:#f8fafc;}
+          .opcion-numero{background:#3b82f6;color:#fff;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:600;flex-shrink:0;}
+          .orden-numero{background:#10b981;color:#fff;padding:.25rem .5rem;border-radius:4px;font-size:.75rem;font-weight:600;flex-shrink:0;}
+          .grip-handle{color:#9ca3af;cursor:grab;flex-shrink:0;}
+          .grip-handle:active{cursor:grabbing;}
+          .opcion-input,.par-input,.respuesta-input{flex:1;padding:.5rem;border:1px solid #d1d5db;border-radius:4px;font-size:.875rem;}
+          .checkbox-label,.radio-label{display:flex;align-items:center;gap:.5rem;font-size:.875rem;cursor:pointer;}
+          .radio-group{display:flex;gap:1rem;}
+          .btn-eliminar{background:#fef2f2;color:#dc2626;border:1px solid #fecaca;padding:.5rem;border-radius:4px;cursor:pointer;transition:.2s;flex-shrink:0;}
+          .btn-eliminar:hover{background:#fee2e2;}
+          .btn-agregar{background:#f0f9ff;color:#0369a1;border:1px solid #bae6fd;padding:.75rem;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.5rem;font-weight:500;transition:.2s;}
+          .btn-agregar:hover{background:#e0f2fe;}
+
+          .emparejamiento-container{display:flex;flex-direction:column;gap:.5rem;}
+          .columnas-header{display:grid;grid-template-columns:1fr 1fr auto;gap:.75rem;padding:.5rem 0;border-bottom:1px solid #e5e7eb;}
+          .columna-header,.acciones-header{font-weight:600;color:#374151;font-size:.875rem;text-align:center;}
+          .par-item{display:grid;grid-template-columns:1fr 1fr auto;gap:.75rem;align-items:center;padding:.5rem;border:1px solid #e5e7eb;border-radius:6px;background:#f8fafc;}
+
+          .respuestas-container{display:flex;flex-direction:column;gap:.75rem;}
+          .respuesta-item{display:flex;align-items:center;gap:.75rem;padding:.5rem;border:1px solid #e5e7eb;border-radius:6px;background:#f8fafc;}
+          .respuesta-numero{background:#10b981;color:#fff;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:600;flex-shrink:0;}
+
+          /* === NUEVO: estilos de adjuntos === */
+          .media-switch{display:flex;gap:.5rem;flex-wrap:wrap;}
+          .media-chip{border:1px solid #e5e7eb;background:#fff;color:#374151;padding:.4rem .75rem;border-radius:999px;cursor:pointer;font-size:.85rem;}
+          .media-chip.active{border-color:#c7d2fe;background:#eef2ff;color:#3730a3;font-weight:600;}
+          .media-chip.ghost{background:#f9fafb;border-style:dashed;}
+          .media-card{border:1px solid #e5e7eb;border-radius:8px;background:#f9fafb;padding:.75rem;display:flex;flex-direction:column;gap:.75rem;}
+          .media-row{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;}
+          .media-row.two > input{flex:1;}
+          .media-preview{padding:.25rem 0;}
+
+          .aqm-footer{padding:1rem 1.5rem;border-top:1px solid #e5e7eb;display:flex;justify-content:flex-end;gap:.75rem;background:#f8fafc;}
+          .btn-cancel{background:#f3f4f6;color:#374151;border:1px solid #d1d5db;padding:.75rem 1.5rem;border-radius:6px;cursor:pointer;font-weight:500;transition:.2s;}
+          .btn-cancel:hover{background:#e5e7eb;}
+          .btn-submit{background:#10b981;color:#fff;border:none;padding:.75rem 1.5rem;border-radius:6px;cursor:pointer;font-weight:500;transition:.2s;}
+          .btn-submit:hover{background:#059669;}
+
+          @media (max-width:768px){
+            .aqm-content{margin:.5rem;max-width:calc(100% - 1rem);}
+            .form-row{grid-template-columns:1fr;}
+            .par-item,.columnas-header{grid-template-columns:1fr;gap:.5rem;}
+            .columnas-header .acciones-header{display:none;}
           }
-          .aqm-close {
-            background: none; border: none; cursor: pointer; 
-            padding: 0.5rem; border-radius: 6px;
-            color: #6b7280; transition: all 0.2s;
-          }
-          .aqm-close:hover {
-            background: #f3f4f6; color: #374151;
-          }
-          .aqm-body {
-            padding: 1.5rem; 
-            display: flex; flex-direction: column; gap: 1.5rem;
-            overflow-y: auto; flex: 1;
-          }
-          .form-group {
-            display: flex; flex-direction: column; gap: 0.5rem;
-          }
-          .form-row {
-            display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 1rem;
-          }
-          .form-group label {
-            font-weight: 600; color: #374151; font-size: 0.875rem;
-          }
-          .help-text {
-            font-size: 0.75rem; color: #6b7280; margin: 0;
-            font-style: italic;
-          }
-          .form-group textarea,
-          .form-group input,
-          .form-group select {
-            width: 100%; padding: 0.75rem;
-            border: 2px solid #e5e7eb; border-radius: 6px;
-            font-size: 0.875rem; transition: all 0.2s;
-          }
-          .form-group textarea:focus,
-          .form-group input:focus,
-          .form-group select:focus {
-            outline: none; border-color: #3b82f6;
-            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-          }
-          
-          /* Estilos para opciones múltiples */
-          .opciones-container {
-            display: flex; flex-direction: column; gap: 0.75rem;
-          }
-          .opcion-item {
-            display: flex; align-items: center; gap: 0.75rem;
-            padding: 0.75rem; border: 1px solid #e5e7eb; border-radius: 6px;
-            background: #f8fafc;
-          }
-          .opcion-numero {
-            background: #3b82f6; color: white;
-            width: 24px; height: 24px; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 0.75rem; font-weight: 600; flex-shrink: 0;
-          }
-          .orden-numero {
-            background: #10b981; color: white;
-            padding: 0.25rem 0.5rem; border-radius: 4px;
-            font-size: 0.75rem; font-weight: 600; flex-shrink: 0;
-          }
-          .grip-handle {
-            color: #9ca3af; cursor: grab; flex-shrink: 0;
-          }
-          .grip-handle:active {
-            cursor: grabbing;
-          }
-          .opcion-input,
-          .par-input,
-          .respuesta-input {
-            flex: 1; padding: 0.5rem;
-            border: 1px solid #d1d5db; border-radius: 4px;
-            font-size: 0.875rem;
-          }
-          .checkbox-label,
-          .radio-label {
-            display: flex; align-items: center; gap: 0.5rem;
-            font-size: 0.875rem; cursor: pointer;
-          }
-          .radio-group {
-            display: flex; gap: 1rem;
-          }
-          .btn-eliminar {
-            background: #fef2f2; color: #dc2626; border: 1px solid #fecaca;
-            padding: 0.5rem; border-radius: 4px; cursor: pointer;
-            transition: all 0.2s; flex-shrink: 0;
-          }
-          .btn-eliminar:hover {
-            background: #fee2e2;
-          }
-          .btn-agregar {
-            background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd;
-            padding: 0.75rem; border-radius: 6px; cursor: pointer;
-            display: flex; align-items: center; justify-content: center; gap: 0.5rem;
-            font-weight: 500; transition: all 0.2s;
-          }
-          .btn-agregar:hover {
-            background: #e0f2fe;
-          }
-          
-          /* Estilos para emparejamiento */
-          .emparejamiento-container {
-            display: flex; flex-direction: column; gap: 0.5rem;
-          }
-          .columnas-header {
-            display: grid; grid-template-columns: 1fr 1fr auto;
-            gap: 0.75rem; padding: 0.5rem 0;
-            border-bottom: 1px solid #e5e7eb;
-          }
-          .columna-header,
-          .acciones-header {
-            font-weight: 600; color: #374151; font-size: 0.875rem;
-            text-align: center;
-          }
-          .par-item {
-            display: grid; grid-template-columns: 1fr 1fr auto;
-            gap: 0.75rem; align-items: center;
-            padding: 0.5rem; border: 1px solid #e5e7eb; border-radius: 6px;
-            background: #f8fafc;
-          }
-          
-          /* Estilos para completar */
-          .respuestas-container {
-            display: flex; flex-direction: column; gap: 0.75rem;
-          }
-          .respuesta-item {
-            display: flex; align-items: center; gap: 0.75rem;
-            padding: 0.5rem; border: 1px solid #e5e7eb; border-radius: 6px;
-            background: #f8fafc;
-          }
-          .respuesta-numero {
-            background: #10b981; color: white;
-            width: 24px; height: 24px; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 0.75rem; font-weight: 600; flex-shrink: 0;
-          }
-          
-          .aqm-footer {
-            padding: 1rem 1.5rem; border-top: 1px solid #e5e7eb;
-            display: flex; justify-content: flex-end; gap: 0.75rem;
-            background: #f8fafc;
-          }
-          .btn-cancel {
-            background: #f3f4f6; color: #374151;
-            border: 1px solid #d1d5db; padding: 0.75rem 1.5rem; 
-            border-radius: 6px; cursor: pointer; font-weight: 500;
-            transition: all 0.2s;
-          }
-          .btn-cancel:hover {
-            background: #e5e7eb;
-          }
-          .btn-submit {
-            background: #10b981; color: white;
-            border: none; padding: 0.75rem 1.5rem; border-radius: 6px;
-            cursor: pointer; font-weight: 500; transition: all 0.2s;
-          }
-          .btn-submit:hover {
-            background: #059669;
-          }
-          
-          @media (max-width: 768px) {
-            .aqm-content {
-              margin: 0.5rem; max-width: calc(100% - 1rem);
-            }
-            .form-row {
-              grid-template-columns: 1fr;
-            }
-            .par-item,
-            .columnas-header {
-              grid-template-columns: 1fr;
-              gap: 0.5rem;
-            }
-            .columnas-header .acciones-header {
-              display: none;
-            }
-          }
-        `}
-        </style>
+        `}</style>
       </div>
     </div>
   );

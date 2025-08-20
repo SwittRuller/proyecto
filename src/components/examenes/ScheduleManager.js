@@ -1,5 +1,5 @@
 // src/components/examenes/ScheduleManager.jsx
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useFuncion } from "../../context/FuncionContext";
 import LoadingSpinner from "../LoadingSpinner";
 
@@ -17,6 +17,11 @@ export default function ScheduleManager() {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterDate, setFilterDate] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  // ===== NUEVOS FILTROS =====
+  const [courseFilter, setCourseFilter] = useState("");
+  const [examFrom, setExamFrom] = useState("");   // YYYY-MM-DD
+  const [examTo, setExamTo] = useState("");
+
   const [currentPage, setCurrentPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
@@ -47,23 +52,47 @@ export default function ScheduleManager() {
 
   const {
     fetchExamSchedules, fetchExamStats, createExamSchedule, updateExamSchedule, deleteExamSchedule,
-    fetchExamStudents, fetchAvailableStudents, addStudentToExam, removeStudentFromExam, updateStudentExamStatus
+    fetchExamStudents, fetchAvailableStudents, addStudentToExam, removeStudentFromExam, updateStudentExamStatus, setStudentExamEnabled
   } = useFuncion();
 
-  const loadExams = useCallback(async (page = 1, search = "", dateFilter = "", status = "") => {
+  // Opciones de CURSO para el select del filtro
+  const courseOptions = useMemo(() => {
+    const map = new Map();
+    (examsData.exams || []).forEach(ex => {
+      const value = ex.curso_id != null ? String(ex.curso_id) : String(ex.codigo_curso || "");
+      const label = ex.curso_nombre
+        ? `${ex.curso_nombre}${ex.codigo_curso ? ` (${ex.codigo_curso})` : ""}`
+        : (ex.codigo_curso || "Curso sin nombre");
+      if (value && !map.has(value)) map.set(value, { value, label });
+    });
+    return Array.from(map.values());
+  }, [examsData.exams]);
+
+  // Carga con filtros (incluye curso y creación)
+  const loadExams = useCallback(async (
+    page = 1, search = "", dateFilter = "", status = "", course = "", fFrom = "", fTo = ""
+  ) => {
     try {
       setLoading(true); setError(null);
       const params = { page, limit: ITEMS_PER_PAGE };
       if (search?.trim()) params.search = search.trim();
-      if (dateFilter?.trim()) params.fecha = dateFilter.trim();
+      if (dateFilter?.trim()) params.fecha = dateFilter.trim();       // fecha exacta (opcional)
       if (status?.trim()) params.status = status.trim();
 
-      const data = await fetchExamSchedules(params);
-      if (data && data.schedules) {
-        setExamsData({ exams: data.schedules, pagination: data.pagination || { page: 1, limit: ITEMS_PER_PAGE, total: 0, totalPages: 0, hasNext: false, hasPrev: false } });
-      } else {
-        setExamsData({ exams: [], pagination: { page: 1, limit: ITEMS_PER_PAGE, total: 0, totalPages: 0, hasNext: false, hasPrev: false } });
+      if (course?.trim()) {
+        const asNum = Number(course);
+        if (!Number.isNaN(asNum) && String(asNum) === course) params.curso_id = asNum;
+        else params.codigo_curso = course;
       }
+
+      if (fFrom?.trim()) params.fecha_desde = fFrom.trim();           // Rango de EXAMEN
+      if (fTo?.trim()) params.fecha_hasta = fTo.trim();
+
+      const data = await fetchExamSchedules(params);
+      setExamsData({
+        exams: data?.schedules || [],
+        pagination: data?.pagination || { page: 1, limit: ITEMS_PER_PAGE, total: 0, totalPages: 0, hasNext: false, hasPrev: false }
+      });
     } catch (err) {
       console.error("❌ Error cargando horarios:", err);
       setError(err.message);
@@ -75,9 +104,33 @@ export default function ScheduleManager() {
     try { setExamStats(await fetchExamStats()); } catch (e) { console.error(e); }
   }, [fetchExamStats]);
 
-  useEffect(() => { loadExamStats(); loadExams(1, "", "", ""); }, [loadExamStats, loadExams]);
-  useEffect(() => { setCurrentPage(1); }, [searchTerm, filterDate, filterStatus]);
-  useEffect(() => { loadExams(currentPage, searchTerm, filterDate, filterStatus); }, [currentPage, loadExams, searchTerm, filterDate, filterStatus]);
+  const handleToggleEnable = async (studentId, nextEnabled) => {
+    setStudentsLoading(true);
+    try {
+      await setStudentExamEnabled(selectedExam.id, studentId, nextEnabled);
+      // refrescamos la lista del modal
+      setExamStudents(await fetchExamStudents(selectedExam.id) || []);
+      // refrescamos stats/lista si quieres:
+      await loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
+      await loadExamStats();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setStudentsLoading(false);
+    }
+  };
+
+  useEffect(() => { loadExamStats(); loadExams(1, "", "", "", "", "", ""); }, [loadExamStats, loadExams]);
+
+  // Resetea a página 1 cuando cambia cualquier filtro
+  useEffect(() => { setCurrentPage(1); }, [
+    searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo
+  ]);
+
+  // Vuelve a cargar cuando cambian filtros o página
+  useEffect(() => {
+    loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
+  }, [currentPage, loadExams, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo]);
 
   const handleFormChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -106,7 +159,7 @@ export default function ScheduleManager() {
       setShowAddModal(false);
       setFormData({ fecha_examen: "", hora_inicio: "", hora_fin: "", cupos_disponibles: 20 });
       setFormErrors({});
-      await loadExams(currentPage, searchTerm, filterDate, filterStatus);
+      await loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
       await loadExamStats();
     } catch (err) { setError(err.message); } finally { setSubmitting(false); }
   };
@@ -115,7 +168,7 @@ export default function ScheduleManager() {
     if (!window.confirm("¿Eliminar este horario?")) return;
     try {
       await deleteExamSchedule(examId);
-      await loadExams(currentPage, searchTerm, filterDate, filterStatus);
+      await loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
       await loadExamStats();
     } catch (err) { setError(err.message); }
   };
@@ -123,7 +176,7 @@ export default function ScheduleManager() {
   const handleToggleStatus = async (examId, currentStatus) => {
     try {
       await updateExamSchedule(examId, { activo: !currentStatus });
-      await loadExams(currentPage, searchTerm, filterDate, filterStatus);
+      await loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
       await loadExamStats();
     } catch (err) { setError(err.message); }
   };
@@ -153,7 +206,7 @@ export default function ScheduleManager() {
       setExamStudents(await fetchExamStudents(selectedExam.id) || []);
       setShowAddStudentModal(false);
       setSelectedStudentId("");
-      await loadExams(currentPage, searchTerm, filterDate, filterStatus);
+      await loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
       await loadExamStats();
     } catch (err) { setError(err.message); } finally { setStudentsLoading(false); }
   };
@@ -164,7 +217,7 @@ export default function ScheduleManager() {
     try {
       await removeStudentFromExam(selectedExam.id, studentId);
       setExamStudents(await fetchExamStudents(selectedExam.id) || []);
-      await loadExams(currentPage, searchTerm, filterDate, filterStatus);
+      await loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
       await loadExamStats();
     } catch (err) { setError(err.message); } finally { setStudentsLoading(false); }
   };
@@ -177,7 +230,11 @@ export default function ScheduleManager() {
     } catch (err) { setError(err.message); } finally { setStudentsLoading(false); }
   };
 
-  const clearFilters = () => { setSearchTerm(""); setFilterDate(""); setFilterStatus(""); setCurrentPage(1); };
+  const clearFilters = () => {
+    setSearchTerm(""); setFilterDate(""); setFilterStatus("");
+    setCourseFilter(""); setExamFrom(""); setExamTo("");
+    setCurrentPage(1);
+  };
 
   return (
     <>
@@ -190,6 +247,10 @@ export default function ScheduleManager() {
         searchTerm={searchTerm} setSearchTerm={setSearchTerm}
         filterDate={filterDate} setFilterDate={setFilterDate}
         filterStatus={filterStatus} setFilterStatus={setFilterStatus}
+        courseFilter={courseFilter} setCourseFilter={setCourseFilter}
+        examFrom={examFrom} setExamFrom={setExamFrom}
+        examTo={examTo} setExamTo={setExamTo}
+        courseOptions={courseOptions}
         onClear={clearFilters}
         onAdd={() => setShowAddModal(true)}
       />
@@ -239,6 +300,7 @@ export default function ScheduleManager() {
           onShowAddStudent={handleShowAddStudent}
           onUpdateStatus={handleUpdateStudentStatus}
           onRemove={handleRemoveStudent}
+          onToggleEnable={handleToggleEnable}   // << nuevo
         />
       )}
 

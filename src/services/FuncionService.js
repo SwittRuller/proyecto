@@ -569,27 +569,68 @@ export const funcionService = {
   // Obtener horarios de examen con paginación
   async fetchExamSchedules(params = {}) {
     try {
-      const queryParams = new URLSearchParams()
+      const qp = new URLSearchParams();
 
-      // Agregar parámetros de paginación
-      queryParams.append('page', params.page || 1)
-      queryParams.append('limit', params.limit || 10)
+      // paginación
+      qp.set('page', String(params.page ?? 1));
+      qp.set('limit', String(params.limit ?? 10));
 
-      // Agregar filtros si existen
-      if (params.search) queryParams.append('search', params.search)
-      if (params.fecha) queryParams.append('fecha', params.fecha)
-      if (params.status) queryParams.append('status', params.status)
+      // helper para evitar vacíos
+      const appendIf = (k, v) => {
+        if (v !== undefined && v !== null && String(v).trim() !== '') {
+          qp.append(k, String(v).trim());
+        }
+      };
 
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules?${queryParams}`, {
+      // filtros existentes
+      appendIf('search', params.search);
+      appendIf('status', params.status);
+
+      // evita mandar 'fecha' exacta si hay rango
+      if (!params.fecha_desde && !params.fecha_hasta) {
+        appendIf('fecha', params.fecha);
+      }
+
+      // NUEVOS filtros
+      // (desde tu ScheduleManager ya pasas curso_id o codigo_curso)
+      appendIf('curso_id', params.curso_id);
+      appendIf('codigo_curso', params.codigo_curso);
+      appendIf('fecha_desde', params.fecha_desde); // YYYY-MM-DD
+      appendIf('fecha_hasta', params.fecha_hasta); // YYYY-MM-DD
+
+      const url = `${API_BASE}/api/admin/exam-schedules?${qp.toString()}`;
+
+      const response = await fetch(url, {
         method: 'GET',
-        headers: getHeaders()
-      })
-
+        headers: getHeaders(),
+      });
       return await handleResponse(response);
     } catch (error) {
-      console.error('Error en fetchExamSchedules:', error)
-      throw error
+      console.error('Error en fetchExamSchedules:', error);
+      throw error;
     }
+  },
+
+  async setStudentExamEnabled(examId, studentId, habilitado) {
+    const res = await fetch(
+      `${API_BASE}/api/admin/exam-schedules/${examId}/students/${studentId}/habilitar`,
+      {
+        method: 'PATCH',
+        headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ habilitado })
+      }
+    );
+
+    console.log(examId, studentId, habilitado)
+    return handleResponse(res); // que lance si !ok
+  },
+
+  async getTaskSubmission(courseId, tareaId) {
+    const res = await fetch(
+      `${API_BASE}/api/users/courses/${courseId}/tareas/${tareaId}/submission`,
+      { method: 'GET', headers: getHeaders() }
+    );
+    return handleResponse(res); // lanza si !ok
   },
 
   // Obtener estadísticas de horarios de examen
@@ -1424,5 +1465,15 @@ return res.json();
     return await handleResponse(response);
   },
 
+  async getModuleResources(estructuraId, { search = "", type = "" } = {}) {
+    const qp = new URLSearchParams();
+    if (search) qp.set("search", search);
+    if (type) qp.set("type", type);
+    const res = await fetch(`${API_BASE}/api/users/structure/${estructuraId}/resources?${qp.toString()}`, {
+      method: "GET",
+      headers: getHeaders()
+    });
+    return handleResponse(res);
+  },
 
 };
