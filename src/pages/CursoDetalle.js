@@ -207,10 +207,6 @@ const CursoDetalle = () => {
           <div className="module-title">
             <span className="type-dot" style={{ background: t.color }} />
             <h3 style={{ color: t.color }}>{mod.nombre}</h3>
-            <span className="soft-badge">{mod.tipo}</span>
-            <span className="count-badge" title="Completados / Total">
-              {doneComps}/{totalComps}
-            </span>
           </div>
           <div className="module-actions">
             <div className="progress-chip" style={{ color: t.color }}>{progress}%</div>

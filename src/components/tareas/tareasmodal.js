@@ -71,71 +71,64 @@ export default function TareasModal({ open, onClose, tarea, actividades = [], on
           <h4 style={{ margin: "0 0 12px 0", fontSize: "0.98rem", color: "#374151" }}>Actividades incluidas</h4>
 
           {actividades.length > 0 ? (
-            <ul className="activities-grid" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 }}>
               {actividades.map((act, i) => {
+                // Label a mostrar: "Juego" o "Pregunta" (fallback a tipo/heurística)
                 const label =
                   act._label ??
                   (act.tipo === "juego" ? "Juego" :
-                    act.tipo === "pregunta" ? "Pregunta" :
-                      "Pregunta");
+                  act.tipo === "pregunta" ? "Pregunta" :
+                  "Pregunta");
 
+                // Estado de completado por actividad (viene desde el padre)
                 const completed = !!act._completed;
 
                 return (
                   <li
                     key={act.id}
-                    className="activity-card"
                     style={{
-                      display: "flex",
-                      alignItems: "flex-start",
-                      justifyContent: "space-between",
-                      gap: 12,
-                      padding: 14,
-                      background: "#fff",
-                      border: "1px solid #eee",
-                      borderRadius: 10,
-                      boxShadow: "0 1px 4px rgba(0,0,0,.04)",
-                      minHeight: 90
+                      display: "flex", alignItems: "flex-start", justifyContent: "space-between",
+                      gap: 12, padding: 12, background: "#fff", border: "1px solid #eee", borderRadius: 10
                     }}
                   >
-                    {/* Izquierda: índice + label + descripción */}
+                    {/* Izquierda: índice + label (Pregunta/Juego) + descripción */}
                     <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
                       <div
                         style={{
-                          width: 32, height: 32, borderRadius: 9999, background: "#efefef",
-                          display: "grid", placeItems: "center", fontWeight: 700
+                          width: 28, height: 28, borderRadius: 9999, background: "#efefef",
+                          display: "grid", placeItems: "center", fontWeight: 600
                         }}
                       >
                         {i + 1}
                       </div>
                       <div>
-                        <div style={{ fontWeight: 800, color: "#1f2937" }}>{label}</div>
+                        <div style={{ fontWeight: 700 }}>{label}</div>
                         {act.descripcion && (
-                          <div style={{ color: "#6b7280", fontSize: ".92rem", lineHeight: 1.3 }}>{act.descripcion}</div>
+                          <div style={{ color: "#6b7280", fontSize: ".92rem" }}>{act.descripcion}</div>
                         )}
                       </div>
                     </div>
 
-                    {/* (Opcional) estado de completado — descomentarlo si lo necesitas
-            <div
-              title={completed ? "Completada" : "Pendiente"}
-              aria-label={completed ? "Completada" : "Pendiente"}
-              style={{ display: "flex", alignItems: "center", gap: 8 }}
-            >
-              <div
-                style={{
-                  width: 20, height: 20, borderRadius: 9999,
-                  border: `2px solid ${completed ? "#4CAF50" : "#cbd5e1"}`,
-                  background: completed ? "#4CAF50" : "transparent",
-                  display: "grid", placeItems: "center"
-                }}
-              >
-                {completed && <Check size={12} color="#fff" />}
-              </div>
-              <span style={{ fontSize: 12, color: completed ? "#16a34a" : "#64748b", fontWeight: 600 }}>
-                {completed ? "Completada" : "Pendiente"}
-              </span>
-            </div> */}
+                    {/* Derecha: check circular de estado
+                    <div
+                      title={completed ? "Completada" : "Pendiente"}
+                      aria-label={completed ? "Completada" : "Pendiente"}
+                      style={{ display: "flex", alignItems: "center", gap: 8 }}
+                    >
+                      <div
+                        style={{
+                          width: 20, height: 20, borderRadius: 9999,
+                          border: `2px solid ${completed ? "#4CAF50" : "#cbd5e1"}`,
+                          background: completed ? "#4CAF50" : "transparent",
+                          display: "grid", placeItems: "center"
+                        }}
+                      >
+                        {completed && <Check size={12} color="#fff" />}
+                      </div>
+                      <span style={{ fontSize: 12, color: completed ? "#16a34a" : "#64748b", fontWeight: 600 }}>
+                        {completed ? "Completada" : "Pendiente"}
+                      </span>
+                    </div> */}
                   </li>
                 );
               })}
@@ -147,7 +140,6 @@ export default function TareasModal({ open, onClose, tarea, actividades = [], on
             </div>
           )}
         </div>
-
 
         {/* Acciones */}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 16 }}>
@@ -181,30 +173,8 @@ export default function TareasModal({ open, onClose, tarea, actividades = [], on
       </div>
 
       <style>{`
-  @keyframes modalIn { from { transform: translateY(8px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
-
-  /* Grid: 2 columnas por defecto, 1 columna en pantallas pequeñas */
-  .activities-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-
-  /* En móviles (<= 640px), cae a una sola columna */
-  @media (max-width: 640px) {
-    .activities-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  /* Opcional: efecto hover sutil en tarjetas */
-  .activity-card:hover {
-    box-shadow: 0 6px 18px rgba(0,0,0,.08);
-    transform: translateY(-1px);
-    transition: box-shadow .18s ease, transform .18s ease;
-  }
-`}</style>
-
+        @keyframes modalIn { from { transform: translateY(8px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+      `}</style>
     </div>
   );
 }
