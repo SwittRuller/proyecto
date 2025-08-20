@@ -70,7 +70,7 @@ const CourseList = () => {
           updatedAt: courseData.fecha_actualizacion,
           category: 'Curso', // Categoría simple para todos los cursos
           //image: `https://via.placeholder.com/400x250/${getCourseColor()}/ffffff?text=${encodeURIComponent(courseData.codigo_curso)}`,
-          image: `https://api.vida-roleplay.es/imagenes/back1.png`,
+          image: `https://i.postimg.cc/FKxNvvRd/cursos-online-gratuitos-seguridad-inform-tica.jpg`,
           featured: courseData.id % 5 === 0
         };
 
