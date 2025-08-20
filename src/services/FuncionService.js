@@ -698,6 +698,73 @@ export const funcionService = {
     }
   },
 
+// Usa la ruta que SÍ existe: /api/courses/student
+async getMyEligibleCourses() {
+  const res = await fetch(`${API_BASE}/api/courses/student?page=1&limit=200`, {
+    headers: getHeaders()
+  });
+  const data = await handleResponse(res);
+
+  // El payload de /api/courses/student suele venir como { items: [...] } o similar.
+  const raw = Array.isArray(data?.items)
+    ? data.items
+    : Array.isArray(data)
+      ? data
+      : (data?.courses || []);
+
+  // Normaliza a { id, codigo_curso, nombre, completado }
+  // "completado" lo inferimos por estado === 'aprobado' si viene.
+  const normalized = (raw || []).map(c => ({
+    id: c.id ?? c.curso_id ?? c.courseId,
+    codigo_curso: c.codigo_curso ?? c.codigo ?? c.code ?? '',
+    nombre: c.nombre ?? c.curso_nombre ?? c.title ?? '',
+    completado: (typeof c.estado === 'string' && c.estado.toLowerCase() === 'aprobado')
+                || c.completado === true
+  }));
+
+  return normalized;
+},
+
+async fetchCourseExamSchedules(cursoId, opts = {}) {
+const params = new URLSearchParams();
+params.set("curso_id", cursoId);
+if (opts.status) params.set("status", opts.status); // "activo" | "inactivo"
+if (opts.upcoming) params.set("upcoming", "1");
+// puedes añadir page/limit si lo necesitas
+const res = await fetch(`${API_BASE}/api/exam-schedules?${params.toString()}`, { headers: getHeaders() });
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+return res.json(); // {items:[{id, curso_id, fecha_examen, hora_inicio, hora_fin, cupos_disponibles, cupos_ocupados, activo}]}
+},
+
+
+async selfScheduleExam(scheduleId) {
+const res = await fetch(`${API_BASE}/api/exam-schedules/${scheduleId}/self`, {
+method: "POST",
+headers: getHeaders(),
+});
+if (!res.ok) throw new Error(await res.text());
+return res.json(); // {booking_id, horario_examen_id, estado:"agendado"}
+},
+
+
+async  fetchMyExamBookings(params = {}) {
+const usp = new URLSearchParams();
+if (params.curso_id) usp.set("curso_id", params.curso_id);
+const res = await fetch(`${API_BASE}/api/student/exam-bookings?${usp.toString()}`, { headers: getHeaders() });
+   if (!res.ok) throw new Error(`HTTP ${res.status}`);
+return res.json(); // {items:[{id, horario_examen_id, curso_id, fecha_examen, hora_inicio, hora_fin, estado}]}
+},
+
+
+async cancelMyExamBooking(bookingId) {
+const res = await fetch(`${API_BASE}/api/student/exam-bookings/${bookingId}`, {
+method: "DELETE",
+headers: getHeaders(),
+});
+if (!res.ok) throw new Error(await res.text());
+return res.json();
+},
+
   // === FUNCIONES PARA GESTIÓN DE ESTUDIANTES EN EXÁMENES ===
 
   // Obtener estudiantes agendados para un horario específico

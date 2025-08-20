@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { funcionService } from '../services/FuncionService';
 
+
 const FuncionContext = createContext();
 
 export const FuncionProvider = ({ children }) => {
@@ -687,6 +688,8 @@ export const FuncionProvider = ({ children }) => {
     return { completed, total: actividades.length };
   };
 
+
+
   // Limpiar datos de progreso (logout)
   const clearProgressData = () => {
     setStudentProgress({});
@@ -741,6 +744,11 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.reportTaskCompletion(payload);
   };
 
+  const getMyEligibleCourses = async () => funcionService.getMyEligibleCourses();
+  const fetchCourseExamSchedules = async (cursoId, opts) => funcionService.fetchCourseExamSchedules(cursoId, opts);
+  const selfScheduleExam = async (scheduleId) => funcionService.selfScheduleExam(scheduleId);
+  const fetchMyExamBookings = async (params) => funcionService.fetchMyExamBookings(params);
+  const cancelMyExamBooking = async (bookingId) => funcionService.cancelMyExamBooking(bookingId);
   const setStudentExamEnabled = async (examId, studentId, habilitado) => {
     return await funcionService.setStudentExamEnabled(examId, studentId, habilitado);
   };
@@ -825,6 +833,11 @@ export const FuncionProvider = ({ children }) => {
       createExam,
       updateExam,
       deleteExam,
+      getMyEligibleCourses,
+      fetchCourseExamSchedules,
+      selfScheduleExam,
+      fetchMyExamBookings,
+      cancelMyExamBooking,
 
       // === Preguntas de examen ===
       fetchExamQuestions,
