@@ -16,6 +16,8 @@ export default function ResolverTarea() {
     getCourseStructureStudent,
     isElementCompleted,
     reportTaskCompletion,
+    // Debe devolver {curso_id, tarea_id, answers: [{actividad_id, expected, respuesta, tipo_pregunta, puntos, explicacion}]}
+    getTaskSubmission,
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
@@ -23,35 +25,72 @@ export default function ResolverTarea() {
   const [tarea, setTarea] = useState(null);
   const [componentId, setComponentId] = useState(location.state?.componentId ?? null);
 
-  // Actividades y juego
+  // Estado
+  // results[actividadId] = { correct, attempts, answer, expected, meta }
   const [activities, setActivities] = useState([]);
   const [queue, setQueue] = useState([]);
   const [results, setResults] = useState({});
 
-  // Evitar doble carga en StrictMode
+  // Control efectos/envío
   const hasLoadedRef = useRef(false);
-
-  // controlar envío de “tarea completada” una sola vez
   const sentCompletionRef = useRef(false);
-  const [startedAt] = useState(() => new Date()); // timestamp inicio
+  const [startedAt] = useState(() => new Date());
   const [sending, setSending] = useState(false);
 
-  // --- Helper: recolectar actividades sin duplicados ---
+  // Modo navegación
+  const navMode = location.state?.mode; // "start" | "review"
+  const isReview = navMode === "review";
+
+  /* ==================== normalizadores / comparadores ==================== */
+  const toStr = (v) => {
+    if (v == null) return "";
+    if (typeof v === "string") return v;
+    try { return JSON.stringify(v); } catch { return String(v); }
+  };
+  const norm = (s) => toStr(s).trim().toLowerCase();
+  const toArray = (v) => Array.isArray(v) ? v : (v == null || v === "" ? [] : [v]);
+  const isPlainObject = (x) => x != null && typeof x === "object" && !Array.isArray(x);
+
+  const compareByType = (tipo_pregunta, expected, respuesta) => {
+    switch ((tipo_pregunta || "").toLowerCase()) {
+      case "respuesta_corta": {
+        const opts = toArray(expected).map(norm).filter(Boolean);
+        if (opts.length === 0) return null;
+        return opts.includes(norm(respuesta));
+      }
+      case "completar": {
+        if (isPlainObject(expected) && isPlainObject(respuesta)) {
+          const keys = Object.keys(expected);
+          if (keys.length === 0) return null;
+          return keys.every((k) => norm(respuesta[k]) === norm(expected[k]));
+        }
+        const expArr = toArray(expected).map(norm).sort();
+        const ansArr = toArray(respuesta).map(norm).sort();
+        if (expArr.length === 0) return null;
+        if (expArr.length !== ansArr.length) return false;
+        return expArr.every((v, i) => v === ansArr[i]);
+      }
+      default: {
+        if (expected == null || expected === "") return null;
+        return norm(respuesta) === norm(expected);
+      }
+    }
+  };
+
+  /* ========================== helpers de estructura ========================== */
   const collectTaskActivities = useCallback((tareaObj) => {
     if (!tareaObj) return [];
-    // Preferir children con tipo "actividad"
     const childActs = Array.isArray(tareaObj.children)
-      ? tareaObj.children.filter(ch => ch?.tipo === "actividad")
+      ? tareaObj.children.filter((ch) => ch?.tipo === "actividad")
       : [];
     if (childActs.length > 0) {
-      return childActs.map(a => ({
+      return childActs.map((a) => ({
         ...a,
         tipo: "actividad",
         tipo_actividad: a.tipo_actividad ?? (a.tipo === "juego" ? "juego" : "pregunta"),
         _label: a.tipo_actividad === "juego" ? "Juego" : "Pregunta",
       }));
     }
-    // Alterno: preguntas/juegos
     const list = [];
     if (Array.isArray(tareaObj.preguntas)) {
       tareaObj.preguntas.forEach((p, idx) => {
@@ -80,12 +119,11 @@ export default function ResolverTarea() {
     return list;
   }, []);
 
-  // --- Helper: encontrar el componente (padre) de una tarea ---
   const findComponentIdForTask = useCallback((struct, tid) => {
     for (const n of struct) {
-      for (const m of (n.children || [])) {
-        for (const comp of (m.children || [])) {
-          if ((comp.children || []).some(t => String(t.id) === String(tid))) {
+      for (const m of n.children || []) {
+        for (const comp of m.children || []) {
+          if ((comp.children || []).some((t) => String(t.id) === String(tid))) {
             return comp.id;
           }
         }
@@ -94,68 +132,61 @@ export default function ResolverTarea() {
     return null;
   }, []);
 
+  /* ============================== derivados ============================== */
   const total = activities.length;
-
-  // calcular correctas ANTES de usar en `done`
   const correctCount = useMemo(
-    () => Object.values(results).filter(r => r.correct).length,
+    () => Object.values(results).filter((r) => r.correct).length,
     [results]
   );
+  const done = total > 0 && correctCount === total;
 
-  // función para reportar finalización (declarada ANTES de usarse)
+  /* ====================== envío (solo modo start) ====================== */
   const sendTaskCompletion = useCallback(async () => {
     if (!curso || !tarea || !reportTaskCompletion) return;
 
     const finishedAt = new Date();
+
     const payload = {
       curso_id: curso.id,
       tarea_id: tarea.id,
       component_id: componentId ?? null,
-      codigo_curso: curso.codigo_curso,      // opcional
-      titulo_tarea: tarea.nombre,            // opcional
+      codigo_curso: curso.codigo_curso,
+      titulo_tarea: tarea.nombre,
       completada: true,
       total_actividades: total,
       correctas: correctCount,
-      actividades: activities.map(a => ({
+      actividades: activities.map((a) => ({
         id: a.id,
         tipo: a.tipo_actividad,
         correct: !!results[a.id]?.correct,
         attempts: results[a.id]?.attempts ?? 0,
+        respuesta: results[a.id]?.answer ?? null, // lo que marcó el usuario
       })),
       started_at: startedAt.toISOString(),
       finished_at: finishedAt.toISOString(),
-      meta: {
-        from: "ResolverTarea.jsx",
-        user_agent: navigator?.userAgent ?? "",
-      },
+      meta: { from: "ResolverTarea.jsx", user_agent: navigator?.userAgent ?? "" },
     };
 
     const r = await reportTaskCompletion(payload);
-    sentCompletionRef.current = true; // evita reenvíos posteriores
+    sentCompletionRef.current = true;
     return r;
   }, [curso, tarea, componentId, activities, results, total, correctCount, reportTaskCompletion, startedAt]);
 
-  const done = total > 0 && correctCount === total;
-
-  // Enviar automáticamente cuando todo esté correcto
   useEffect(() => {
-    if (!done) return;
+    if (!done || isReview) return;
     if (sentCompletionRef.current) return;
     if (!curso || !tarea) return;
-
     (async () => {
       try {
         setSending(true);
         await sendTaskCompletion();
-      } catch (e) {
-        console.error(e);
       } finally {
         setSending(false);
       }
     })();
-  }, [done, curso, tarea, sendTaskCompletion]);
+  }, [done, curso, tarea, sendTaskCompletion, isReview]);
 
-  // Carga inicial (preload o fetch)
+  /* ============================ carga inicial ============================ */
   useEffect(() => {
     if (hasLoadedRef.current) return;
     hasLoadedRef.current = true;
@@ -166,7 +197,7 @@ export default function ResolverTarea() {
     const preloadCursoId = pre.cursoId;
     const preloadComponentId = pre.componentId;
 
-    // Caso 1: venimos del listado con datos precargados -> sin fetchs
+    // Caso 1: venimos con datos precargados
     if (preloadActs && preloadTarea && preloadCursoId) {
       const fakeCourse = { id: preloadCursoId, codigo_curso: codigoCurso };
       setCurso(fakeCourse);
@@ -174,27 +205,65 @@ export default function ResolverTarea() {
       setActivities(preloadActs);
       setComponentId(preloadComponentId ?? null);
 
-      const init = {};
-      preloadActs.forEach(a => {
-        init[a.id] = { correct: !!isElementCompleted?.(preloadCursoId, a.id), attempts: 0 };
-      });
-      const initialQueue = preloadActs
-        .map((a, idx) => ({ a, idx }))
-        .filter(({ a }) => !init[a.id].correct)
-        .map(({ idx }) => idx);
+      (async () => {
+        // Review: cargar submission del backend (estructura exacta que enviaste)
+        if (isReview && getTaskSubmission) {
+          try {
+            const submission = await getTaskSubmission(preloadCursoId, Number(tareaId));
+            if (submission?.answers?.length) {
+              const map = {};
+              preloadActs.forEach((a) => {
+                const s = submission.answers.find((x) => String(x.actividad_id) === String(a.id)) || {};
+                const correct = compareByType(s.tipo_pregunta, s.expected, s.respuesta);
+                map[a.id] = {
+                  correct: !!correct,
+                  attempts: 1,
+                  answer: s.respuesta ?? null,
+                  expected: s.expected ?? null,
+                  meta: {
+                    tipo_pregunta: s.tipo_pregunta,
+                    puntos: s.puntos,
+                    explicacion: s.explicacion,
+                  },
+                };
+              });
+              setResults(map);
+              setQueue([]); // en review no hay cola
+              setLoading(false);
+              return;
+            }
+          } catch (e) {
+            // silencioso
+          }
+        }
+        // Flujo normal
+        const init = {};
+        preloadActs.forEach((a) => {
+          init[a.id] = {
+            correct: !!isElementCompleted?.(preloadCursoId, a.id),
+            attempts: 0,
+            answer: null,
+          };
+        });
+        const initialQueue = preloadActs
+          .map((a, idx) => ({ a, idx }))
+          .filter(({ a }) => !init[a.id].correct)
+          .map(({ idx }) => idx);
 
-      setResults(init);
-      setQueue(initialQueue);
-      setLoading(false);
+        setResults(init);
+        setQueue(initialQueue);
+        setLoading(false);
+      })();
+
       return;
     }
 
-    // Caso 2: fallback -> necesitamos pedir curso + estructura
+    // Caso 2: pedir al backend curso + estructura (+ submission si review)
     (async () => {
       setLoading(true);
       try {
         const courseData = await fetchCourses({ search: codigoCurso });
-        const foundCourse = courseData.courses.find(c => c.codigo_curso === codigoCurso);
+        const foundCourse = courseData.courses.find((c) => c.codigo_curso === codigoCurso);
         if (!foundCourse) throw new Error("Curso no encontrado");
 
         setCurso(foundCourse);
@@ -204,10 +273,10 @@ export default function ResolverTarea() {
 
         const tid = isNaN(Number(tareaId)) ? tareaId : Number(tareaId);
         const tareaNode = struct
-          .flatMap(n => n.children || [])
-          .flatMap(m => m.children || [])
-          .flatMap(comp => comp.children || [])
-          .find(t => String(t.id) === String(tid) && t.tipo === "tarea");
+          .flatMap((n) => n.children || [])
+          .flatMap((m) => m.children || [])
+          .flatMap((comp) => comp.children || [])
+          .find((t) => String(t.id) === String(tid) && t.tipo === "tarea");
 
         if (!tareaNode) throw new Error("Tarea no encontrada");
 
@@ -215,13 +284,45 @@ export default function ResolverTarea() {
         const acts = collectTaskActivities(tareaNode);
         setActivities(acts);
 
-        // Determinar componentId si no vino en state
         const compId = findComponentIdForTask(struct, tid);
         setComponentId(compId);
 
+        if (isReview && getTaskSubmission) {
+          try {
+            const submission = await getTaskSubmission(foundCourse.id, Number(tareaId));
+            if (submission?.answers?.length) {
+              const map = {};
+              acts.forEach((a) => {
+                const s = submission.answers.find((x) => String(x.actividad_id) === String(a.id)) || {};
+                const correct = compareByType(s.tipo_pregunta, s.expected, s.respuesta);
+                map[a.id] = {
+                  correct: !!correct,
+                  attempts: 1,
+                  answer: s.respuesta ?? null,
+                  expected: s.expected ?? null,
+                  meta: {
+                    tipo_pregunta: s.tipo_pregunta,
+                    puntos: s.puntos,
+                    explicacion: s.explicacion,
+                  },
+                };
+              });
+              setResults(map);
+              setQueue([]);
+              setLoading(false);
+              return;
+            }
+          } catch { }
+        }
+
+        // No review o sin submission
         const init = {};
-        acts.forEach(a => {
-          init[a.id] = { correct: !!isElementCompleted?.(foundCourse.id, a.id), attempts: 0 };
+        acts.forEach((a) => {
+          init[a.id] = {
+            correct: !!isElementCompleted?.(foundCourse.id, a.id),
+            attempts: 0,
+            answer: null,
+          };
         });
         const initialQueue = acts
           .map((a, idx) => ({ a, idx }))
@@ -231,68 +332,75 @@ export default function ResolverTarea() {
         setResults(init);
         setQueue(initialQueue);
       } catch (e) {
-        console.error(e);
+        // silencioso
       } finally {
         setLoading(false);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [codigoCurso, tareaId]); // deps mínimos para no disparar más de lo necesario
+  }, [codigoCurso, tareaId, isReview]);
 
+  /* ============================== interacción ============================== */
   const currentIndex = queue[0] ?? null;
   const currentActivity = currentIndex != null ? activities[currentIndex] : null;
 
-  const handleResult = useCallback((isCorrect) => {
-    if (currentIndex == null || !currentActivity) return;
+  // onResult(true|false) o onResult({correct, answer, meta})
+  const handleResult = useCallback(
+    (res) => {
+      if (isReview) return;
+      if (currentIndex == null || !currentActivity) return;
 
-    setResults(prev => ({
-      ...prev,
-      [currentActivity.id]: {
-        correct: prev[currentActivity.id]?.correct || isCorrect,
-        attempts: (prev[currentActivity.id]?.attempts ?? 0) + 1,
-      }
-    }));
+      const isObj = typeof res === "object" && res !== null;
+      const isCorrect = isObj ? !!res.correct : !!res;
+      const answer = isObj ? res.answer ?? null : results[currentActivity.id]?.answer ?? null;
+      const meta = isObj ? res.meta ?? null : results[currentActivity.id]?.meta ?? null;
 
-    setQueue(prevQueue => {
-      if (prevQueue.length === 0) return prevQueue;
-      const [head, ...rest] = prevQueue;
-      return isCorrect ? rest : [...rest, head];
-    });
-  }, [currentIndex, currentActivity]);
+      setResults((prev) => ({
+        ...prev,
+        [currentActivity.id]: {
+          correct: prev[currentActivity.id]?.correct || isCorrect,
+          attempts: (prev[currentActivity.id]?.attempts ?? 0) + 1,
+          answer,
+          meta,
+        },
+      }));
+
+      setQueue((prevQueue) => {
+        if (prevQueue.length === 0) return prevQueue;
+        const [head, ...rest] = prevQueue;
+        return isCorrect ? rest : [...rest, head];
+      });
+    },
+    [currentIndex, currentActivity, results, isReview]
+  );
 
   const restartAll = useCallback(() => {
+    if (isReview) return;
     const init = {};
-    activities.forEach(a => { init[a.id] = { correct: false, attempts: 0 }; });
+    activities.forEach((a) => {
+      init[a.id] = { correct: false, attempts: 0, answer: null, meta: null };
+    });
     setResults(init);
     setQueue(activities.map((_, idx) => idx));
-  }, [activities]);
+    sentCompletionRef.current = false;
+  }, [activities, isReview]);
 
   const handleBackToComponent = useCallback(async () => {
-    if (done && !sentCompletionRef.current && curso && tarea) {
+    if (!isReview && done && !sentCompletionRef.current && curso && tarea) {
       try {
         setSending(true);
-        await sendTaskCompletion(); // evita pérdida si vuelven muy rápido
-      } catch (e) {
-        console.error(e);
+        await sendTaskCompletion();
       } finally {
         setSending(false);
       }
     }
+    if (componentId) navigate(`/curso/${codigoCurso}/tarea/${componentId}`, { replace: true });
+    else navigate(-1);
+  }, [navigate, codigoCurso, componentId, done, curso, tarea, sendTaskCompletion, isReview]);
 
-    if (componentId) {
-      navigate(`/curso/${codigoCurso}/tarea/${componentId}`, { replace: true });
-    } else {
-      navigate(-1);
-    }
-  }, [navigate, codigoCurso, componentId, done, curso, tarea, sendTaskCompletion]);
-
-  if (loading) {
-    return <div style={{ padding: "3rem", textAlign: "center", color: "#666" }}>Cargando tarea…</div>;
-  }
-
-  if (!curso || !tarea) {
-    return <div style={{ padding: "3rem", textAlign: "center", color: "#666" }}>No se pudo cargar la tarea.</div>;
-  }
+  /* ================================== UI ================================== */
+  if (loading) return <div style={{ padding: "3rem", textAlign: "center", color: "#666" }}>Cargando tarea…</div>;
+  if (!curso || !tarea) return <div style={{ padding: "3rem", textAlign: "center", color: "#666" }}>No se pudo cargar la tarea.</div>;
 
   return (
     <div style={{ padding: "1rem", maxWidth: 900, margin: "0 auto" }}>
@@ -300,13 +408,25 @@ export default function ResolverTarea() {
         <button
           onClick={handleBackToComponent}
           disabled={sending}
-          style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#f9fafb", cursor: "pointer", opacity: sending ? 0.6 : 1 }}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "8px 12px",
+            borderRadius: 8,
+            border: "1px solid #e5e7eb",
+            background: "#f9fafb",
+            cursor: "pointer",
+            opacity: sending ? 0.6 : 1,
+          }}
         >
           <ArrowLeft className="w-4 h-4" />
           {sending ? "Guardando…" : "Volver"}
         </button>
         <div>
-          <h2 style={{ margin: 0 }}>{tarea.nombre}</h2>
+          <h2 style={{ margin: 0 }}>
+            {tarea.nombre} {isReview ? "— Revisión" : ""}
+          </h2>
           <div style={{ color: "#6b7280" }}>{tarea.descripcion}</div>
         </div>
       </div>
@@ -314,7 +434,7 @@ export default function ResolverTarea() {
       {/* Progreso global */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "12px 0" }}>
         <Target className="w-4 h-4" />
-        <strong>{correctCount}/{total}</strong> completadas correctamente
+        <strong>{correctCount}/{total}</strong> {isReview ? "contestadas" : "completadas correctamente"}
       </div>
       <div style={{ background: "#eee", height: 8, borderRadius: 6, overflow: "hidden", marginBottom: 16 }}>
         <div
@@ -322,7 +442,7 @@ export default function ResolverTarea() {
             height: "100%",
             width: total ? `${(correctCount / total) * 100}%` : "0%",
             transition: "width .3s ease",
-            background: "#4CAF50"
+            background: "#4CAF50",
           }}
         />
       </div>
@@ -331,51 +451,53 @@ export default function ResolverTarea() {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
         {activities.map((a, i) => {
           const r = results[a.id] || { correct: false };
-          const isCurrent = i === currentIndex;
+          const isCurrent = !isReview && i === (queue[0] ?? null);
           return (
             <div
               key={a.id}
               title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"}`}
               style={{
-                width: 14, height: 14, borderRadius: 9999,
+                width: 14,
+                height: 14,
+                borderRadius: 9999,
                 background: r.correct ? "#22c55e" : "#e5e7eb",
                 outline: isCurrent ? "2px solid #2563eb" : "none",
-                boxShadow: isCurrent ? "0 0 0 2px #bfdbfe" : "none"
+                boxShadow: isCurrent ? "0 0 0 2px #bfdbfe" : "none",
               }}
             />
           );
         })}
       </div>
 
-      {/* Fin del juego */}
-      {done ? (
-        <div style={{ textAlign: "center", padding: "2rem 1rem", border: "1px solid #e5e7eb", borderRadius: 12, background: "#f0fdf4" }}>
-          <CheckCircle size={32} color="#16a34a" />
-          <h3>¡Tarea completada!</h3>
-          <p>Todas las actividades fueron respondidas correctamente.</p>
-          <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-            <button
-              onClick={handleBackToComponent}
-              style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
-            >
-              Volver al Componente
-            </button>
-            <button
-              onClick={restartAll}
-              style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}
-            >
-              <RotateCcw size={16} /> Reintentar
-            </button>
-          </div>
-        </div>
+      {/* Render interactivo o revisión */}
+      {isReview ? (
+        <ReviewAnswers activities={activities} results={results} />
       ) : (
         <>
-          {currentActivity ? (
+          {done ? (
+            <div style={{ textAlign: "center", padding: "2rem 1rem", border: "1px solid #e5e7eb", borderRadius: 12, background: "#f0fdf4" }}>
+              <CheckCircle size={32} color="#16a34a" />
+              <h3>¡Tarea completada!</h3>
+              <p>Todas las actividades fueron respondidas correctamente.</p>
+              <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                <button
+                  onClick={handleBackToComponent}
+                  style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
+                >
+                  Volver al Componente
+                </button>
+                <button
+                  onClick={restartAll}
+                  style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}
+                >
+                  <RotateCcw size={16} /> Reintentar
+                </button>
+              </div>
+            </div>
+          ) : currentActivity ? (
             <ActivityRunner activity={currentActivity} onResult={handleResult} />
           ) : (
-            <div style={{ color: "#6b7280", textAlign: "center", padding: "2rem 1rem" }}>
-              Cargando actividad…
-            </div>
+            <div style={{ color: "#6b7280", textAlign: "center", padding: "2rem 1rem" }}>Cargando actividad…</div>
           )}
         </>
       )}
@@ -383,32 +505,71 @@ export default function ResolverTarea() {
   );
 }
 
+/* ===================== SUBCOMPONENTES ===================== */
+
 function ActivityRunner({ activity, onResult }) {
-   const isGame = activity?.tipo_actividad === "juego";
+  const isGame = activity?.tipo_actividad === "juego";
   const isQuestion = activity?.tipo_actividad === "pregunta";
 
-  // Para compatibilidad con payloads:
-  // Los juegos deben traer: tipo_juego, configuracion, instrucciones | descripcion, tiempo_limite_segundos, puntuacion_maxima
-  // Las preguntas ya las maneja PreguntaRenderer.
+  // Los renderers deben llamar:
+  // onResult(true|false) o onResult({ correct, answer, meta })
+  if (isGame) return <JuegoRenderer game={activity} onResult={onResult} />;
+  if (isQuestion) return <PreguntaRenderer question={activity} onResult={onResult} />;
 
-  if (isGame) {
-    return <JuegoRenderer game={activity} onResult={onResult} />;
-  }
-
-  if (isQuestion) {
-    return <PreguntaRenderer question={activity} onResult={onResult} />;
-  }
-
-  // Placeholder para juegos (lo haremos después)
+  // Placeholder
   return (
     <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
       <div style={{ fontSize: 14, color: "#6b7280", marginBottom: 6 }}>Juego</div>
       <h3 style={{ marginTop: 0, marginBottom: 8 }}>{activity?.nombre || "Juego"}</h3>
       <p style={{ color: "#6b7280" }}>Renderer de juego pendiente de implementar.</p>
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <button onClick={() => onResult(true)} style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#22c55e", color: "white", cursor: "pointer" }}>Marcar Correcto</button>
-        <button onClick={() => onResult(false)} style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}>Marcar Incorrecto</button>
+        <button onClick={() => onResult(true)} style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#22c55e", color: "white", cursor: "pointer" }}>
+          Marcar Correcto
+        </button>
+        <button onClick={() => onResult(false)} style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}>
+          Marcar Incorrecto
+        </button>
       </div>
+    </div>
+  );
+}
+
+function ReviewAnswers({ activities, results }) {
+  const formatValue = (v) => {
+    if (v == null || v === "") return "—";
+    if (Array.isArray(v)) return v.join(", ");
+    if (typeof v === "object") { try { return JSON.stringify(v); } catch { return String(v); } }
+    return String(v);
+  };
+
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      {activities.map((a, idx) => {
+        console.log("Actividad:", a);
+        const r = results[a.id] || {};
+        const hasExpected = typeof r.expected !== "undefined" && r.expected !== null && String(r.expected) !== "";
+        return (
+          <div key={a.id} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <strong>Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}</strong>
+            </div>
+
+            <div style={{ color: "#374151", fontSize: 14 }}>
+              {console.log("Respuesta de la actividad:" + JSON.stringify(r))}
+              <div>
+                <strong>Tu respuesta:</strong> {a.respuesta_correcta?.respuesta || r.answer || ""}
+              </div>
+              {typeof r.attempts === "number" && <div><strong>Intentos:</strong> {r.attempts}</div>}
+              {hasExpected && <div style={{ marginTop: 4 }}><strong>Respuesta correcta:</strong> {formatValue(r.expected)}</div>}
+              {r.meta?.explicacion && (
+                <div style={{ marginTop: 6, color: "#6b7280" }}>
+                  <strong>Explicación:</strong> {r.meta.explicacion}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
