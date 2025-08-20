@@ -92,7 +92,7 @@ const Header = () => {
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target) &&
-          avatarRef.current && !avatarRef.current.contains(event.target)) {
+        avatarRef.current && !avatarRef.current.contains(event.target)) {
         setDropdownOpen(false);
       }
       if (adminDropdownRef.current && !adminDropdownRef.current.contains(event.target)) {
@@ -137,12 +137,22 @@ const Header = () => {
             <>
               {inCourse && (
                 <Link
+                  to={`/curso/${currentCodigoCurso}/examen/agendar`}
+                  onClick={handleLinkClick}
+                >
+                  Agendar Examen
+                </Link>
+              )}
+              
+              {inCourse && (
+                <Link
                   to={`/curso/${currentCodigoCurso}/examen`}
                   onClick={handleLinkClick}
                 >
                   Examen
                 </Link>
               )}
+
 
               {isAdmin() && (
                 <div className="admin-nav-dropdown" ref={adminDropdownRef}>
