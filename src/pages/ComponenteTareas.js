@@ -182,10 +182,6 @@ const ComponenteTareas = () => {
     return (
       <div className="activity-progress">
         <div className="activity-stats">
-          {/* <div className="stat-item">
-            <Target className="w-4 h-4" />
-            <span>{completed}/{total} actividades</span>
-          </div> */}
           <div className="stat-percentage">{Math.round(percentage)}%</div>
         </div>
         <ProgressBar progress={percentage} size="small" />
@@ -217,7 +213,7 @@ const ComponenteTareas = () => {
   }, [])
 
   const handleStartTask = useCallback(() => {
-   if (!taskModal.tarea) return
+    if (!taskModal.tarea) return
     // Enviamos cursoId, componentId y las actividades ya calculadas (¡sin duplicados!)
     navigate(
       `/curso/${codigoCurso}/tarea/${taskModal.tarea.id}/resolver`,
@@ -226,7 +222,7 @@ const ComponenteTareas = () => {
           cursoId: curso?.id,
           componentId: selectedComponent?.id,
           tarea: taskModal.tarea,
-          actividades: taskModal.actividades, // ya viene del modal lista/normalizada
+          actividades: taskModal.actividades,
         }
       }
     )
@@ -252,7 +248,15 @@ const ComponenteTareas = () => {
   const tareas = selectedComponent.children?.filter(t => t.tipo === "tarea") || []
 
   return (
-    <div className="task-view" style={{ padding: "2rem", maxWidth: 1200, margin: "0 auto" }}>
+    <div
+      className="task-view"
+      style={{
+        padding: "2rem",
+        paddingBottom: "calc(var(--footer-h, 120px) + 16px)", // 👈 deja espacio para el footer fijo
+        maxWidth: 1200,
+        margin: "0 auto"
+      }}
+    >
       <div className="task-header" style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "2rem" }}>
         <button onClick={() => navigate(`/curso/${codigoCurso}`)} className="back-button" style={{
           display: "flex", alignItems: "center", gap: "0.5rem", padding: "0.5rem 1rem",
@@ -268,26 +272,20 @@ const ComponenteTareas = () => {
       </div>
 
       {tareas.length > 0 ? (
-        <div className="tasks-list">
+        <div className="tasks-grid">
           {tareas.map((tarea, idx) => {
             const { completed, total, counts } = getActivityProgress(tarea)
             const done = isCompleted(tarea)
             const tareaProgress = studentProgress[curso.id]?.[tarea.id]
 
             return (
-              <div
+              <article
                 key={tarea.id}
                 className={`task-card ${done ? 'completed' : ''}`}
                 role="button"
                 tabIndex={0}
                 onClick={() => openTaskModal(tarea)}
                 onKeyDown={(e) => { if (e.key === "Enter") openTaskModal(tarea) }}
-                style={{
-                  background: "white", borderRadius: 12, padding: "1.5rem", marginBottom: "1.5rem",
-                  boxShadow: "0 4px 12px rgba(0,0,0,0.05)", border: "2px solid transparent",
-                  cursor: "pointer",
-                  ...(done ? { borderColor: "#4CAF50", backgroundImage: "linear-gradient(135deg, #ffffff 0%, #f1f8e9 100%)" } : {})
-                }}
               >
                 <div className="task-header-content" style={{ display: "flex", alignItems: "flex-start", gap: "1rem", marginBottom: "1rem" }}>
                   <div className="task-icon" style={{ padding: 8, background: "#f0f0f0", borderRadius: 8 }}>
@@ -306,15 +304,14 @@ const ComponenteTareas = () => {
 
                 <ActivityProgress completed={completed} total={total} />
 
-                {/* Mini resumen ❓/🎮 */}
                 {(counts.preguntas > 0 || counts.juegos > 0) && (
                   <div className="mini-summary" style={{ display: "flex", gap: 8, marginTop: 8 }}>
                     {counts.preguntas > 0 && (
                       <span
                         style={{
-                          display: "inline-flex", alignItems: "center", gap: 6,
-                          padding: "2px 8px", borderRadius: 9999, fontSize: 12,
-                          background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa"
+                          display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 8px",
+                          borderRadius: 9999, fontSize: 12, background: "#fff7ed", color: "#c2410c",
+                          border: "1px solid #fed7aa"
                         }}
                         title={`${counts.preguntas} pregunta(s)`}
                       >
@@ -325,9 +322,9 @@ const ComponenteTareas = () => {
                     {counts.juegos > 0 && (
                       <span
                         style={{
-                          display: "inline-flex", alignItems: "center", gap: 6,
-                          padding: "2px 8px", borderRadius: 9999, fontSize: 12,
-                          background: "#f5f3ff", color: "#6d28d9", border: "1px solid #ddd6fe"
+                          display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 8px",
+                          borderRadius: 9999, fontSize: 12, background: "#f5f3ff", color: "#6d28d9",
+                          border: "1px solid #ddd6fe"
                         }}
                         title={`${counts.juegos} juego(s)`}
                       >
@@ -344,7 +341,7 @@ const ComponenteTareas = () => {
                     <span>Completada el {new Date(tareaProgress.fecha_completado).toLocaleDateString()}</span>
                   </div>
                 )}
-              </div>
+              </article>
             )
           })}
         </div>
@@ -365,18 +362,56 @@ const ComponenteTareas = () => {
       />
 
       <style>{`
-        .task-card.completed { border-color: #4CAF50; }
-        .activity-progress { background: #f8f9fa; padding: 1rem; border-radius: 8px; margin: 1rem 0; }
-        .activity-stats { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
-        .stat-item { display: flex; align-items: center; gap: 0.5rem; color: #555; }
-        .stat-percentage { font-weight: bold; color: #1976D2; }
-        .activity-dots { display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
-        .activity-dot { width: 12px; height: 12px; border-radius: 50%; transition: all 0.3s ease; }
-        .activity-dot.completed { background: #4CAF50; }
-        .activity-dot.pending { background: #e0e0e0; }
-        .loading-container, .error-container { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4rem 2rem; text-align: center; color: #666; }
-        .loading-spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #1976D2; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 1rem; }
-        @keyframes spin { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
+/* Grid de tareas: 2 columnas en desktop, 1 en móvil */
+.tasks-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:16px;
+  align-items:stretch;
+}
+@media (max-width: 980px){
+  .tasks-grid{ grid-template-columns:1fr; }
+}
+
+/* Tarjeta de tarea: ocupa toda la celda y mantiene altura coherente */
+.task-card{
+  background:#fff;
+  border-radius:12px;
+  padding:1.5rem;
+  box-shadow:0 4px 12px rgba(0,0,0,0.05);
+  border:2px solid transparent;
+  cursor:pointer;
+  display:flex;
+  flex-direction:column;
+  height:100%;
+  transition:box-shadow .18s ease, transform .18s ease, border-color .18s ease;
+}
+.task-card:hover{
+  box-shadow:0 10px 24px rgba(0,0,0,.08);
+  transform:translateY(-2px);
+}
+.task-card.completed{
+  border-color:#4CAF50;
+  background-image:linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%);
+}
+
+/* Progreso y estados */
+.activity-progress { background: #f8f9fa; padding: 1rem; border-radius: 8px; margin: 1rem 0; }
+.activity-stats { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+.stat-item { display: flex; align-items: center; gap: 0.5rem; color: #555; }
+.stat-percentage { font-weight: bold; color: #1976D2; }
+.activity-dots { display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
+.activity-dot { width: 12px; height: 12px; border-radius: 50%; transition: all 0.3s ease; }
+.activity-dot.completed { background: #4CAF50; }
+.activity-dot.pending { background: #e0e0e0; }
+
+/* Estados globales de carga / error */
+.loading-container, .error-container { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4rem 2rem; text-align: center; color: #666; }
+.loading-spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #1976D2; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 1rem; }
+@keyframes spin { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
+
+/* 👇 Asegura espacio extra para el footer fijo en esta página */
+.task-view { padding-bottom: calc(var(--footer-h, 120px) + 16px); }
       `}</style>
     </div>
   )

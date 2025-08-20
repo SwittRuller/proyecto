@@ -171,7 +171,7 @@ const CursoDetalle = () => {
 
         {/* Texto fuera del círculo */}
         <div className="component-info">
-          <h4 className="component-name" title={component.nombre}>{component.nombre}</h4>
+          <h4 className="component-name" title={component.nombre}>{component.descripcion}</h4>
           <div className="tags-row">
             <span className="pill muted">{component.tipo}</span>
             {completed ? <span className="pill win">Completado</span> : null}
