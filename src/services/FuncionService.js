@@ -27,7 +27,7 @@ const handleResponse = async (response) => {
 
 export const funcionService = {
   // === FUNCIONES EXISTENTES ===
-
+  
   // Admin: Obtener todos los cursos
   async fetchCourses({ page = 1, limit = 20, search = '' }) {
     const params = new URLSearchParams({ page, limit, search });
@@ -698,72 +698,67 @@ export const funcionService = {
     }
   },
 
-// Usa la ruta que SÍ existe: /api/courses/student
-async getMyEligibleCourses() {
-  const res = await fetch(`${API_BASE}/api/courses/student?page=1&limit=200`, {
-    headers: getHeaders()
-  });
-  const data = await handleResponse(res);
+  // Usa la ruta que SÍ existe: /api/courses/student
+  async getMyEligibleCourses() {
+    const res = await fetch(`${API_BASE}/api/courses/student?page=1&limit=200`, {
+      headers: getHeaders()
+    });
+    const data = await handleResponse(res);
 
-  // El payload de /api/courses/student suele venir como { items: [...] } o similar.
-  const raw = Array.isArray(data?.items)
-    ? data.items
-    : Array.isArray(data)
-      ? data
-      : (data?.courses || []);
+    // El payload de /api/courses/student suele venir como { items: [...] } o similar.
+    const raw = Array.isArray(data?.items)
+      ? data.items
+      : Array.isArray(data)
+        ? data
+        : (data?.courses || []);
 
-  // Normaliza a { id, codigo_curso, nombre, completado }
-  // "completado" lo inferimos por estado === 'aprobado' si viene.
-  const normalized = (raw || []).map(c => ({
-    id: c.id ?? c.curso_id ?? c.courseId,
-    codigo_curso: c.codigo_curso ?? c.codigo ?? c.code ?? '',
-    nombre: c.nombre ?? c.curso_nombre ?? c.title ?? '',
-    completado: (typeof c.estado === 'string' && c.estado.toLowerCase() === 'aprobado')
-                || c.completado === true
-  }));
+    // Normaliza a { id, codigo_curso, nombre, completado }
+    // "completado" lo inferimos por estado === 'aprobado' si viene.
+    const normalized = (raw || []).map(c => ({
+      id: c.id ?? c.curso_id ?? c.courseId,
+      codigo_curso: c.codigo_curso ?? c.codigo ?? c.code ?? '',
+      nombre: c.nombre ?? c.curso_nombre ?? c.title ?? '',
+      completado: (typeof c.estado === 'string' && c.estado.toLowerCase() === 'aprobado')
+        || c.completado === true
+    }));
 
-  return normalized;
-},
+    return normalized;
+  },
 
-async fetchCourseExamSchedules(cursoId, opts = {}) {
+  async  fetchCourseExamSchedules(cursoId, opts = {}) {
 const params = new URLSearchParams();
 params.set("curso_id", cursoId);
-if (opts.status) params.set("status", opts.status); // "activo" | "inactivo"
+if (opts.status) params.set("status", opts.status);
 if (opts.upcoming) params.set("upcoming", "1");
-// puedes añadir page/limit si lo necesitas
 const res = await fetch(`${API_BASE}/api/exam-schedules?${params.toString()}`, { headers: getHeaders() });
-if (!res.ok) throw new Error(`HTTP ${res.status}`);
-return res.json(); // {items:[{id, curso_id, fecha_examen, hora_inicio, hora_fin, cupos_disponibles, cupos_ocupados, activo}]}
+if (res.status === 404) return { items: [] }; // permitir probar aunque el endpoint no exista aún
+return handleResponse(res); // tu helper habitual
 },
 
 
-async selfScheduleExam(scheduleId) {
-const res = await fetch(`${API_BASE}/api/exam-schedules/${scheduleId}/self`, {
-method: "POST",
-headers: getHeaders(),
-});
-if (!res.ok) throw new Error(await res.text());
-return res.json(); // {booking_id, horario_examen_id, estado:"agendado"}
+  async  selfScheduleExam(scheduleId) {
+const res = await fetch(`${API_BASE}/api/exam-schedules/${scheduleId}/self`, { method: 'POST', headers: getHeaders() });
+return handleResponse(res);
 },
 
 
-async  fetchMyExamBookings(params = {}) {
+  async  fetchMyExamBookings(params = {}) {
 const usp = new URLSearchParams();
 if (params.curso_id) usp.set("curso_id", params.curso_id);
 const res = await fetch(`${API_BASE}/api/student/exam-bookings?${usp.toString()}`, { headers: getHeaders() });
-   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-return res.json(); // {items:[{id, horario_examen_id, curso_id, fecha_examen, hora_inicio, hora_fin, estado}]}
-},
+if (res.status === 404) return { items: [] };
+return handleResponse(res);
+  },
 
 
-async cancelMyExamBooking(bookingId) {
-const res = await fetch(`${API_BASE}/api/student/exam-bookings/${bookingId}`, {
-method: "DELETE",
-headers: getHeaders(),
-});
-if (!res.ok) throw new Error(await res.text());
-return res.json();
-},
+  async cancelMyExamBooking(bookingId) {
+    const res = await fetch(`${API_BASE}/api/student/exam-bookings/${bookingId}`, {
+      method: "DELETE",
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
 
   // === FUNCIONES PARA GESTIÓN DE ESTUDIANTES EN EXÁMENES ===
 
@@ -843,6 +838,24 @@ return res.json();
       throw error
     }
   },
+
+  async resolveStudentCourseByCode(codigoCurso) {
+    // Busca entre los cursos del estudiante y hace match exacto por código (case-insensitive)
+    const res = await fetch(`${API_BASE}/api/courses/student?page=1&limit=200`, { headers: getHeaders() });
+    const data = await handleResponse(res);
+    const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : (data?.courses || []));
+    if (!items || !items.length) return null;
+    const found = items.find(c => String(c.codigo_curso || c.codigo || c.code || "").toLowerCase() === String(codigoCurso).toLowerCase());
+    if (!found) return null;
+    return {
+      id: found.id ?? found.curso_id ?? found.courseId,
+      codigo_curso: found.codigo_curso ?? found.codigo ?? found.code ?? String(codigoCurso).toUpperCase(),
+      nombre: found.nombre ?? found.curso_nombre ?? found.title ?? "Curso",
+      // Considera completado si estado === 'aprobado' o flag completado=true
+      completado: (typeof found.estado === 'string' && found.estado.toLowerCase() === 'aprobado') || found.completado === true
+    };
+  },
+
   // === NUEVAS FUNCIONES PARA GESTIÓN DE TIPOS DE CONTENIDO ===
 
   // Obtener tipos de contenido permitidos actualmente
@@ -1144,6 +1157,8 @@ return res.json();
       throw error;
     }
   },
+
+
 
   // === FUNCIONES PARA GAMIFICACIÓN ===
 
@@ -1475,5 +1490,6 @@ return res.json();
     });
     return handleResponse(res);
   },
+  
 
 };
