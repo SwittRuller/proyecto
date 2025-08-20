@@ -1,7 +1,7 @@
-// src/pages/AgendarExamen.js
+// src/pages/AgendarExamen.jsx (actualizado para ruta /curso/:codigoCurso/examen/agendar)
 import React, { useEffect, useMemo, useState, useCallback } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
-import { useSearchParams } from "react-router-dom";
 
 function formatTime(t) {
   if (!t) return "";
@@ -15,150 +15,140 @@ function formatDate(d) {
 }
 
 export default function AgendarExamen() {
+  const { codigoCurso } = useParams();
   const [searchParams] = useSearchParams();
-  const ignoreGate = searchParams.get('qa') === '1'; // ← activar con ?qa=1
+  const qaBypass = searchParams.get("qa") === "1"; // habilita agendar aunque el curso no esté completado
+
   const {
-    // NUEVAS funciones requeridas en FuncionContext / funcionService
-    getMyEligibleCourses,               // cursos donde el estudiante está inscrito y COMPLETÓ (completado=true)
-    fetchCourseExamSchedules,           // lista de horarios activos y futuros para un curso
-    selfScheduleExam,                   // agendarse a un horario (el backend deduce estudiante por el JWT)
-    fetchMyExamBookings,                // mis agendamientos (para marcar si ya estoy en uno)
-    cancelMyExamBooking                 // cancelar mi agendamiento (si la política lo permite)
+    // NUEVAS funciones requeridas
+    resolveStudentCourseByCode,        // ← busca el curso del alumno por codigoCurso
+    fetchCourseExamSchedules,          // ← horarios activos/futuros del curso
+    selfScheduleExam,                  // ← agendar en un horario
+    fetchMyExamBookings                // ← mis agendamientos por curso
   } = useFuncion();
 
-  const [loadingCourses, setLoadingCourses] = useState(true);
-  const [coursesErr, setCoursesErr] = useState("");
-  const [courses, setCourses] = useState([]); // [{id, codigo_curso, nombre, completado:true}]
-  const [selectedCourseId, setSelectedCourseId] = useState("");
+  // Datos del curso
+  const [loadingCourse, setLoadingCourse] = useState(true);
+  const [courseErr, setCourseErr] = useState("");
+  const [course, setCourse] = useState(null); // {id, codigo_curso, nombre, completado}
 
+  // Horarios
   const [loadingSchedules, setLoadingSchedules] = useState(false);
   const [schedulesErr, setSchedulesErr] = useState("");
-  const [schedules, setSchedules] = useState([]); // [{id, curso_id, fecha_examen, hora_inicio, hora_fin, cupos_disponibles, cupos_ocupados, activo}]
+  const [schedules, setSchedules] = useState([]);
 
-  const [myBookings, setMyBookings] = useState([]); // [{id, horario_examen_id, curso_id, estado, fecha_agendamiento}]
-  const [actionBusy, setActionBusy] = useState(false);
+  // Mis agendamientos
+  const [myBookings, setMyBookings] = useState([]);
+  const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
 
-  // CARGAR CURSOS ELEGIBLES (inscrito && completado)
+  // 1) Resolver curso por código para el estudiante actual
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        setLoadingCourses(true); setCoursesErr("");
-        const data = await getMyEligibleCourses?.();
-        const list = Array.isArray(data) ? data : (data?.courses || []);
+        setLoadingCourse(true); setCourseErr("");
+        const resolved = await resolveStudentCourseByCode?.(codigoCurso);
         if (!alive) return;
-        setCourses(list);
-        // Autoselección si hay solo uno
-        if (list.length === 1) setSelectedCourseId(list[0].id);
+        if (!resolved) {
+          setCourseErr("Curso no encontrado o no estás inscrito");
+          setCourse(null);
+          return;
+        }
+        setCourse(resolved);
       } catch (e) {
         if (!alive) return;
-        setCourses([]);
-        setCoursesErr(e?.message || "No se pudieron cargar tus cursos elegibles");
-      } finally { if (alive) setLoadingCourses(false); }
+        setCourseErr(e?.message || "No se pudo cargar el curso");
+      } finally { if (alive) setLoadingCourse(false); }
     })();
     return () => { alive = false; };
-  }, [getMyEligibleCourses]);
+  }, [codigoCurso, resolveStudentCourseByCode]);
 
-  // CARGAR HORARIOS DEL CURSO + MIS AGENDAMIENTOS
-  const loadSchedules = useCallback(async (courseId) => {
-    if (!courseId) { setSchedules([]); setMyBookings([]); return; }
+  const courseCompleted = useMemo(() => (course?.completado === true) || qaBypass, [course, qaBypass]);
+
+  // 2) Cargar horarios y mis agendamientos cuando ya tengo el curso
+  const loadData = useCallback(async (cursoId) => {
+    if (!cursoId) { setSchedules([]); setMyBookings([]); return; }
     setLoadingSchedules(true); setSchedulesErr("");
     try {
-      const data = await fetchCourseExamSchedules?.(Number(courseId), { status: "activo", upcoming: true });
+      const data = await fetchCourseExamSchedules?.(Number(cursoId), { status: "activo", upcoming: true });
       const items = Array.isArray(data) ? data : (data?.items || []);
+      // Ordenar por fecha + hora
+      items.sort((a,b) => `${a.fecha_examen} ${a.hora_inicio}`.localeCompare(`${b.fecha_examen} ${b.hora_inicio}`));
       setSchedules(items);
-      const mine = await fetchMyExamBookings?.({ curso_id: Number(courseId) });
+
+      const mine = await fetchMyExamBookings?.({ curso_id: Number(cursoId) });
       const my = Array.isArray(mine) ? mine : (mine?.items || []);
       setMyBookings(my);
     } catch (e) {
       setSchedules([]); setMyBookings([]);
-      setSchedulesErr(e?.message || "No se pudieron cargar los horarios del curso");
+      setSchedulesErr(e?.message || "No se pudieron cargar los horarios");
     } finally { setLoadingSchedules(false); }
   }, [fetchCourseExamSchedules, fetchMyExamBookings]);
 
-  useEffect(() => { loadSchedules(selectedCourseId); }, [selectedCourseId, loadSchedules]);
+  useEffect(() => { if (course?.id) loadData(course.id); }, [course?.id, loadData]);
 
-  // Mapa rápido de mis reservas por horario
-  const myBySchedule = useMemo(() => new Set(myBookings.map(b => b.horario_examen_id)), [myBookings]);
+  const alreadyBooked = useMemo(() => (myBookings?.length || 0) > 0, [myBookings]);
+  const myBooking = useMemo(() => myBookings?.[0] || null, [myBookings]);
 
   const handleBook = async (schedule) => {
-    if (!schedule?.id || actionBusy) return;
-    setActionBusy(true); setToast(""); setSchedulesErr("");
+    if (!schedule?.id || busy) return;
+    if (!courseCompleted) return;
+    if (alreadyBooked) return;
+    if (!window.confirm(`¿Confirmas agendarte para el ${formatDate(schedule.fecha_examen)} ${formatTime(schedule.hora_inicio)}–${formatTime(schedule.hora_fin)}?`)) return;
+    setBusy(true); setToast(""); setSchedulesErr("");
     try {
       await selfScheduleExam?.(Number(schedule.id));
       setToast("✅ Te agendaste con éxito");
-      await loadSchedules(selectedCourseId);
+      await loadData(course.id);
     } catch (e) {
       setSchedulesErr(e?.message || "No se pudo completar el agendamiento");
     } finally {
-      setActionBusy(false);
+      setBusy(false);
       setTimeout(() => setToast(""), 2500);
-    }
-  };
-
-  const handleCancelBooking = async (booking) => {
-    if (!booking?.id || actionBusy) return;
-    if (!window.confirm("¿Cancelar tu agendamiento?")) return;
-    setActionBusy(true); setToast(""); setSchedulesErr("");
-    try {
-      await cancelMyExamBooking?.(Number(booking.id));
-      setToast("✅ Agendamiento cancelado");
-      await loadSchedules(selectedCourseId);
-    } catch (e) {
-      setSchedulesErr(e?.message || "No se pudo cancelar el agendamiento");
-    } finally {
-      setActionBusy(false);
-      setTimeout(() => setToast(""), 2200);
     }
   };
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", padding: "24px 16px" }}>
-       <div style={{ background: "white", padding: 16, borderRadius: 12, marginBottom: 16, border: "1px solid #e5e7eb" }}>
+      <div style={{ background: "white", padding: 16, borderRadius: 12, marginBottom: 16, border: "1px solid #e5e7eb" }}>
         <h2 style={{ margin: 0 }}>🗓️ Agendar examen</h2>
-        <p style={{ color: "#6b7280", marginTop: 6 }}>Selecciona un curso completado y elige un horario disponible.</p>
-        {ignoreGate && (
-        <div style={{ marginTop: 8, padding: "8px 12px", borderRadius: 8, background: "#fff7ed", border: "1px solid #fed7aa", color: "#9a3412", fontWeight: 600 }}>
-          Modo prueba activo: se permite agendar en cursos incompletos.
-        </div>
-  )}
+        <p style={{ color: "#6b7280", marginTop: 6 }}>Curso: <strong>{codigoCurso}</strong></p>
+        {qaBypass && (
+          <div style={{ marginTop: 8, padding: "8px 12px", borderRadius: 8, background: "#fff7ed", border: "1px solid #fed7aa", color: "#9a3412", fontWeight: 600 }}>
+            Modo prueba activo: se permite agendar aunque el curso no esté completado.
+          </div>
+        )}
       </div>
 
-      {/* Selección de CURSO */}
+      {/* Estado del curso */}
       <section style={{ background: "white", padding: 16, borderRadius: 12, marginBottom: 16, border: "1px solid #e5e7eb" }}>
-        <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>Curso</label>
-        {loadingCourses ? (
-          <div style={{ padding: 16, textAlign: "center", color: "#6b7280" }}>Cargando tus cursos…</div>
-        ) : coursesErr ? (
-          <div style={{ padding: 12, border: "1px solid #fca5a5", background: "#fef2f2", color: "#b91c1c", borderRadius: 8 }}>{coursesErr}</div>
-        ) : !courses.length ? (
+        {loadingCourse ? (
+          <div style={{ padding: 16, textAlign: "center", color: "#6b7280" }}>Cargando curso…</div>
+        ) : courseErr ? (
+          <div style={{ padding: 12, border: "1px solid #fca5a5", background: "#fef2f2", color: "#b91c1c", borderRadius: 8 }}>{courseErr}</div>
+        ) : !course ? (
           <div style={{ padding: 12, border: "1px solid #e5e7eb", background: "#fafafa", color: "#6b7280", borderRadius: 8 }}>
-            No tienes cursos elegibles por ahora.
+            Curso no encontrado.
           </div>
         ) : (
-          <select
-            value={selectedCourseId}
-            onChange={(e) => setSelectedCourseId(e.target.value)}
-            style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #ccc", outline: "none" }}
-          >
-            <option value="" disabled>Elige un curso…</option>
-            {courses.map(c => (
-              //<option key={c.id} value={c.id} disabled={c.completado !== true} title={c.completado ? "Curso completado" : "Completa el curso para habilitar el examen"}>
-              <option key={c.id} value={c.id}
-   disabled={c.completado !== true && !ignoreGate}
-   title={c.completado ? "Curso completado"
-                        : (ignoreGate ? "Modo prueba: habilitado"
-                                      : "Completa el curso para habilitar el examen")}>  
-              {c.codigo_curso ? `${c.codigo_curso} — ${c.nombre}` : c.nombre}{c.completado ? "" : " (incompleto)"}
-              </option>
-            ))}
-          </select>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 18 }}>{course.nombre}</div>
+              <div style={{ color: "#6b7280" }}>Código: {course.codigo_curso}</div>
+            </div>
+            <div>
+              <span style={{ padding: "6px 12px", borderRadius: 999, background: courseCompleted ? "#ecfdf5" : "#fee2e2", color: courseCompleted ? "#065f46" : "#991b1b", fontWeight: 700 }}>
+                {courseCompleted ? "Curso completado" : "Curso incompleto"}
+                {qaBypass && !course?.completado && " (bypass)"}
+              </span>
+            </div>
+          </div>
         )}
       </section>
 
-      {/* LISTA DE HORARIOS */}
-      {selectedCourseId && (
+      {/* HORARIOS del curso */}
+      {course && (
         <section style={{ background: "white", padding: 16, borderRadius: 12, marginBottom: 16, border: "1px solid #e5e7eb" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <h3 style={{ margin: 0 }}>Horarios disponibles</h3>
@@ -169,6 +159,10 @@ export default function AgendarExamen() {
             <div style={{ padding: 16, textAlign: "center", color: "#6b7280" }}>Cargando horarios…</div>
           ) : schedulesErr ? (
             <div style={{ padding: 12, border: "1px solid #fca5a5", background: "#fef2f2", color: "#b91c1c", borderRadius: 8 }}>{schedulesErr}</div>
+          ) : alreadyBooked ? (
+            <div style={{ padding: 12, border: "1px solid #d1fae5", background: "#ecfdf5", color: "#065f46", borderRadius: 8 }}>
+              Ya estás agendado. Revisa la sección <strong>Mis agendamientos</strong> abajo.
+            </div>
           ) : !schedules.length ? (
             <div style={{ padding: 12, border: "1px solid #e5e7eb", background: "#fafafa", color: "#6b7280", borderRadius: 8 }}>
               No hay horarios activos para este curso.
@@ -188,9 +182,9 @@ export default function AgendarExamen() {
                   {schedules.map((h) => {
                     const ocupados = Number(h.cupos_ocupados || 0);
                     const cupos = Number(h.cupos_disponibles || 0);
-                    const lleno = ocupados >= cupos && cupos > 0;
-                    const yaEstoy = myBySchedule.has(h.id);
+                    const lleno = cupos > 0 && ocupados >= cupos;
                     const inactivo = h.activo === false;
+                    const canBook = courseCompleted && !alreadyBooked && !inactivo && !lleno && !busy;
                     return (
                       <tr key={h.id} style={{ borderBottom: "1px solid #f1f3f4" }}>
                         <td style={{ padding: 12 }}>
@@ -212,30 +206,16 @@ export default function AgendarExamen() {
                         </td>
                         <td style={{ padding: 12, textAlign: "center" }}>
                           <span style={{ padding: "4px 10px", borderRadius: 999, background: inactivo ? "#fee2e2" : (lleno ? "#fff7ed" : "#ecfdf5"), color: inactivo ? "#991b1b" : (lleno ? "#b45309" : "#065f46"), fontWeight: 700 }}>
-                            {inactivo ? "Inactivo" : (lleno ? "Lleno" : (yaEstoy ? "Agendado" : "Disponible"))}
+                            {inactivo ? "Inactivo" : (lleno ? "Lleno" : "Disponible")}
                           </span>
                         </td>
                         <td style={{ padding: 12, textAlign: "center" }}>
-                          {yaEstoy ? (
-                            // Botón para cancelar: buscamos mi booking correspondiente
-                            (() => {
-                              const booking = myBookings.find(b => b.horario_examen_id === h.id);
-                              const disabled = actionBusy;
-                              return (
-                                <button
-                                  onClick={() => handleCancelBooking(booking)}
-                                  disabled={disabled}
-                                  style={{ border: "1px solid #ef4444", color: "#ef4444", background: disabled ? "#fee2e2" : "#fef2f2", padding: "8px 12px", borderRadius: 8, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer" }}
-                                >Cancelar</button>
-                              );
-                            })()
-                          ) : (
-                            <button
-                              onClick={() => handleBook(h)}
-                              disabled={actionBusy || inactivo || lleno}
-                              style={{ border: "1px solid #2563eb", color: "#2563eb", background: actionBusy || inactivo || lleno ? "#e5e7eb" : "#eff6ff", padding: "8px 12px", borderRadius: 8, fontWeight: 700, cursor: actionBusy || inactivo || lleno ? "not-allowed" : "pointer" }}
-                            >Agendarme</button>
-                          )}
+                          <button
+                            onClick={() => handleBook(h)}
+                            disabled={!canBook}
+                            title={courseCompleted ? (alreadyBooked ? "Ya estás agendado" : (inactivo ? "Horario inactivo" : (lleno ? "Sin cupos" : "Agendar"))) : "Completa el curso para agendar"}
+                            style={{ border: "1px solid #2563eb", color: canBook ? "#2563eb" : "#6b7280", background: canBook ? "#eff6ff" : "#e5e7eb", padding: "8px 12px", borderRadius: 8, fontWeight: 700, cursor: canBook ? "pointer" : "not-allowed" }}
+                          >Agendarme</button>
                         </td>
                       </tr>
                     );
@@ -247,8 +227,8 @@ export default function AgendarExamen() {
         </section>
       )}
 
-      {/* MIS AGENDAMIENTOS DEL CURSO SELECCIONADO */}
-      {selectedCourseId && (
+      {/* MIS AGENDAMIENTOS */}
+      {course && (
         <section style={{ background: "white", padding: 16, borderRadius: 12, border: "1px solid #e5e7eb" }}>
           <h3 style={{ marginTop: 0 }}>Mis agendamientos</h3>
           {!myBookings.length ? (
@@ -263,13 +243,6 @@ export default function AgendarExamen() {
                     <div style={{ fontWeight: 600 }}>{formatDate(b.fecha_examen)} — {formatTime(b.hora_inicio)}–{formatTime(b.hora_fin)}</div>
                     <div style={{ fontSize: 12, color: "#6b7280" }}>Estado: {String(b.estado || "agendado").toUpperCase()}</div>
                   </div>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button
-                      onClick={() => handleCancelBooking(b)}
-                      disabled={actionBusy}
-                      style={{ border: "1px solid #ef4444", color: "#ef4444", background: actionBusy ? "#fee2e2" : "#fef2f2", padding: "8px 12px", borderRadius: 8, fontWeight: 700, cursor: actionBusy ? "not-allowed" : "pointer" }}
-                    >Cancelar</button>
-                  </div>
                 </li>
               ))}
             </ul>
@@ -280,3 +253,82 @@ export default function AgendarExamen() {
   );
 }
 
+/* ======================================================================================
+   PARCHES de service/context
+====================================================================================== */
+
+// --- 1) src/services/funcionService.js ---
+// Añade estas funciones si no existen (ajusta nombres si tu archivo exporta distinto)
+/*
+async function resolveStudentCourseByCode(codigoCurso) {
+  // Busca entre los cursos del estudiante y hace match exacto por código (case-insensitive)
+  const res = await fetch(`${API_BASE}/api/courses/student?page=1&limit=200`, { headers: getHeaders() });
+  const data = await handleResponse(res);
+  const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : (data?.courses || []));
+  if (!items || !items.length) return null;
+  const found = items.find(c => String(c.codigo_curso || c.codigo || c.code || "").toLowerCase() === String(codigoCurso).toLowerCase());
+  if (!found) return null;
+  return {
+    id: found.id ?? found.curso_id ?? found.courseId,
+    codigo_curso: found.codigo_curso ?? found.codigo ?? found.code ?? String(codigoCurso).toUpperCase(),
+    nombre: found.nombre ?? found.curso_nombre ?? found.title ?? "Curso",
+    // Considera completado si estado === 'aprobado' o flag completado=true
+    completado: (typeof found.estado === 'string' && found.estado.toLowerCase() === 'aprobado') || found.completado === true
+  };
+}
+
+async function fetchCourseExamSchedules(cursoId, opts = {}) {
+  const params = new URLSearchParams();
+  params.set("curso_id", cursoId);
+  if (opts.status) params.set("status", opts.status);
+  if (opts.upcoming) params.set("upcoming", "1");
+  const res = await fetch(`${API_BASE}/api/exam-schedules?${params.toString()}`, { headers: getHeaders() });
+  if (res.status === 404) return { items: [] }; // permitir probar aunque el endpoint no exista aún
+  return handleResponse(res); // tu helper habitual
+}
+
+async function selfScheduleExam(scheduleId) {
+  const res = await fetch(`${API_BASE}/api/exam-schedules/${scheduleId}/self`, { method: 'POST', headers: getHeaders() });
+  return handleResponse(res);
+}
+
+async function fetchMyExamBookings(params = {}) {
+  const usp = new URLSearchParams();
+  if (params.curso_id) usp.set("curso_id", params.curso_id);
+  const res = await fetch(`${API_BASE}/api/student/exam-bookings?${usp.toString()}`, { headers: getHeaders() });
+  if (res.status === 404) return { items: [] };
+  return handleResponse(res);
+}
+
+export const funcionService = {
+  // ...tus métodos existentes,
+  resolveStudentCourseByCode,
+  fetchCourseExamSchedules,
+  selfScheduleExam,
+  fetchMyExamBookings,
+};
+*/
+
+// --- 2) src/context/FuncionContext.jsx ---
+/*
+import { createContext, useContext } from 'react';
+import { funcionService } from '../services/funcionService';
+
+const FuncionContext = createContext(null);
+export const FuncionProvider = ({ children }) => {
+  const resolveStudentCourseByCode = (codigo) => funcionService.resolveStudentCourseByCode(codigo);
+  const fetchCourseExamSchedules = (courseId, opts) => funcionService.fetchCourseExamSchedules(courseId, opts);
+  const selfScheduleExam = (scheduleId) => funcionService.selfScheduleExam(scheduleId);
+  const fetchMyExamBookings = (params) => funcionService.fetchMyExamBookings(params);
+
+  const value = {
+    // ...otros métodos previos
+    resolveStudentCourseByCode,
+    fetchCourseExamSchedules,
+    selfScheduleExam,
+    fetchMyExamBookings,
+  };
+  return <FuncionContext.Provider value={value}>{children}</FuncionContext.Provider>;
+};
+export const useFuncion = () => useContext(FuncionContext);
+*/

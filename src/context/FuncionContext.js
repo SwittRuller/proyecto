@@ -15,6 +15,7 @@ export const FuncionProvider = ({ children }) => {
   const [studentStreak, setStudentStreak] = useState(null);
   const [progressLoading, setProgressLoading] = useState(false);
   const [taskSubmissions, setTaskSubmissions] = useState({});
+  const resolveStudentCourseByCode = (codigo) => funcionService.resolveStudentCourseByCode(codigo);
 
   // === FUNCIONES EXISTENTES ===
 
@@ -838,6 +839,7 @@ export const FuncionProvider = ({ children }) => {
       selfScheduleExam,
       fetchMyExamBookings,
       cancelMyExamBooking,
+      resolveStudentCourseByCode,
 
       // === Preguntas de examen ===
       fetchExamQuestions,
