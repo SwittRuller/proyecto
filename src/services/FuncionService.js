@@ -1398,5 +1398,15 @@ export const funcionService = {
     return await handleResponse(response);
   },
 
+  async getModuleResources(estructuraId, { search = "", type = "" } = {}) {
+    const qp = new URLSearchParams();
+    if (search) qp.set("search", search);
+    if (type) qp.set("type", type);
+    const res = await fetch(`${API_BASE}/api/users/structure/${estructuraId}/resources?${qp.toString()}`, {
+      method: "GET",
+      headers: getHeaders()
+    });
+    return handleResponse(res);
+  },
 
 };

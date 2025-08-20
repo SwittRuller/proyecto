@@ -754,12 +754,23 @@ export const FuncionProvider = ({ children }) => {
     return data;
   };
 
+  const getModuleResources = async (moduloId, filters = {}) => {
+    try {
+      return await funcionService.getModuleResources(moduloId, filters);
+    } catch (error) {
+      console.error("Error al obtener recursos del módulo:", error);
+      throw error;
+    }
+  };
+
   const getCachedTaskSubmission = (courseId, tareaId) =>
     taskSubmissions?.[courseId]?.[tareaId] ?? null;
 
 
   return (
     <FuncionContext.Provider value={{
+      
+      getModuleResources,
       // Funciones existentes
       fetchCourses,
       fetchStudentCourses,

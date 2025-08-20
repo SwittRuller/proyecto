@@ -16,6 +16,7 @@ import CursoDetalle from './pages/CursoDetalle';
 import ComponenteTareas from './pages/ComponenteTareas';
 import Examen from './pages/Examen'; // 👈 NUEVO 
 import ResolverTarea from "./pages/tareas/ResolverTarea";// 👈 NUEVO
+import ModuloRecursos from "./pages/ModuloRecursos"
 
 
 // Admin
@@ -114,6 +115,10 @@ const App = () => {
                   element={<ProtectedRoute><ResolverTarea /></ProtectedRoute>}
                 />
 
+                <Route
+                  path="/curso/:codigoCurso/modulo/:moduloId/recursos"
+                  element={<ProtectedRoute><ModuloRecursos /></ProtectedRoute>}
+                />
                 {/* Admin */}
                 <Route
                   path="/admin"
