@@ -74,7 +74,7 @@ const App = () => {
                 {/* ✅ Examen solo dentro de un curso */}
                 <Route
                   path="/curso/:codigoCurso/examen"
-                  element={<ProtectedRoute><Examen /></ProtectedRoute>}
+                  element={<ProtectedRoute><AgendarExamen /></ProtectedRoute>}
                 />
 
                 {/* ✅ Agendar examen solo dentro de un curso */}
