@@ -5,8 +5,8 @@ import { useFuncion } from "../context/FuncionContext";
 import {
   ArrowLeft,
   Package,
-  CheckSquare,
-  Trophy,
+  BadgeCheck,
+  ClipboardList,
   Clock,
   HelpCircle,
   Gamepad2,
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import TareasModal from "../components/tareas/tareasmodal";
 
-/* ===== Funciones/Componentes de PROGRESO traídos de CursoDetalle ===== */
+/* ===== Funciones/Componentes de PROGRESO ===== */
 const getProgressColor = (p) =>
   p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6";
 
@@ -42,7 +42,7 @@ const Ring = ({ size = 140, stroke = 12, value = 0, track = "#e9ecef", color }) 
   );
 };
 
-/* Acepta número u objeto para evitar el error de objetos como hijos */
+/* Evitar errores si coins o streak vienen como objeto/str */
 function GamificationStats({ coins = 0, streak = 0 }) {
   const toNum = (val, keys = []) => {
     if (val == null) return 0;
@@ -277,8 +277,11 @@ const ComponenteTareas = () => {
     );
   };
 
-  const ActivityProgress = ({ completed, total }) => {
-    const percentage = total > 0 ? (completed / total) * 100 : 0;
+  const ActivityProgress = ({ completed, total, done = false }) => {
+    const totalSafe = done ? (total || 1) : total;
+    const completedSafe = done ? totalSafe : completed;
+    const percentage = totalSafe > 0 ? (completedSafe / totalSafe) * 100 : (done ? 100 : 0);
+
     return (
       <div className="activity-progress">
         <div className="activity-stats">
@@ -322,7 +325,7 @@ const ComponenteTareas = () => {
           componentId: selectedComponent?.id,
           tarea,
           actividades: actividadesVM,
-          mode: "review", // 👈 ResolverTarea pedirá al backend la entrega
+          mode: "review",
         },
       });
     },
@@ -395,7 +398,6 @@ const ComponenteTareas = () => {
             const { completed, total, counts } = getActivityProgress(tarea);
             const tareaProgress = studentProgress[curso.id]?.[tarea.id];
 
-            // ✅ done solo con datos reales (backend/estado actual)
             const done =
               isCompletedItem(tarea) ||
               (!!total && completed === total) ||
@@ -404,13 +406,33 @@ const ComponenteTareas = () => {
             return (
               <article key={tarea.id} className={`task-card ${done ? "completed" : ""}`}>
                 <div className="task-header-content" style={{ display: "flex", alignItems: "flex-start", gap: "1rem", marginBottom: "1rem" }}>
-                  <div className="task-icon" style={{ padding: 8, background: "#f0f0f0", borderRadius: 8 }}>
-                    {done ? <Trophy className="w-5 h-5 text-green-600" /> : <CheckSquare className="w-5 h-5" />}
+                  <div
+                    className="task-icon"
+                    style={{
+                      width: 44,
+                      height: 44,
+                      display: "grid",
+                      placeItems: "center",
+                      borderRadius: 12,
+                      border: "1px solid #e5e7eb",
+                      background: done
+                        ? "linear-gradient(135deg,#ecfdf5 0%, #dcfce7 100%)"
+                        : "linear-gradient(135deg,#eef2ff 0%, #e0e7ff 100%)",
+                    }}
+                    title={done ? "Tarea completada" : "Tarea pendiente"}
+                  >
+                    {done ? (
+                      <BadgeCheck size={28} style={{ color: "#16a34a" }} />
+                    ) : (
+                      <ClipboardList size={28} style={{ color: "#0f5fb8" }} />
+                    )}
                   </div>
+
                   <div className="task-info" style={{ flex: 1 }}>
                     <h3 style={{ margin: "0 0 0.5rem 0" }}>Tarea #{idx + 1}: {tarea.nombre}</h3>
                     <p style={{ margin: 0, color: "#666" }}>{tarea.descripcion}</p>
                   </div>
+
                   <div className="task-status">
                     {done && (
                       <div className="completion-badge" style={{ background: "#4CAF50", color: "white", padding: "0.5rem 1rem", borderRadius: 20, fontSize: "0.9rem", fontWeight: 500 }}>
@@ -420,7 +442,7 @@ const ComponenteTareas = () => {
                   </div>
                 </div>
 
-                <ActivityProgress completed={completed} total={total} />
+                <ActivityProgress completed={completed} total={total} done={done} />
 
                 {(counts.preguntas > 0 || counts.juegos > 0) && (
                   <div className="mini-summary" style={{ display: "flex", gap: 8, marginTop: 8 }}>
@@ -540,43 +562,22 @@ const ComponenteTareas = () => {
       />
 
       <style>{`
+/* ===== HERO ===== */
 .hero{
   display:flex; align-items:center; justify-content:space-between;
-  gap:24px; padding:20px 24px; margin: 8px 0 20px;
+  gap:24px; padding:20px 24px; margin: 8px 0 32px;
   background: linear-gradient(180deg, #f7fbff 0%, #f6f8ff 100%);
   border: 1px solid #e8eef7; border-radius: 18px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.04) inset;
+  position: relative; z-index: 1;
 }
 .hero-left{ flex:1; min-width: 0; }
-.code-pill{
-  display:inline-block; font-weight:800; font-size:.85rem; letter-spacing:.6px;
-  padding:.35rem .55rem; border-radius:9999px;
-  background:#eef2ff; color:#1e40af; border:1px dashed #c7d2fe;
-}
 .hero-title{ margin:.35rem 0 .25rem; font-size:2rem; color: #0f5fb8; line-height:1.1; }
-.hero-desc{ color:#65748b; margin:0 0 .5rem; }
-.hero-hints{ display:flex; align-items:center; gap:8px; color:#637081; }
-.hero-hints .muted{ opacity:.9; }
-
 .hero-right{ display:flex; align-items:center; gap:18px; }
 .course-ring{ position:relative; width:140px; height:140px; }
-.course-ring-center{
-  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
-}
+.course-ring-center{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
 .cr-title{ font-size:.9rem; color:#94a3b8; display:block; margin-bottom:2px; }
 .cr-value{ font-weight:800; font-size:1.6rem; }
-
-/* Stats */
-.gami-stats{ display:flex; gap:12px; }
-.gami-card{
-  display:flex; align-items:center; gap:10px;
-  background:#fff; border:1px solid #e5e7eb; border-radius:12px;
-  padding:10px 14px; box-shadow:0 4px 10px rgba(0,0,0,.04);
-}
-.gami-icon{ width:28px; height:28px; display:grid; place-items:center; background:#f1f5f9; border-radius:8px; font-weight:800; }
-.gami-text{ display:flex; flex-direction:column; line-height:1; }
-.gami-text strong{ color:#0b3b8c; }
-.gami-text span{ color:#6b7280; font-size:.8rem; }
 
 /* Responsive */
 @media (max-width: 980px){
@@ -584,39 +585,93 @@ const ComponenteTareas = () => {
   .hero-right{ justify-content:space-between; }
 }
 
-/* ===== GRID TAREAS ===== */
+/* ===== GRID TAREAS =====
+   1 col en móvil; 2 col fijas desde 720px+
+   Mucho más espacio entre filas + extra margen desde la 2ª fila
+*/
 .tasks-grid{
   display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:16px;
-  align-items:stretch;
-}
-@media (max-width: 980px){
-  .tasks-grid{ grid-template-columns:1fr; }
+  grid-template-columns: 1fr;
+  column-gap: 22px;
+  row-gap: clamp(32px, 5vw, 48px); /* más aire vertical */
+  align-items: stretch;
+  isolation: isolate; /* evita superposición rara de sombras */
+  position: relative; z-index: 0;
 }
 
+@media (min-width: 720px){
+  .tasks-grid{
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+    row-gap: clamp(40px, 5vw, 56px); /* aún más separación en pantallas grandes */
+  }
+}
+
+/* Tarjeta */
 .task-card{
   background:#fff;
   border-radius:12px;
-  padding:1.5rem;
+  padding: clamp(1rem, 1.5vw, 1.5rem);
   box-shadow:0 4px 12px rgba(0,0,0,0.05);
   border:2px solid transparent;
   display:flex;
   flex-direction:column;
   height:100%;
   transition:box-shadow .18s ease, transform .18s ease, border-color .18s ease;
+  position: relative; z-index: 0;
 }
-.task-card:hover{ box-shadow:0 10px 24px rgba(0,0,0,.08); transform:translateY(-2px); }
-.task-card.completed{ border-color:#4CAF50; background-image:linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%); }
 
-.activity-progress { background: #f8f9fa; padding: 1rem; border-radius: 8px; margin: 1rem 0; }
+/* + margen adicional a partir de la 2ª fila (ítems 3, 4, 5...) */
+.task-card:nth-child(n+3){
+  margin-top: clamp(8px, 1vw, 14px);
+}
+
+/* Hover suave (no invade la tarjeta superior) */
+.task-card:hover{
+  box-shadow:0 8px 20px rgba(0,0,0,.08);
+  transform: translateY(-1px);
+}
+
+.task-card.completed{
+  border-color:#4CAF50;
+  background-image:linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%);
+}
+
+/* Header de la tarjeta */
+.task-header-content{
+  display:flex;
+  align-items:flex-start;
+  gap: .85rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.task-info h3{
+  margin: 0 0 .5rem 0;
+  font-size: clamp(14px, 1.8vw, 18px);
+}
+.task-info p{
+  margin: 0;
+  color: #666;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Botones y chips con wrap para no montarse */
+.task-actions{ display:flex; flex-wrap: wrap; gap: clamp(8px, 1vw, 12px); margin-top: 14px; }
+.mini-summary{ display:flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+/* Badge sin romper layout */
+.completion-badge{ white-space: nowrap; }
+
+/* Progreso */
+.activity-progress { background: #f8f9fa; padding: 1rem; border-radius: 10px; margin: 1.1rem 0; }
 .activity-stats { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
 .stat-percentage { font-weight: bold; color: #1976D2; }
-.activity-dots { display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
-.activity-dot { width: 12px; height: 12px; border-radius: 50%; transition: all 0.3s ease; }
-.activity-dot.completed { background: #4CAF50; }
-.activity-dot.pending { background: #e0e0e0; }
 
+/* Loading / errores */
 .loading-container, .error-container { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4rem 2rem; text-align: center; color: #666; }
 .loading-spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #1976D2; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 1rem; }
 @keyframes spin { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
