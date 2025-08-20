@@ -1,4 +1,3 @@
-// src/pages/tareas/ResolverTarea.jsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
@@ -160,7 +159,7 @@ export default function ResolverTarea() {
         tipo: a.tipo_actividad,
         correct: !!results[a.id]?.correct,
         attempts: results[a.id]?.attempts ?? 0,
-        respuesta: results[a.id]?.answer ?? null, // lo que marcó el usuario
+        respuesta: results[a.id]?.answer ?? null,
       })),
       started_at: startedAt.toISOString(),
       finished_at: finishedAt.toISOString(),
@@ -206,7 +205,6 @@ export default function ResolverTarea() {
       setComponentId(preloadComponentId ?? null);
 
       (async () => {
-        // Review: cargar submission del backend (estructura exacta que enviaste)
         if (isReview && getTaskSubmission) {
           try {
             const submission = await getTaskSubmission(preloadCursoId, Number(tareaId));
@@ -232,9 +230,7 @@ export default function ResolverTarea() {
               setLoading(false);
               return;
             }
-          } catch (e) {
-            // silencioso
-          }
+          } catch (e) { }
         }
         // Flujo normal
         const init = {};
@@ -344,6 +340,16 @@ export default function ResolverTarea() {
   const currentIndex = queue[0] ?? null;
   const currentActivity = currentIndex != null ? activities[currentIndex] : null;
 
+  // Avanzar/saltar (mueve cabeza al final y limpia pista)
+  const goNext = useCallback(() => {
+    setQueue((prev) => {
+      if (prev.length === 0) return prev;
+      const [head, ...rest] = prev;
+      return [...rest, head];
+    });
+  }, []);
+  const skipQuestion = goNext;
+
   // onResult(true|false) o onResult({correct, answer, meta})
   const handleResult = useCallback(
     (res) => {
@@ -365,11 +371,14 @@ export default function ResolverTarea() {
         },
       }));
 
-      setQueue((prevQueue) => {
-        if (prevQueue.length === 0) return prevQueue;
-        const [head, ...rest] = prevQueue;
-        return isCorrect ? rest : [...rest, head];
-      });
+      if (isCorrect) {
+        // correcto -> quitar de la cola
+        setQueue((prevQueue) => {
+          if (prevQueue.length === 0) return prevQueue;
+          const [head, ...rest] = prevQueue;
+          return rest;
+        });
+      }
     },
     [currentIndex, currentActivity, results, isReview]
   );
@@ -495,7 +504,14 @@ export default function ResolverTarea() {
               </div>
             </div>
           ) : currentActivity ? (
-            <ActivityRunner activity={currentActivity} onResult={handleResult} />
+            <ActivityRunner
+              key={currentActivity.id}
+              activity={currentActivity}
+              onResult={handleResult}
+              onSkip={skipQuestion}
+            />
+
+
           ) : (
             <div style={{ color: "#6b7280", textAlign: "center", padding: "2rem 1rem" }}>Cargando actividad…</div>
           )}
@@ -507,26 +523,32 @@ export default function ResolverTarea() {
 
 /* ===================== SUBCOMPONENTES ===================== */
 
-function ActivityRunner({ activity, onResult }) {
+// ÚNICA definición de ActivityRunner
+function ActivityRunner({ activity, onResult, onSkip }) {
   const isGame = activity?.tipo_actividad === "juego";
   const isQuestion = activity?.tipo_actividad === "pregunta";
 
-  // Los renderers deben llamar:
-  // onResult(true|false) o onResult({ correct, answer, meta })
-  if (isGame) return <JuegoRenderer game={activity} onResult={onResult} />;
-  if (isQuestion) return <PreguntaRenderer question={activity} onResult={onResult} />;
+  if (isGame) {
+    // El juego no usa onSkip; onSkip es solo para preguntas
+    return <JuegoRenderer game={activity} onResult={onResult} />;
+  }
 
-  // Placeholder
+  if (isQuestion) {
+    // Usa TU PreguntaRenderer importado, que muestra “Saltar pregunta” al fallar
+    return <PreguntaRenderer question={activity} onResult={onResult} onSkip={onSkip} />;
+  }
+
+  // Fallback
   return (
     <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
-      <div style={{ fontSize: 14, color: "#6b7280", marginBottom: 6 }}>Juego</div>
-      <h3 style={{ marginTop: 0, marginBottom: 8 }}>{activity?.nombre || "Juego"}</h3>
-      <p style={{ color: "#6b7280" }}>Renderer de juego pendiente de implementar.</p>
+      <div style={{ fontSize: 14, color: "#6b7280", marginBottom: 6 }}>Actividad</div>
+      <h3 style={{ marginTop: 0, marginBottom: 8 }}>{activity?.nombre || "Actividad"}</h3>
+      <p style={{ color: "#6b7280" }}>Renderer pendiente de implementar.</p>
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <button onClick={() => onResult(true)} style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#22c55e", color: "white", cursor: "pointer" }}>
+        <button onClick={() => onResult(true)} style={{ padding: 10, borderRadius: 8, border: "none", background: "#22c55e", color: "#fff", cursor: "pointer" }}>
           Marcar Correcto
         </button>
-        <button onClick={() => onResult(false)} style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}>
+        <button onClick={() => onResult(false)} style={{ padding: 10, borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", cursor: "pointer" }}>
           Marcar Incorrecto
         </button>
       </div>
@@ -538,16 +560,21 @@ function ReviewAnswers({ activities, results }) {
   const formatValue = (v) => {
     if (v == null || v === "") return "—";
     if (Array.isArray(v)) return v.join(", ");
-    if (typeof v === "object") { try { return JSON.stringify(v); } catch { return String(v); } }
+    if (typeof v === "object") {
+      try { return JSON.stringify(v); } catch { return String(v); }
+    }
     return String(v);
   };
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
       {activities.map((a, idx) => {
-        console.log("Actividad:", a);
         const r = results[a.id] || {};
-        const hasExpected = typeof r.expected !== "undefined" && r.expected !== null && String(r.expected) !== "";
+        const hasExpected =
+          typeof r.expected !== "undefined" &&
+          r.expected !== null &&
+          String(r.expected) !== "";
+
         return (
           <div key={a.id} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
@@ -555,12 +582,17 @@ function ReviewAnswers({ activities, results }) {
             </div>
 
             <div style={{ color: "#374151", fontSize: 14 }}>
-              {console.log("Respuesta de la actividad:" + JSON.stringify(r))}
               <div>
                 <strong>Tu respuesta:</strong> {a.respuesta_correcta?.respuesta || r.answer || ""}
               </div>
-              {typeof r.attempts === "number" && <div><strong>Intentos:</strong> {r.attempts}</div>}
-              {hasExpected && <div style={{ marginTop: 4 }}><strong>Respuesta correcta:</strong> {formatValue(r.expected)}</div>}
+              {typeof r.attempts === "number" && (
+                <div><strong>Intentos:</strong> {r.attempts}</div>
+              )}
+              {hasExpected && (
+                <div style={{ marginTop: 4 }}>
+                  <strong>Respuesta correcta:</strong> {formatValue(r.expected)}
+                </div>
+              )}
               {r.meta?.explicacion && (
                 <div style={{ marginTop: 6, color: "#6b7280" }}>
                   <strong>Explicación:</strong> {r.meta.explicacion}
@@ -573,3 +605,6 @@ function ReviewAnswers({ activities, results }) {
     </div>
   );
 }
+
+
+
