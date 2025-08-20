@@ -50,10 +50,23 @@ export default function ScheduleManager() {
   const [selectedStudentId, setSelectedStudentId] = useState("");
   const [studentsLoading, setStudentsLoading] = useState(false);
 
+  const [courses, setCourses] = useState([]);
+
   const {
     fetchExamSchedules, fetchExamStats, createExamSchedule, updateExamSchedule, deleteExamSchedule,
-    fetchExamStudents, fetchAvailableStudents, addStudentToExam, removeStudentFromExam, updateStudentExamStatus, setStudentExamEnabled
+    fetchExamStudents, fetchAvailableStudents, addStudentToExam, removeStudentFromExam, updateStudentExamStatus, setStudentExamEnabled, fetchCourses
   } = useFuncion();
+
+
+  useEffect(() => {
+    const loadCourses = async () => {
+      const parametros = { page: 1, limit: 20, search: '' }; // ✅ con ":"
+      const data = await fetchCourses(parametros); // le pasas parámetros
+      setCourses(data);
+    };
+    loadCourses();
+  }, [fetchCourses]);
+
 
   // Opciones de CURSO para el select del filtro
   const courseOptions = useMemo(() => {
@@ -155,6 +168,7 @@ export default function ScheduleManager() {
     if (!validateForm()) return;
     setSubmitting(true);
     try {
+      console.log(formData)
       await createExamSchedule(formData);
       setShowAddModal(false);
       setFormData({ fecha_examen: "", hora_inicio: "", hora_fin: "", cupos_disponibles: 20 });
@@ -288,6 +302,7 @@ export default function ScheduleManager() {
           onChange={handleFormChange}
           onSubmit={handleSubmit}
           onClose={() => { setShowAddModal(false); setFormData({ fecha_examen: "", hora_inicio: "", hora_fin: "", cupos_disponibles: 20 }); setFormErrors({}); }}
+          course={courses.courses}
         />
       )}
 
