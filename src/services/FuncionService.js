@@ -620,6 +620,8 @@ export const funcionService = {
         body: JSON.stringify({ habilitado })
       }
     );
+
+    console.log(examId, studentId, habilitado)
     return handleResponse(res); // que lance si !ok
   },
 

@@ -1,23 +1,23 @@
 import React from "react";
 
 
-function formatTime(t){return new Date(`2000-01-01T${t}`).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});}
-function formatDate(d){return new Date(d).toLocaleDateString('es-ES',{weekday:'long',year:'numeric',month:'long',day:'numeric'});}
-const color = (e)=>({agendado:"#2196F3",confirmado:"#4CAF50",cancelado:"#f44336",completado:"#9C27B0"}[e]||"#6c757d");
+function formatTime(t) { return new Date(`2000-01-01T${t}`).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); }
+function formatDate(d) { return new Date(d).toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }); }
+const color = (e) => ({ agendado: "#2196F3", confirmado: "#4CAF50", cancelado: "#f44336", completado: "#9C27B0" }[e] || "#6c757d");
 
 // helpers para búsqueda
-const normalize = (s="") => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const normalize = (s = "") => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const matches = (student, q) => {
   if (!q) return true;
   const n = normalize(q);
   return (
-    normalize(`${student.nombres||""} ${student.apellidos||""}`).includes(n) ||
-    normalize(student.email||"").includes(n)
+    normalize(`${student.nombres || ""} ${student.apellidos || ""}`).includes(n) ||
+    normalize(student.email || "").includes(n)
   );
 };
 
 export default function StudentsModal({
-  exam, students, loading, onClose, onShowAddStudent, onUpdateStatus, onRemove
+  exam, students, loading, onClose, onShowAddStudent, onUpdateStatus, onRemove, onToggleEnable
 }) {
   const [searchStudent, setSearchStudent] = React.useState("");
 
@@ -49,7 +49,7 @@ export default function StudentsModal({
               type="text"
               placeholder="🔎 Buscar por nombre o correo..."
               value={searchStudent}
-              onChange={(e)=>setSearchStudent(e.target.value)}
+              onChange={(e) => setSearchStudent(e.target.value)}
               disabled={loading || !students?.length}
               style={{
                 width: "94%",
@@ -61,8 +61,8 @@ export default function StudentsModal({
                 outline: "none",
                 background: loading ? "#f3f4f6" : "white"
               }}
-              onFocus={(e)=> e.target.style.borderColor="#4CAF50"}
-              onBlur={(e)=> e.target.style.borderColor="#e9ecef"}
+              onFocus={(e) => e.target.style.borderColor = "#4CAF50"}
+              onBlur={(e) => e.target.style.borderColor = "#e9ecef"}
             />
             {searchStudent && (
               <button
@@ -114,8 +114,9 @@ export default function StudentsModal({
               <thead>
                 <tr style={{ background: "#f8f9fa" }}>
                   <th style={{ padding: 12, textAlign: "left", fontWeight: 600, color: "#2c3e50" }}>Estudiante</th>
-                  <th style={{ padding: 12, textAlign: "center", fontWeight: 600, color: "#2c3e50" }}>Estado</th>
+                  {/* <th style={{ padding: 12, textAlign: "center", fontWeight: 600, color: "#2c3e50" }}>Estado</th> */}
                   <th style={{ padding: 12, textAlign: "center", fontWeight: 600, color: "#2c3e50" }}>Fecha Agendamiento</th>
+                  <th style={{ padding: 12, textAlign: "center", fontWeight: 600, color: "#2c3e50" }}>Habilitar</th>
                   <th style={{ padding: 12, textAlign: "center", fontWeight: 600, color: "#2c3e50" }}>Acciones</th>
                 </tr>
               </thead>
@@ -134,7 +135,7 @@ export default function StudentsModal({
                       </div>
                     </td>
 
-                    <td style={{ padding: 12, textAlign: "center" }}>
+                    {/* <td style={{ padding: 12, textAlign: "center" }}>
                       <select
                         value={s.estado || "agendado"}
                         onChange={(e) => onUpdateStatus(s.id, e.target.value)}
@@ -145,10 +146,40 @@ export default function StudentsModal({
                         <option value="cancelado">Cancelado</option>
                         <option value="completado">Completado</option>
                       </select>
-                    </td>
+                    </td> */}
 
                     <td style={{ padding: 12, textAlign: "center", color: "#6c757d", fontSize: 14 }}>
                       {s.fecha_agendamiento ? new Date(s.fecha_agendamiento).toLocaleDateString() : "—"}
+                    </td>
+                    <td style={{ padding: 12, textAlign: "center" }}>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: loading ? "not-allowed" : "pointer" }}>
+                        <input
+                          type="checkbox"
+                          checked={!!s.habilitado}
+                          onChange={(e) => onToggleEnable?.(s.id, e.target.checked)}
+                          disabled={loading}
+                          style={{ width: 16, height: 16, cursor: loading ? "not-allowed" : "pointer" }}
+                          title={s.habilitado ? "Deshabilitar" : "Habilitar"}
+                        />
+                        {console.log(s)}
+                        <span style={{
+                          fontSize: 12,
+                          fontWeight: 700,
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          border: "1px solid",
+                          borderColor: s.habilitado ? "#10b981" : "#d1d5db",
+                          color: s.habilitado ? "#065f46" : "#6b7280",
+                          background: s.habilitado ? "#d1fae5" : "#f9fafb"
+                        }}>
+                          {s.habilitado ? "Habilitado" : "No habilitado"}
+                        </span>
+                      </label>
+                      {s.fecha_habilitacion && (
+                        <div style={{ marginTop: 4, fontSize: 11, color: "#9ca3af" }}>
+                          {new Date(s.fecha_habilitacion).toLocaleString()}
+                        </div>
+                      )}
                     </td>
 
                     <td style={{ padding: 12, textAlign: "center" }}>
@@ -156,8 +187,8 @@ export default function StudentsModal({
                         onClick={() => onRemove(s.id)}
                         disabled={loading}
                         style={{ background: "none", border: "1px solid #f44336", color: "#f44336", padding: "4px 8px", borderRadius: 4, cursor: loading ? "not-allowed" : "pointer", fontSize: 11 }}
-                        onMouseOver={(e)=>{ if(!loading) e.target.style.background="#f4433620"; }}
-                        onMouseOut={(e)=>{ e.target.style.background="none"; }}
+                        onMouseOver={(e) => { if (!loading) e.target.style.background = "#f4433620"; }}
+                        onMouseOut={(e) => { e.target.style.background = "none"; }}
                       >
                         Remover
                       </button>

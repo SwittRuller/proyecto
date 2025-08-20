@@ -104,6 +104,22 @@ export default function ScheduleManager() {
     try { setExamStats(await fetchExamStats()); } catch (e) { console.error(e); }
   }, [fetchExamStats]);
 
+  const handleToggleEnable = async (studentId, nextEnabled) => {
+    setStudentsLoading(true);
+    try {
+      await setStudentExamEnabled(selectedExam.id, studentId, nextEnabled);
+      // refrescamos la lista del modal
+      setExamStudents(await fetchExamStudents(selectedExam.id) || []);
+      // refrescamos stats/lista si quieres:
+      await loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
+      await loadExamStats();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setStudentsLoading(false);
+    }
+  };
+
   useEffect(() => { loadExamStats(); loadExams(1, "", "", "", "", "", ""); }, [loadExamStats, loadExams]);
 
   // Resetea a página 1 cuando cambia cualquier filtro
@@ -284,6 +300,7 @@ export default function ScheduleManager() {
           onShowAddStudent={handleShowAddStudent}
           onUpdateStatus={handleUpdateStudentStatus}
           onRemove={handleRemoveStudent}
+          onToggleEnable={handleToggleEnable}   // << nuevo
         />
       )}
 
