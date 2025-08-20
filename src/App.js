@@ -14,12 +14,10 @@ import Login from './pages/Login';
 import VerRecurso from './pages/verRecurso';
 import CursoDetalle from './pages/CursoDetalle';
 import ComponenteTareas from './pages/ComponenteTareas';
-import Examen from './pages/Examen'; // 👈 NUEVO 
-import ResolverTarea from "./pages/tareas/ResolverTarea";// 👈 NUEVO
-import AgendarExamen from "./pages/AgendarExamen";// 👈 NUEVO
-import ModuloRecursos from "./pages/ModuloRecursos"
-
-
+import Examen from './pages/Examen';                 // ✅ Examen dentro de curso
+import ResolverTarea from "./pages/tareas/ResolverTarea";
+import AgendarExamen from "./pages/AgendarExamen";   // ✅ Agendar dentro de curso
+import ModuloRecursos from "./pages/ModuloRecursos";
 
 // Admin
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -52,47 +50,14 @@ const App = () => {
 
                 <Route
                   path="/ayuda"
-                  element={<ProtectedRoute>
-                    <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-                      <h1>🆘 Página de Ayuda</h1>
-                      <p>Aquí encontrarás información de ayuda...</p>
-                    </div>
-                  </ProtectedRoute>}
-                />
-
-                <Route
-                  path="/niveles"
-                  element={<ProtectedRoute>
-                    <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-                      <h1>📈 Niveles</h1>
-                      <p>Información sobre niveles...</p>
-                    </div>
-                  </ProtectedRoute>}
-                />
-
-                <Route
-                  path="/progreso"
-                  element={<ProtectedRoute>
-                    <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-                      <h1>📊 Progreso</h1>
-                      <p>Tu progreso académico...</p>
-                    </div>
-                  </ProtectedRoute>}
-                />
-
-                <Route
-                  path="/Examen"
-                  element={<ProtectedRoute> <AgendarExamen /></ProtectedRoute>}
-                />
-
-                <Route
-                  path="/examen"
-                  element={<ProtectedRoute>
-                    <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-                      <h1>📝 Examen</h1>
-                      <p>Aquí podrás rendir tus exámenes.</p>
-                    </div>
-                  </ProtectedRoute>}
+                  element={
+                    <ProtectedRoute>
+                      <div style={{ padding: '40px 20px', textAlign: 'center' }}>
+                        <h1>🆘 Página de Ayuda</h1>
+                        <p>Aquí encontrarás información de ayuda...</p>
+                      </div>
+                    </ProtectedRoute>
+                  }
                 />
 
                 <Route
@@ -106,12 +71,25 @@ const App = () => {
                   element={<ProtectedRoute><CursoDetalle /></ProtectedRoute>}
                 />
 
+                {/* ✅ Examen solo dentro de un curso */}
+                <Route
+                  path="/curso/:codigoCurso/examen"
+                  element={<ProtectedRoute><Examen /></ProtectedRoute>}
+                />
+
+                {/* ✅ Agendar examen solo dentro de un curso */}
+                <Route
+                  path="/curso/:codigoCurso/examen/agendar"
+                  element={<ProtectedRoute><AgendarExamen /></ProtectedRoute>}
+                />
+
                 {/* Tareas de un componente */}
                 <Route
                   path="/curso/:codigoCurso/tarea/:structureId"
                   element={<ProtectedRoute><ComponenteTareas /></ProtectedRoute>}
                 />
-                {/* Resolver Tareas*/}
+
+                {/* Resolver Tareas */}
                 <Route
                   path="/curso/:codigoCurso/tarea/:tareaId/resolver"
                   element={<ProtectedRoute><ResolverTarea /></ProtectedRoute>}
@@ -121,63 +99,56 @@ const App = () => {
                   path="/curso/:codigoCurso/modulo/:moduloId/recursos"
                   element={<ProtectedRoute><ModuloRecursos /></ProtectedRoute>}
                 />
+
                 {/* Admin */}
                 <Route
                   path="/admin"
                   element={<ProtectedRoute><AdminRoute><AdminDashboard /></AdminRoute></ProtectedRoute>}
                 />
-
                 <Route
                   path="/admin/usuarios"
                   element={<ProtectedRoute><AdminRoute><AdminUsuarios /></AdminRoute></ProtectedRoute>}
                 />
-
                 <Route
                   path="/admin/cursos"
                   element={<ProtectedRoute><AdminRoute><AdminCursos /></AdminRoute></ProtectedRoute>}
                 />
-
                 <Route
                   path="/admin/cursos/:cursoId/gestionar"
                   element={<ProtectedRoute><AdminRoute><GestionarCurso /></AdminRoute></ProtectedRoute>}
                 />
-
                 <Route
                   path="/admin/docentes"
                   element={<ProtectedRoute><AdminRoute><AdminDocentes /></AdminRoute></ProtectedRoute>}
                 />
-
                 <Route
                   path="/admin/estudiantes"
                   element={<ProtectedRoute><AdminRoute><AdminEstudiantes /></AdminRoute></ProtectedRoute>}
                 />
-
                 <Route
                   path="/admin/reportes"
                   element={<ProtectedRoute><AdminRoute><AdminReportes /></AdminRoute></ProtectedRoute>}
                 />
-
                 <Route
                   path="/admin/configuracion"
                   element={<ProtectedRoute><AdminRoute><AdminConfiguracion /></AdminRoute></ProtectedRoute>}
                 />
-
                 <Route
                   path="/admin/examenes"
                   element={<ProtectedRoute><AdminRoute><AdminExamenes /></AdminRoute></ProtectedRoute>}
                 />
-                <Route path="/agendar-examen" 
-                element={<ProtectedRoute><AgendarExamen/></ProtectedRoute>} />
 
                 {/* 404 */}
                 <Route
                   path="*"
-                  element={<ProtectedRoute>
-                    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', flexDirection: 'column' }}>
-                      <h1>404 - Página no encontrada</h1>
-                      <p>La página que buscas no existe.</p>
-                    </div>
-                  </ProtectedRoute>}
+                  element={
+                    <ProtectedRoute>
+                      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', flexDirection: 'column' }}>
+                        <h1>404 - Página no encontrada</h1>
+                        <p>La página que buscas no existe.</p>
+                      </div>
+                    </ProtectedRoute>
+                  }
                 />
               </Routes>
 
@@ -191,4 +162,4 @@ const App = () => {
   )
 }
 
-export default App
+export default App;
