@@ -140,36 +140,6 @@ export default function TareasModal({ open, onClose, tarea, actividades = [], on
             </div>
           )}
         </div>
-
-        {/* Acciones */}
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 16 }}>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              padding: "10px 18px", border: "2px solid #e9ecef", borderRadius: 10,
-              background: "white", color: "#6c757d", cursor: "pointer", fontSize: 15, fontWeight: 600
-            }}
-          >
-            Cancelar
-          </button>
-
-          <button
-            ref={startBtnRef}
-            type="button"
-            onClick={onStart}
-            disabled={actividades.length === 0}
-            title={actividades.length === 0 ? "Aún no hay actividades" : "Comenzar la tarea"}
-            style={{
-              padding: "10px 18px", border: "none", borderRadius: 10,
-              background: actividades.length === 0 ? "#a5b4fc" : "linear-gradient(135deg, #2563eb, #1e40af)",
-              color: "white", cursor: actividades.length === 0 ? "not-allowed" : "pointer",
-              fontSize: 15, fontWeight: 700
-            }}
-          >
-            ¿Empezamos?
-          </button>
-        </div>
       </div>
 
       <style>{`
