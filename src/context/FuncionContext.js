@@ -13,7 +13,7 @@ export const FuncionProvider = ({ children }) => {
   const [utmCoins, setUTMCoins] = useState(null);
   const [studentStreak, setStudentStreak] = useState(null);
   const [progressLoading, setProgressLoading] = useState(false);
-
+  const [taskSubmissions, setTaskSubmissions] = useState({});
 
   // === FUNCIONES EXISTENTES ===
 
@@ -746,8 +746,16 @@ export const FuncionProvider = ({ children }) => {
   };
 
   const getTaskSubmission = async (courseId, tareaId) => {
-    return await funcionService.getTaskSubmission(courseId, tareaId);
+    const data = await funcionService.getTaskSubmission(courseId, tareaId);
+    setTaskSubmissions(prev => ({
+      ...prev,
+      [courseId]: { ...(prev[courseId] || {}), [tareaId]: data }
+    }));
+    return data;
   };
+
+  const getCachedTaskSubmission = (courseId, tareaId) =>
+    taskSubmissions?.[courseId]?.[tareaId] ?? null;
 
 
   return (
@@ -893,6 +901,9 @@ export const FuncionProvider = ({ children }) => {
       getCourseExamsWithQuestions,
       setStudentExamEnabled,
       getTaskSubmission,
+      getTaskSubmission,
+      getCachedTaskSubmission,
+      taskSubmissions,
 
     }}>
       {children}
