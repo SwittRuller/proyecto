@@ -16,6 +16,7 @@ import CursoDetalle from './pages/CursoDetalle';
 import ComponenteTareas from './pages/ComponenteTareas';
 import Examen from './pages/Examen'; // 👈 NUEVO 
 import ResolverTarea from "./pages/tareas/ResolverTarea";// 👈 NUEVO
+import AgendarExamen from "./pages/AgendarExamen";// 👈 NUEVO
 
 
 // Admin
@@ -79,7 +80,7 @@ const App = () => {
 
                 <Route
                   path="/Examen"
-                  element={<ProtectedRoute> <Examen /></ProtectedRoute>}
+                  element={<ProtectedRoute> <AgendarExamen /></ProtectedRoute>}
                 />
 
                 <Route
@@ -159,6 +160,8 @@ const App = () => {
                   path="/admin/examenes"
                   element={<ProtectedRoute><AdminRoute><AdminExamenes /></AdminRoute></ProtectedRoute>}
                 />
+                <Route path="/agendar-examen" 
+                element={<ProtectedRoute><AgendarExamen/></ProtectedRoute>} />
 
                 {/* 404 */}
                 <Route
