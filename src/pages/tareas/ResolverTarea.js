@@ -135,9 +135,13 @@ export default function ResolverTarea() {
       const tipo = r?.meta?.tipo_pregunta || a?.tipo_pregunta || a?.tipo || "pregunta";
       const rawAnswer = r?.answer ?? null;
       const respuesta = normalizeAnswerByType(tipo, rawAnswer);
+      const rawId = a.estructura_pregunta_id ?? a.id;
+      const actividad_id =
+        typeof rawId === 'number' ? rawId :
+          (Number.isFinite(Number(rawId)) ? Number(rawId) : String(rawId));
 
       return {
-        actividad_id: Number(a.id),
+        actividad_id,
         tipo_pregunta: tipo,
         respuesta,
         puntos: r?.meta?.puntos ?? a?.puntos ?? 1,
