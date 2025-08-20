@@ -80,9 +80,11 @@
 
 /* Header simplificado */
 .page-header {
-  margin-bottom: 1rem;   /* antes 2rem */
+  margin-bottom: 1rem;
+  /* antes 2rem */
   text-align: center;
-  padding: 1.25rem 0;    /* antes 2rem */
+  padding: 1.25rem 0;
+  /* antes 2rem */
 }
 
 
@@ -313,11 +315,15 @@
 .toolbar {
   display: flex;
   flex-direction: column;
-  gap: 1rem;            /* antes 1.5rem */
-  margin-bottom: 1rem;  /* antes 2rem */
-  padding: 1rem;        /* antes 1.5rem */
+  gap: 1rem;
+  /* antes 1.5rem */
+  margin-bottom: 1rem;
+  /* antes 2rem */
+  padding: 1rem;
+  /* antes 1.5rem */
   background: white;
-  border-radius: 14px;  /* sutil ajuste */
+  border-radius: 14px;
+  /* sutil ajuste */
   box-shadow: 0 3px 14px var(--sombra-suave);
 }
 
@@ -487,7 +493,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 24px;
   margin-bottom: 32px;
-  justify-items: stretch; /* las cards ocupan la columna */
+  justify-items: stretch;
+  /* las cards ocupan la columna */
 }
 
 /* Si hay solo 1 card, céntrala y limita el ancho para que no se vea gigante */
@@ -1145,6 +1152,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  margin-top: 12px;
 }
 
 .price {
@@ -1187,6 +1195,26 @@
   z-index: 2;
 }
 
+.course-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    /* espacio entre el estado y el grupo de botones */
+  }
+
+  .course-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    /* espacio entre "Visualizar" y "Configurar" */
+  }
+
+  /* Opcional: uniformar tamaño de los 2 botones */
+  .course-actions .enroll-btn {
+    min-width: 130px;
+  }
+
 /* Responsive */
 @media (max-width: 1024px) {
   .toolbar-actions {
@@ -1211,7 +1239,8 @@
 
 @media (max-width: 900px) {
   .courses-grid {
-    grid-template-columns: 1fr; /* una sola columna en pantallas pequeñas */
+    grid-template-columns: 1fr;
+    /* una sola columna en pantallas pequeñas */
   }
 }
 
@@ -1405,13 +1434,6 @@
   .courses-container {
     padding: 0 15px;
   }
-
-  .course-footer {
-    flex-direction: column;
-    gap: 12px;
-    align-items: stretch;
-  }
-
   .enroll-btn {
     width: 100%;
     padding: 14px;

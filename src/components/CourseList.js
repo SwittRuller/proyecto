@@ -358,15 +358,25 @@ const CourseList = () => {
                       <div className="course-footer">
                         <div className="course-status">
                           <span className={`status-indicator ${course.active ? 'active' : 'inactive'}`}>
-                            {course.active ? 'Activo' : 'Inactivo'}
+                            {course.active ? 'ACTIVO' : 'INACTIVO'}
                           </span>
                         </div>
-                        <Link to="/admin">
-                          <button className="enroll-btn admin-btn">Configurar</button>
-                        </Link>
 
+                        {/* Botones alineados en fila */}
+                        <div className="course-actions">
+                          <button
+                            className="enroll-btn admin-btn"
+                            onClick={() => navigate(`/curso/${course.code}`)}
+                          >
+                            Visualizar
+                          </button>
 
+                          <Link to="/admin">
+                            <button className="enroll-btn admin-btn">Configurar</button>
+                          </Link>
+                        </div>
                       </div>
+
                     </>
                   )}
 
