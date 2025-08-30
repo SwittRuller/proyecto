@@ -125,6 +125,11 @@ export const CourseStructureProvider = ({ children }) => {
     return await CourseStructureService.createQuestion(data);
   };
 
+  // helper: convierte "/uploads/..." a URL absoluta si hace falta
+  const toAbsoluteUrl = (url) => {
+    return CourseStructureService.toAbsoluteUrl(url);
+  };
+
   const createGame = async (data) => {
     return await CourseStructureService.createGame(data);
   };
@@ -194,6 +199,7 @@ export const CourseStructureProvider = ({ children }) => {
     deleteGame,
     updateQuestion,
     updateGame,
+    toAbsoluteUrl,
   }
 
   return <CourseStructureContext.Provider value={contextValue}>{children}</CourseStructureContext.Provider>

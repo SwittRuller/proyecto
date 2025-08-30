@@ -187,6 +187,7 @@ export default function AgendarExamen() {
       {/* HORARIOS del curso */}
       {course && (
         <section style={{ background: "white", padding: 16, borderRadius: 12, marginBottom: 16, border: "1px solid #e5e7eb" }}>
+          {console.log(schedules)}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <h3 style={{ margin: 0 }}>Horarios disponibles</h3>
             {toast && <span style={{ color: "#16a34a", fontWeight: 600 }}>{toast}</span>}

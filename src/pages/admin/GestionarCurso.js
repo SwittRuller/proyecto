@@ -362,6 +362,7 @@ const GestionarCurso = () => {
     updateGame,
     deleteQuestion,
     deleteGame,
+    toAbsoluteUrl,
   } = useCourseStructure()
 
   const { canHaveContent, contentTypesLoading } = useFuncion()
@@ -987,6 +988,7 @@ const GestionarCurso = () => {
         selectedQuestion={selectedItem}
         parentId={selectedParent?.id}
         onSwitchToAI={() => { setShowQuestionsModal(false); setShowAIQuestionsModal(true) }}
+        toAbsoluteUrlA={toAbsoluteUrl}
       />
 
       <AIActivityQuestionsModal

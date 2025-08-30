@@ -14,6 +14,7 @@ const getHeaders = () => {
   }
 }
 
+
 // Función helper para manejar respuestas
 const handleResponse = async (response) => {
   if (!response.ok) {
@@ -72,6 +73,13 @@ class CourseStructureService {
       throw error
     }
   }
+
+  static toAbsoluteUrl = (url) => {
+    if (!url) return "";
+    if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("blob:")) return url;
+    // si viene como "/uploads/...", anteponer API_BASE_URL
+    return `${API_BASE_URL}${url}`;
+  };
 
   // Obtener estructura completa de un curso
   static async getCourseStructure(courseId) {
@@ -610,21 +618,85 @@ class CourseStructureService {
 
   /** Crear una pregunta (manual o IA) */
   static async createQuestion(questionData) {
-    const { estructura_id, ...payload } = questionData
+    const {
+      estructura_id,
+      media_file,
+      media_type,
+      media_alt,
+      media_caption,
+      ...payload
+    } = questionData;
+
+    const token = localStorage.getItem("token");
+    const url = `${API_BASE_URL}/api/admin/structure/${estructura_id}/questions`;
+
+    // Logs útiles
+    console.log("[Service.createQuestion] hasFile:", !!media_file, "media_type:", media_type);
+
     try {
-      console.log("➕ Creando pregunta en estructura:", estructura_id, payload)
-      const data = await authenticatedRequest(
-        `/api/admin/structure/${estructura_id}/questions`,
-        {
+      // === Con archivo → multipart/form-data (NO poner Content-Type)
+      if (media_file && typeof window !== "undefined") {
+        const form = new FormData();
+        form.append("pregunta", payload.pregunta || "");
+        form.append("tipo_pregunta", payload.tipo_pregunta || "respuesta_corta");
+        form.append("opciones", JSON.stringify(payload.opciones || {}));
+        form.append("respuesta_correcta", JSON.stringify(payload.respuesta_correcta || {}));
+        form.append("explicacion", payload.explicacion ?? "");
+        form.append("nivel_dificultad", payload.nivel_dificultad || "medio");
+        form.append("puntos", String(payload.puntos ?? 1));
+        form.append("tiempo_limite_segundos", payload.tiempo_limite_segundos != null ? String(payload.tiempo_limite_segundos) : "");
+        form.append("activo", String(payload.activo ?? true));
+        form.append("ia", String(payload.ia ?? false));
+
+        if (media_type) form.append("media_type", media_type);
+        if (media_alt != null) form.append("media_alt", media_alt);
+        if (media_caption != null) form.append("media_caption", media_caption);
+        // importante: incluir nombre explícito
+        form.append("media_file", media_file, media_file.name);
+
+        console.log("[Service.createQuestion] Enviando multipart con archivo:", {
+          name: media_file.name, type: media_file.type, size: media_file.size
+        });
+
+        const response = await fetch(url, {
           method: "POST",
-          body: JSON.stringify(payload),
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "x-api-key": API_KEY
+            // ⛔ NO Content-Type aquí, el navegador lo setea con boundary
+          },
+          body: form
+        });
+
+        if (!response.ok) {
+          const txt = await response.text().catch(() => "");
+          throw new Error(`HTTP ${response.status}${txt ? ` - ${txt}` : ""}`);
         }
-      )
-      console.log("✅ Pregunta creada exitosamente")
-      return data
+        const ct = response.headers.get("content-type") || "";
+        return ct.includes("application/json") ? response.json() : response.text();
+      }
+
+      // === Sin archivo → JSON
+      console.log("[Service.createQuestion] Enviando JSON (sin archivo).");
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "x-api-key": API_KEY,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        const txt = await response.text().catch(() => "");
+        throw new Error(`HTTP ${response.status}${txt ? ` - ${txt}` : ""}`);
+      }
+      const ct = response.headers.get("content-type") || "";
+      return ct.includes("application/json") ? response.json() : response.text();
     } catch (error) {
-      console.error("❌ Error creando pregunta:", error)
-      throw error
+      console.error("Error en CourseStructureService.createQuestion:", error);
+      throw error;
     }
   }
 
@@ -680,14 +752,60 @@ class CourseStructureService {
 
   // === NUEVOS MÉTODOS PARA PREGUNTAS ===
 
-  static async updateQuestion(questionId, questionData) {
-    console.log("🔄 Actualizando pregunta:", questionId, questionData)
-    const data = await authenticatedRequest(`/api/admin/questions/${questionId}`, {
+  static async updateQuestion(questionId, data) {
+    const {
+      media_file,
+      media_type,
+      media_alt,
+      media_caption,
+      remove_media,
+      ...payload
+    } = data;
+
+    const token = localStorage.getItem("token");
+    const url = `${API_BASE_URL}/api/admin/questions/${questionId}`;
+
+    // Con archivo nuevo → multipart
+    if (media_file && typeof window !== "undefined") {
+      const form = new FormData();
+      Object.entries(payload).forEach(([k, v]) => {
+        if (v === undefined || v === null) return;
+        if (k === "opciones" || k === "respuesta_correcta") {
+          form.append(k, JSON.stringify(v));
+        } else {
+          form.append(k, String(v));
+        }
+      });
+      if (media_type) form.append("media_type", media_type);
+      if (media_alt != null) form.append("media_alt", media_alt);
+      if (media_caption != null) form.append("media_caption", media_caption);
+      if (remove_media != null) form.append("remove_media", String(remove_media));
+      form.append("media_file", media_file, media_file.name);
+
+      const resp = await fetch(url, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "x-api-key": API_KEY,
+        },
+        body: form
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return resp.json();
+    }
+
+    // Sin archivo → JSON (puede traer remove_media: true)
+    const resp = await fetch(url, {
       method: "PUT",
-      body: JSON.stringify(questionData),
-    })
-    console.log("✅ Pregunta actualizada exitosamente")
-    return data
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "x-api-key": API_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ ...payload, remove_media })
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return resp.json();
   }
 
   // === NUEVOS MÉTODOS PARA JUEGOS ===

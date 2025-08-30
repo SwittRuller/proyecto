@@ -8,7 +8,8 @@ export default function ActivityQuestionsModal({
   onSubmit,
   parentId,
   selectedQuestion,
-  onSwitchToAI
+  onSwitchToAI,
+  toAbsoluteUrlA
 }) {
   const [pregunta, setPregunta] = useState("");
   const [tipo, setTipo] = useState("respuesta_corta");
@@ -17,6 +18,7 @@ export default function ActivityQuestionsModal({
   const [nivel, setNivel] = useState("medio");
   const [puntos, setPuntos] = useState(1);
   const [tiempo, setTiempo] = useState("");
+  const [mediaRemoved, setMediaRemoved] = useState(false);
 
   // === NUEVO: Adjuntos ===
   const [mediaType, setMediaType] = useState("");            // '', 'image', 'audio'
@@ -44,6 +46,9 @@ export default function ActivityQuestionsModal({
     respuestasCorrectas: [""]
   });
 
+
+  const getQuestionMedia = (q) => q?.media || q?.opciones?.media || null;
+
   const loadQuestionData = useCallback((question) => {
     setPregunta(question.nombre || "");
     setTipo(question.tipo_pregunta || "respuesta_corta");
@@ -54,15 +59,27 @@ export default function ActivityQuestionsModal({
       question.tiempo_limite_segundos != null ? String(question.tiempo_limite_segundos) : ""
     );
 
-    // === NUEVO: Adjuntos (cargar si existieran en edición) ===
-    if (question.media?.type) {
-      setMediaType(question.media.type);           // 'image' | 'audio'
-      setMediaAlt(question.media.alt || "");
-      setMediaCaption(question.media.caption || "");
-      // Si viniera una URL pública, podrías previsualizarla:
-      if (question.media.url) setMediaPreview(question.media.url);
+    // === NUEVO: leer media desde opciones.media o question.media
+    const m = getQuestionMedia(question);
+    if (m?.type) {
+      setMediaType(m.type); // 'image' | 'audio'
+      setMediaAlt(m.alt || "");
+      setMediaCaption(m.caption || "");
+      if (m.url) {
+        // ✅ Corregir el nombre de la función
+        const abs = toAbsoluteUrlA(m.url); // Era: toAbsoluteUrlA
+
+        console.log("Hola: " + abs);
+        // importante: esto NO es blob URL, así que no se debe revocar
+        setMediaPreview(abs);
+      } else {
+        setMediaPreview("");
+      }
+      setMediaFile(null); // al editar mostramos lo existente, sin archivo nuevo aún
+      setMediaRemoved(false);
     } else {
-      clearMedia(); // limpia por si acaso
+      clearMedia();
+      setMediaRemoved(false);
     }
 
     setTimeout(() => {
@@ -80,6 +97,7 @@ export default function ActivityQuestionsModal({
     setTiempo("");
     resetTipoSpecificFields();
     clearMedia(); // === NUEVO
+    setMediaRemoved(false);
   }, []);
 
   useEffect(() => {
@@ -88,6 +106,7 @@ export default function ActivityQuestionsModal({
       return;
     }
     if (selectedQuestion) {
+      console.log("Hola? :" + JSON.stringify(selectedQuestion))
       loadQuestionData(selectedQuestion);
     } else {
       resetForm();
@@ -208,17 +227,31 @@ export default function ActivityQuestionsModal({
     setMediaCaption("");
   };
 
+  const handleRemoveMediaClick = () => {
+    // Indica intención de quitar adjunto existente
+    setMediaRemoved(true);
+    clearMedia();
+  };
+
   const handlePickMedia = (file) => {
-    // Solo prepara preview y estado. NO sube nada.
-    if (!file) {
-      clearMedia();
+    if (!file) { clearMedia(); return; }
+
+    const mime = (file.type || "").toLowerCase();
+    const isImg = mime.startsWith("image/");
+    const isAud = mime.startsWith("audio/");
+    if (!isImg && !isAud) {
+      console.warn("[AQM] Archivo no válido. Solo imagen/audio.");
       return;
     }
-    setMediaFile(file);
-    if (mediaPreview && mediaPreview.startsWith("blob:")) {
-      URL.revokeObjectURL(mediaPreview);
+    // Si no hay chip seleccionado o no coincide, lo fijamos al MIME
+    if (!mediaType || (mediaType === "image" && !isImg) || (mediaType === "audio" && !isAud)) {
+      setMediaType(isImg ? "image" : "audio");
     }
+
+    setMediaFile(file);
+    if (mediaPreview && mediaPreview.startsWith("blob:")) URL.revokeObjectURL(mediaPreview);
     setMediaPreview(URL.createObjectURL(file));
+    setMediaRemoved(false);
   };
 
   // Función placeholder para que implementes subida/guardado donde corresponda
@@ -309,7 +342,7 @@ export default function ActivityQuestionsModal({
       case "ordenamiento":
         opcionesFinales = { opciones: opcionesOrdenamiento.map(o => ({ texto: o.texto, id: o.id })) };
         respuestaCorrectaFinal = {
-          orden_correcto: opcionesOrdenamiento.sort((a, b) => a.orden - b.orden).map(o => o.id)
+          orden_correcto: [...opcionesOrdenamiento].sort((a, b) => a.orden - b.orden).map(o => o.id)
         };
         break;
       case "emparejamiento":
@@ -333,22 +366,17 @@ export default function ActivityQuestionsModal({
         break;
     }
 
-    // === NUEVO: Adjuntos – solo metadatos (no sube nada)
-    const mediaMeta =
-      mediaType && (mediaFile || mediaPreview)
-        ? {
-            media: {
-              type: mediaType,                                // 'image' | 'audio'
-              name: mediaFile?.name || null,
-              size: mediaFile?.size || null,
-              mime: mediaFile?.type || null,
-              alt: mediaAlt || null,                          // solo para imagen
-              caption: mediaCaption || null,
-              // Si luego implementas uploadMediaPlaceholder, podrás incluir:
-              // url: 'https://...' (cuando subas)
-            }
-          }
-        : {};
+    if (!mediaFile && mediaType && mediaPreview && !mediaRemoved) {
+      opcionesFinales = {
+        ...opcionesFinales,
+        media: {
+          type: mediaType,
+          alt: mediaAlt || null,
+          caption: mediaCaption || null,
+          url: mediaPreview
+        }
+      };
+    }
 
     const payload = {
       ...(selectedQuestion && { id: selectedQuestion.id }),
@@ -362,9 +390,19 @@ export default function ActivityQuestionsModal({
       puntos,
       tiempo_limite_segundos: tiempo ? Number(tiempo) : null,
       activo: true,
-      ...mediaMeta
+
+      // Campos específicos para multipart (el service los detecta)
+      media_type: mediaType || null,
+      media_alt: mediaAlt || "",
+      media_caption: mediaCaption || "",
+      media_file: mediaFile || null,
+      remove_media: mediaRemoved && !mediaFile
     };
 
+    console.log("[AQM] UPDATE payload",
+      { mediaType, hasFile: !!mediaFile, remove_media: payload.remove_media, mime: mediaFile?.type, name: mediaFile?.name },
+      payload
+    );
     onSubmit(payload);
     onClose();
   };
@@ -606,20 +644,18 @@ export default function ActivityQuestionsModal({
               <button
                 type="button"
                 className={`media-chip ${mediaType === "image" ? "active" : ""}`}
-                onClick={() => { if (mediaType !== "image") { clearMedia(); setMediaType("image"); } }}
+                onClick={() => { if (mediaType !== "image") { clearMedia(); setMediaType("image"); setMediaRemoved(false); } }}
               >
                 Imagen
               </button>
               <button
                 type="button"
                 className={`media-chip ${mediaType === "audio" ? "active" : ""}`}
-                onClick={() => { if (mediaType !== "audio") { clearMedia(); setMediaType("audio"); } }}
+                onClick={() => { if (mediaType !== "audio") { clearMedia(); setMediaType("audio"); setMediaRemoved(false); } }}
               >
                 Audio
               </button>
-              <button type="button" className="media-chip ghost" onClick={clearMedia}>
-                Quitar adjunto
-              </button>
+              <button className="media-chip ghost" onClick={handleRemoveMediaClick}>Quitar adjunto</button>
             </div>
 
             {mediaType === "image" && (
