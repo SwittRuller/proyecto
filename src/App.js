@@ -18,6 +18,7 @@ import Examen from './pages/Examen';                 // ✅ Examen dentro de cur
 import ResolverTarea from "./pages/tareas/ResolverTarea";
 import AgendarExamen from "./pages/AgendarExamen";   // ✅ Agendar dentro de curso
 import ModuloRecursos from "./pages/ModuloRecursos";
+import Ayuda from './pages/Ayuda';
 
 // Admin
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -48,18 +49,18 @@ const App = () => {
                   element={<ProtectedRoute><Home /></ProtectedRoute>}
                 />
 
+                {/* Ayuda global */}
                 <Route
                   path="/ayuda"
-                  element={
-                    <ProtectedRoute>
-                      <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-                        <h1>🆘 Página de Ayuda</h1>
-                        <p>Aquí encontrarás información de ayuda...</p>
-                      </div>
-                    </ProtectedRoute>
-                  }
+                  element={<Ayuda />}
                 />
 
+
+                {/* Ayuda dentro del curso */}
+                <Route
+                  path="/curso/:codigoCurso/ayuda"
+                  element={<ProtectedRoute><Ayuda /></ProtectedRoute>}
+                />
                 <Route
                   path="/visualizar"
                   element={<ProtectedRoute><VerRecurso /></ProtectedRoute>}
@@ -79,7 +80,7 @@ const App = () => {
 
                 {/* ✅ Agendar examen solo dentro de un curso */}
                 <Route
-                  path="/curso/:codigoCurso/examen/agendar"
+                  path="/curso/:codigoCurso/agendar-examen"
                   element={<ProtectedRoute><AgendarExamen /></ProtectedRoute>}
                 />
 

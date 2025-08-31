@@ -69,7 +69,6 @@ export default function ActivityQuestionsModal({
         // ✅ Corregir el nombre de la función
         const abs = toAbsoluteUrlA(m.url); // Era: toAbsoluteUrlA
 
-        console.log("Hola: " + abs);
         // importante: esto NO es blob URL, así que no se debe revocar
         setMediaPreview(abs);
       } else {
@@ -106,7 +105,6 @@ export default function ActivityQuestionsModal({
       return;
     }
     if (selectedQuestion) {
-      console.log("Hola? :" + JSON.stringify(selectedQuestion))
       loadQuestionData(selectedQuestion);
     } else {
       resetForm();

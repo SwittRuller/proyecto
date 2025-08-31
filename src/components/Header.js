@@ -10,7 +10,6 @@ const Header = () => {
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isAdminDropdownOpen, setAdminDropdownOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
-  const LinkLogo = LogoProvincial;
   const location = useLocation();
 
   const { user, logout, currentRole, switchRole } = useAuth();
@@ -22,6 +21,9 @@ const Header = () => {
   const toggleDropdown = () => setDropdownOpen(!isDropdownOpen);
   const toggleMenu = () => setMenuOpen(!isMenuOpen);
   const toggleAdminDropdown = () => setAdminDropdownOpen(!isAdminDropdownOpen);
+
+
+
 
   const handleLogout = () => {
     logout();
@@ -68,6 +70,7 @@ const Header = () => {
     };
     return roleColors[roleName.toLowerCase()] || '#6c757d';
   };
+
 
   const shouldShowRoleSelector = () => {
     if (!user?.roles || user.roles.length <= 1) return false;
@@ -119,6 +122,15 @@ const Header = () => {
   const pathParts = location.pathname.split('/').filter(Boolean);
   const inCourse = pathParts[0] === 'curso' && !!pathParts[1];
   const currentCodigoCurso = inCourse ? pathParts[1] : null;
+  const homeHref = inCourse ? `/curso/${currentCodigoCurso}` : '/';
+
+  const helpHref = inCourse ? `/curso/${currentCodigoCurso}/ayuda` : '/ayuda';
+  const isExact = (to) => location.pathname === to;
+  const isUnder = (to) =>
+    location.pathname === to || location.pathname.startsWith(`${to}/`);
+
+  // Alineación (left | center | right)
+  const navAlign = 'left';
 
   return (
     <header className="header">
@@ -129,30 +141,50 @@ const Header = () => {
           </Link>
         </div>
 
-        <div className={`nav-links ${isMobile ? 'mobile' : 'desktop'} ${isMenuOpen ? 'show' : ''}`}>
-          <Link to="/" onClick={handleLinkClick}>Inicio</Link>
-          <Link to="/ayuda" onClick={handleLinkClick}>Ayuda</Link>
+        <div
+          className={`nav-links ${isMobile ? 'mobile' : 'desktop'} ${isMenuOpen ? 'show' : ''} align-${navAlign}`}
+        >
+          <Link
+            to={homeHref}
+            onClick={handleLinkClick}
+            className={`pill-link ${isExact(homeHref) ? 'active' : ''}`}
+          >
+            <span className="pill-label">{inCourse ? 'Autoaprendizaje': 'Inicio'} </span>
+            <span className="pill-underline" />
+          </Link>
+
+          <Link
+            to={helpHref}
+            onClick={handleLinkClick}
+            className={`pill-link ${isUnder(helpHref) ? 'active' : ''}`}
+          >
+            <span className="pill-label">Ayuda</span>
+            <span className="pill-underline" />
+          </Link>
 
           {user && (
             <>
               {inCourse && (
                 <Link
-                  to={`/curso/${currentCodigoCurso}/examen/agendar`}
+                  to={`/curso/${currentCodigoCurso}/agendar-examen`}
                   onClick={handleLinkClick}
+                  className={`pill-link ${isUnder(`/curso/${currentCodigoCurso}/agendar-examen`) ? 'active' : ''}`}
                 >
-                  Agendar Examen
+                  <span className="pill-label">Agendar Examen</span>
+                  <span className="pill-underline" />
                 </Link>
               )}
-              
+
               {inCourse && (
                 <Link
                   to={`/curso/${currentCodigoCurso}/examen`}
                   onClick={handleLinkClick}
+                  className={`pill-link ${isUnder(`/curso/${currentCodigoCurso}/examen`) ? 'active' : ''}`}
                 >
-                  Examen
+                  <span className="pill-label">Examen</span>
+                  <span className="pill-underline" />
                 </Link>
               )}
-
 
               {isAdmin() && (
                 <div className="admin-nav-dropdown" ref={adminDropdownRef}>
