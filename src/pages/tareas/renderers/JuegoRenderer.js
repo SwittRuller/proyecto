@@ -1,3 +1,4 @@
+// src/pages/tareas/renderers/JuegoRenderer.js
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Shuffle, RotateCcw, Clock, Check, X, Image as ImageIcon } from "lucide-react";
 
