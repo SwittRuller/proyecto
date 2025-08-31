@@ -396,11 +396,7 @@ export default function ActivityQuestionsModal({
       media_file: mediaFile || null,
       remove_media: mediaRemoved && !mediaFile
     };
-
-    console.log("[AQM] UPDATE payload",
-      { mediaType, hasFile: !!mediaFile, remove_media: payload.remove_media, mime: mediaFile?.type, name: mediaFile?.name },
-      payload
-    );
+    
     onSubmit(payload);
     onClose();
   };

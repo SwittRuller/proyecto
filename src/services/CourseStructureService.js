@@ -663,7 +663,6 @@ class CourseStructureService {
           headers: {
             Authorization: `Bearer ${token}`,
             "x-api-key": API_KEY
-            // ⛔ NO Content-Type aquí, el navegador lo setea con boundary
           },
           body: form
         });
