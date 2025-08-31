@@ -753,45 +753,82 @@ function CrucigramaLite({ configuracion, tiempoGlobal, instrucciones, onResult }
 }
 
 
-/** ========== SOPA DE LETRAS (TABLERO REAL) ========== */
+/** ========== SOPA DE LETRAS (PREGUNTAS → RESPUESTAS EN TABLERO) ========== */
 function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }) {
-  // Config
-  const rawWords = (configuracion?.palabras || []).map(String).filter(Boolean);
-  const rows = Math.max(5, Number(configuracion?.tamaño_tablero?.filas || 15));
-  const cols = Math.max(5, Number(configuracion?.tamaño_tablero?.columnas || 15));
-  const showList = configuracion?.mostrar_lista_palabras !== false;
-
-  // Direcciones permitidas
-  const allowHorizontal = (configuracion?.direcciones || ["horizontal", "vertical", "diagonal"]).includes("horizontal");
-  const allowVertical   = (configuracion?.direcciones || ["horizontal", "vertical", "diagonal"]).includes("vertical");
-  const allowDiagonal   = (configuracion?.direcciones || ["horizontal", "vertical", "diagonal"]).includes("diagonal");
-
-  // Helpers
-  const ABC = "A B C D E F G H I J K L M N Ñ O P Q R S T U V W X Y Z".replace(/\s/g, "");
-  const norm = (s="") =>
-    String(s).toUpperCase()
-      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  // Normalizadores
+  const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZÑ";
+  const normClean = (s = "") =>
+    String(s)
+      .toUpperCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^A-ZÑ]/g, "");
 
-  const words = useMemo(() => rawWords.map(w => ({
-    original: w,
-    clean: norm(w)
-  })).filter(w => w.clean.length > 0), [rawWords]);
-
-  // =============== GENERACIÓN DEL TABLERO ===============
-  const genBoard = useCallback(() => {
-    // grid con "" inicialmente
-    const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ""));
-    // Para almacenar posiciones de cada palabra {index, cells: [{r,c}], text}
-    const placements = [];
-
-    const dirs = [];
-    if (allowHorizontal) { dirs.push([0, 1]); dirs.push([0, -1]); }   // → ←
-    if (allowVertical)   { dirs.push([1, 0]); dirs.push([-1, 0]); }   // ↓ ↑
-    if (allowDiagonal)   {
-      dirs.push([1, 1]); dirs.push([-1, -1]); // ↘ ↖
-      dirs.push([1, -1]); dirs.push([-1, 1]); // ↙ ↗
+  // 1) Soporte de estructuras:
+  // - Nuevo: configuracion.items: [{pregunta, respuesta}]
+  // - Intermedio: configuracion.preguntas + configuracion.palabras (mismo largo)
+  // - Legacy: solo configuracion.palabras (pregunta genérica)
+  const rawItems = useMemo(() => {
+    const items = [];
+    if (Array.isArray(configuracion?.items) && configuracion.items.length) {
+      configuracion.items.forEach((it) => {
+        items.push({
+          pregunta: String(it.pregunta || "").trim(),
+          respuesta: normClean(it.respuesta || ""),
+          originalRespuesta: String(it.respuesta || "").trim(),
+        });
+      });
+    } else if (
+      Array.isArray(configuracion?.preguntas) &&
+      Array.isArray(configuracion?.palabras) &&
+      configuracion.palabras.length
+    ) {
+      const n = configuracion.palabras.length;
+      for (let i = 0; i < n; i++) {
+        const q = String(configuracion.preguntas[i] ?? "").trim();
+        const ans = String(configuracion.palabras[i] ?? "").trim();
+        items.push({
+          pregunta: q || `Encuentra: ${ans}`,
+          respuesta: normClean(ans),
+          originalRespuesta: ans,
+        });
+      }
+    } else {
+      // Legacy
+      const arr = (configuracion?.palabras || []).map(String).filter(Boolean);
+      arr.forEach((ans) =>
+        items.push({
+          pregunta: `Encuentra: ${ans}`,
+          respuesta: normClean(ans),
+          originalRespuesta: ans,
+        })
+      );
     }
+    return items.filter((it) => it.respuesta.length > 0);
+  }, [configuracion]);
+
+  // 2) Parámetros de tablero
+  const rows = Math.max(5, Number(configuracion?.tamaño_tablero?.filas || 15));
+  const cols = Math.max(5, Number(configuracion?.tamaño_tablero?.columnas || 15));
+
+  const allowed = useMemo(() => {
+    const dirs = configuracion?.direcciones || ["horizontal", "vertical", "diagonal"];
+    return {
+      H: dirs.includes("horizontal"),
+      V: dirs.includes("vertical"),
+      D: dirs.includes("diagonal"),
+    };
+  }, [configuracion?.direcciones]);
+
+  // 3) Generación de tablero con placements exactos por palabra
+  const genBoard = useCallback(() => {
+    const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ""));
+    const placements = []; // {index, cells:[{r,c}], text}
+
+    const dirList = [];
+    if (allowed.H) { dirList.push([0, 1]); dirList.push([0, -1]); }
+    if (allowed.V) { dirList.push([1, 0]); dirList.push([-1, 0]); }
+    if (allowed.D) { dirList.push([1, 1]); dirList.push([-1, -1]); dirList.push([1, -1]); dirList.push([-1, 1]); }
 
     function canPlace(r, c, dr, dc, text) {
       let rr = r, cc = c;
@@ -804,28 +841,25 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
       return true;
     }
 
-    function doPlace(r, c, dr, dc, text, wordIndex) {
-      const path = [];
+    function doPlace(r, c, dr, dc, text, index) {
+      const cells = [];
       let rr = r, cc = c;
       for (let i = 0; i < text.length; i++) {
         grid[rr][cc] = text[i];
-        path.push({ r: rr, c: cc });
+        cells.push({ r: rr, c: cc });
         rr += dr; cc += dc;
       }
-      placements.push({ index: wordIndex, cells: path, text });
+      placements.push({ index, cells, text });
     }
 
-    // Intenta colocar cada palabra (forward o reversed) en una dirección válida aleatoria
-    words.forEach((w, idx) => {
-      const variants = [w.clean, w.clean.split("").reverse().join("")];
+    rawItems.forEach((w, idx) => {
+      const variants = [w.respuesta, w.respuesta.split("").reverse().join("")];
       let placed = false;
-
-      // varios intentos para ser robustos
       for (let attempt = 0; attempt < 500 && !placed; attempt++) {
         const text = variants[Math.floor(Math.random() * variants.length)];
-        const [dr, dc] = dirs[Math.floor(Math.random() * dirs.length)] || [0, 1];
+        const pick = dirList[Math.floor(Math.random() * dirList.length)] || [0, 1];
+        const [dr, dc] = pick;
 
-        // Generar un start que quepa
         const maxR = dr === 1 ? rows - text.length : dr === -1 ? rows - 1 : rows - 1;
         const minR = dr === -1 ? text.length - 1 : 0;
         const maxC = dc === 1 ? cols - text.length : dc === -1 ? cols - 1 : cols - 1;
@@ -841,38 +875,34 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
       }
     });
 
-    // Completar vacíos con letras aleatorias
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (!grid[r][c]) {
-          grid[r][c] = ABC[Math.floor(Math.random() * ABC.length)];
-        }
+        if (!grid[r][c]) grid[r][c] = ABC[Math.floor(Math.random() * ABC.length)];
       }
     }
 
     return { grid, placements };
-  }, [rows, cols, allowHorizontal, allowVertical, allowDiagonal, words,ABC]);
+  }, [rows, cols, allowed, rawItems]);
 
   const [{ grid, placements }, setBoard] = useState(() => genBoard());
 
-  // =============== ESTADO DE JUEGO ===============
-  const [foundFlags, setFoundFlags] = useState(() => words.map(() => false));
+  // Estado de progreso
+  const [foundFlags, setFoundFlags] = useState(() => rawItems.map(() => false));
   const [finished, setFinished] = useState(null);
 
-  // Selección con drag
-  const [dragStart, setDragStart] = useState(null);        // {r,c}
-  const [dragPath, setDragPath] = useState([]);            // [{r,c}...]
+  // Drag/selección
+  const [dragStart, setDragStart] = useState(null);
+  const [dragPath, setDragPath] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
 
   // Tiempo global
   const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
   useEffect(() => {
-    if (tiempoGlobal && timeLeft === 0 && finished == null) {
-      setFinished(false);
-      onResult(false);
-    }
-  }, [tiempoGlobal, timeLeft, finished, onResult]);
-
+  if (tiempoGlobal && timeLeft === 0 && finished == null) {
+    setFinished(false);
+    onResult(false);
+  }
+}, [tiempoGlobal, timeLeft, finished, onResult]);
   // ¿todo encontrado?
   const allFound = foundFlags.every(Boolean);
   useEffect(() => {
@@ -882,93 +912,60 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
     }
   }, [allFound, finished, onResult]);
 
-  // Celdas “permanentemente” seleccionadas (palabras ya encontradas)
+  // Celdas permanentes para resaltado
   const permanent = useMemo(() => {
-    // retorna un Set de "r,c" encontrados
     const s = new Set();
     placements.forEach((pl) => {
-      if (foundFlags[pl.index]) {
-        pl.cells.forEach(({ r, c }) => s.add(`${r},${c}`));
-      }
+      if (foundFlags[pl.index]) pl.cells.forEach(({ r, c }) => s.add(`${r},${c}`));
     });
     return s;
   }, [placements, foundFlags]);
 
-  // =============== LÓGICA DE SELECCIÓN ===============
+  // Helpers de dirección/paths
   const allowedDirection = (dr, dc) => {
-    // norma step a -1,0,1
-    const sdr = Math.sign(dr);
-    const sdc = Math.sign(dc);
-    if (sdr === 0 && sdc === 0) return false;
-
-    if (sdr === 0 && sdc !== 0) return allowHorizontal;             // horizontal
-    if (sdr !== 0 && sdc === 0) return allowVertical;               // vertical
-    if (Math.abs(dr) === Math.abs(dc)) return allowDiagonal;        // diagonal 45°
+    const sdr = Math.sign(dr), sdc = Math.sign(dc);
+    if (sdr === 0 && sdc !== 0) return allowed.H;
+    if (sdr !== 0 && sdc === 0) return allowed.V;
+    if (Math.abs(dr) === Math.abs(dc)) return allowed.D;
     return false;
-  };
-
+    };
   const linePath = (r0, c0, r1, c1) => {
-    const dr = r1 - r0;
-    const dc = c1 - c0;
+    const dr = r1 - r0, dc = c1 - c0;
     if (!allowedDirection(dr, dc)) return [];
-
-    const stepR = Math.sign(dr);
-    const stepC = Math.sign(dc);
-    // horizontal
-    if (stepR === 0 && stepC !== 0) {
-      const path = [];
-      const inc = stepC;
-      for (let c = c0; inc > 0 ? c <= c1 : c >= c1; c += inc) {
-        path.push({ r: r0, c });
-      }
+    const sr = Math.sign(dr), sc = Math.sign(dc);
+    if (sr === 0 && sc !== 0) {
+      const path = []; const inc = sc;
+      for (let c = c0; inc > 0 ? c <= c1 : c >= c1; c += inc) path.push({ r: r0, c });
       return path;
     }
-    // vertical
-    if (stepC === 0 && stepR !== 0) {
-      const path = [];
-      const inc = stepR;
-      for (let r = r0; inc > 0 ? r <= r1 : r >= r1; r += inc) {
-        path.push({ r, c: c0 });
-      }
+    if (sc === 0 && sr !== 0) {
+      const path = []; const inc = sr;
+      for (let r = r0; inc > 0 ? r <= r1 : r >= r1; r += inc) path.push({ r, c: c0 });
       return path;
     }
-    // diagonal (45°)
     if (Math.abs(dr) === Math.abs(dc)) {
-      const len = Math.abs(dr);
-      const path = [];
-      for (let i = 0; i <= len; i++) {
-        path.push({ r: r0 + i * stepR, c: c0 + i * stepC });
-      }
+      const len = Math.abs(dr), path = [];
+      for (let i = 0; i <= len; i++) path.push({ r: r0 + i * sr, c: c0 + i * sc });
       return path;
     }
     return [];
   };
-
   const pathToText = (path) => path.map(({ r, c }) => grid[r][c]).join("");
 
   const tryMatch = (path) => {
-    if (path.length === 0) return false;
+    if (!path.length) return false;
     const text = pathToText(path);
-    const textClean = norm(text);
-    const reversed = textClean.split("").reverse().join("");
+    const clean = normClean(text);
+    const reversed = clean.split("").reverse().join("");
 
-    // Busca coincidencia con placements exactos (path igual que el de la palabra)
-    // Esto permite que palabras que comparten letras no colisionen.
     for (const pl of placements) {
       if (foundFlags[pl.index]) continue;
-      const plText = pl.text; // ya está en CLEAN (mayúsculas sin tildes)
-      const forwardEqual =
-        pl.cells.length === path.length &&
-        pl.cells.every((cell, i) => cell.r === path[i].r && cell.c === path[i].c);
-      const backwardEqual =
-        pl.cells.length === path.length &&
-        pl.cells.every((cell, i) => {
-          const j = path.length - 1 - i;
-          return cell.r === path[j].r && cell.c === path[j].c;
-        });
-
-      if ((forwardEqual && textClean === plText) || (backwardEqual && reversed === plText)) {
-        // marcar encontrada
+      const forwardEqual = pl.cells.length === path.length && pl.cells.every((cell, i) => cell.r === path[i].r && cell.c === path[i].c);
+      const backwardEqual = pl.cells.length === path.length && pl.cells.every((cell, i) => {
+        const j = path.length - 1 - i;
+        return cell.r === path[j].r && cell.c === path[j].c;
+      });
+      if ((forwardEqual && clean === pl.text) || (backwardEqual && reversed === pl.text)) {
         setFoundFlags((prev) => prev.map((v, idx) => (idx === pl.index ? true : v)));
         return true;
       }
@@ -976,191 +973,160 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
     return false;
   };
 
-  // =============== HANDLERS DE MOUSE/TOUCH ===============
-  const onCellDown = (r, c) => {
-    setIsDragging(true);
-    setDragStart({ r, c });
-    setDragPath([{ r, c }]);
-  };
+  // Mouse/touch
+  const onCellDown = (r, c) => { setIsDragging(true); setDragStart({ r, c }); setDragPath([{ r, c }]); };
+  const onCellEnter = (r, c) => { if (!isDragging || !dragStart) return; setDragPath(linePath(dragStart.r, dragStart.c, r, c)); };
+  const finishDrag = () => { if (!isDragging) return; if (dragPath.length > 1) tryMatch(dragPath); setIsDragging(false); setDragStart(null); setDragPath([]); };
 
-  const onCellEnter = (r, c) => {
-    if (!isDragging || !dragStart) return;
-    const path = linePath(dragStart.r, dragStart.c, r, c);
-    setDragPath(path);
-  };
-
-  const finishDrag = () => {
-    if (!isDragging) return;
-    if (dragPath.length > 1) {
-      tryMatch(dragPath);
-    }
-    setIsDragging(false);
-    setDragStart(null);
-    setDragPath([]);
-  };
-
-  // Touch (mismo comportamiento)
   const gridRef = useRef(null);
-  const cellFromTouch = (touch) => {
-    const el = gridRef.current;
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    const x = touch.clientX - rect.left;
-    const y = touch.clientY - rect.top;
+  const outerRef = useRef(null);
+  const [containerW, setContainerW] = useState(0);
+  useEffect(() => {
+    if (!outerRef.current) return;
+    const ro = new ResizeObserver(([entry]) => setContainerW(entry.contentRect.width));
+    ro.observe(outerRef.current);
+    return () => ro.disconnect();
+  }, []);
 
-    const cellWidth = rect.width / cols;
-    const cellHeight = rect.height / rows;
-    const c = Math.floor(x / cellWidth);
-    const r = Math.floor(y / cellHeight);
-    if (r < 0 || r >= rows || c < 0 || c >= cols) return null;
-    return { r, c };
-  };
+  const minWidth = 280;
+  const availableW = Math.max(minWidth, containerW - 2);
+  const winH = typeof window !== "undefined" ? window.innerHeight : 800;
+  const maxGridHeight = Math.max(240, Math.floor(winH * 0.6));
+  const cellSize = Math.floor(Math.min(availableW / cols, maxGridHeight / rows));
 
   const onTouchStart = (e) => {
     const t = e.touches[0];
-    const cell = cellFromTouch(t);
-    if (cell) onCellDown(cell.r, cell.c);
+    const el = gridRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const c = Math.floor((t.clientX - rect.left) / (rect.width / cols));
+    const r = Math.floor((t.clientY - rect.top) / (rect.height / rows));
+    if (r >= 0 && r < rows && c >= 0 && c < cols) onCellDown(r, c);
   };
-
   const onTouchMove = (e) => {
     if (!isDragging) return;
     const t = e.touches[0];
-    const cell = cellFromTouch(t);
-    if (cell) onCellEnter(cell.r, cell.c);
+    const el = gridRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const c = Math.floor((t.clientX - rect.left) / (rect.width / cols));
+    const r = Math.floor((t.clientY - rect.top) / (rect.height / rows));
+    if (r >= 0 && r < rows && c >= 0 && c < cols) onCellEnter(r, c);
   };
-
   const onTouchEnd = () => finishDrag();
 
-  // =============== ACCIONES ===============
   const restart = () => {
-    const next = genBoard();
-    setBoard(next);
-    setFoundFlags(words.map(() => false));
+    setBoard(genBoard());
+    setFoundFlags(rawItems.map(() => false));
     setFinished(null);
     setIsDragging(false);
     setDragStart(null);
     setDragPath([]);
   };
 
-  // =============== RENDER ===============
- const outerRef = useRef(null);
- const [containerW, setContainerW] = useState(0);
-
- useEffect(() => {
-   if (!outerRef.current) return;
-   const ro = new ResizeObserver(([entry]) => {
-     setContainerW(entry.contentRect.width);
-   });
-   ro.observe(outerRef.current);
-   return () => ro.disconnect();
- }, []);
-
- // Espacio disponible (con padding de seguridad)
-const minWidth = 280; // ancho mínimo de seguridad
-const availableW = Math.max(minWidth, containerW - 2); // mínimo razonable
- // Si quieres limitar la altura en pantallas pequeñas:
- const winH = typeof window !== "undefined" ? window.innerHeight : 800;
-const maxGridHeight = Math.max(240, Math.floor(winH * 0.6));
- // Tamaño de celda para que quepa en ancho y (opcional) alto:
- const cellSize = Math.floor(
-   Math.min(availableW / cols, maxGridHeight / rows)
- );
-
+  // Layout: tablero a la izquierda y preguntas a la derecha
   return (
-  <>
-    {instrucciones && <p style={{ color: "#374151" }}>{instrucciones}</p>}
+    <>
+      {instrucciones && <p style={{ color: "#374151" }}>{instrucciones}</p>}
 
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8, flexWrap: "wrap" }}>
-      <span>Palabras: {foundFlags.filter(Boolean).length}/{words.length}</span>
-      {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
-    </div>
-
-    {/* ⬇️ wrapper responsivo que mide ancho disponible */}
-    <div ref={outerRef} style={{ width: "100%" }}>
-      {/* ⬇️ fallback: si igual no cabe, permite scroll horizontal */}
-      <div style={{ overflowX: "auto", paddingBottom: 8 }}>
-        <div
-          ref={gridRef}
-          style={{
-            width: cellSize * cols,
-            height: cellSize * rows,
-            display: "grid",
-            gridTemplateColumns: `repeat(${cols}, 1fr)`,
-            userSelect: "none",
-            border: "1px solid #e5e7eb",
-            borderRadius: 12,
-            overflow: "hidden",
-            touchAction: "none"
-          }}
-          onMouseLeave={finishDrag}
-          onMouseUp={finishDrag}
-          onTouchEnd={onTouchEnd}
-          onTouchCancel={onTouchEnd}
-          onTouchStart={onTouchStart}
-          onTouchMove={onTouchMove}
-        >
-          {Array.from({ length: rows * cols }, (_, i) => {
-            const r = Math.floor(i / cols);
-            const c = i % cols;
-            const key = `${r},${c}`;
-            const selected = dragPath.some(p => p.r === r && p.c === c);
-            const isPermanent = permanent.has(key);
-
-            return (
-              <div
-                key={key}
-                onMouseDown={() => onCellDown(r, c)}
-                onMouseEnter={() => onCellEnter(r, c)}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: 700,
-                  letterSpacing: 1,
-                  cursor: "pointer",
-                  borderRight: "1px solid #e5e7eb",
-                  borderBottom: "1px solid #e5e7eb",
-                  background: selected ? "#dbeafe" : isPermanent ? "#dcfce7" : "white",
-                  color: "#111827",
-                  boxSizing: "border-box"
-                }}
-                title={`${r + 1}, ${c + 1}`}
-              >
-                {grid[r][c]}
-              </div>
-            );
-          })}
-        </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8, flexWrap: "wrap" }}>
+        <span>Resueltas: {foundFlags.filter(Boolean).length}/{rawItems.length}</span>
+        {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
-    </div>
 
-    {showList && (
-      <div style={{ marginTop: 12 }}>
-        <div style={{ fontWeight: 600, marginBottom: 8, color: "#374151" }}>Lista de palabras</div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {words.map((w, i) => (
-            <span
-              key={i}
+      <div className="grid grid-cols-12 gap-4">
+        {/* Tablero */}
+        <div className="col-span-12 lg:col-span-7" ref={outerRef} style={{ width: "100%" }}>
+          <div style={{ overflowX: "auto", paddingBottom: 8 }}>
+            <div
+              ref={gridRef}
               style={{
-                padding: "6px 10px",
-                borderRadius: 9999,
+                width: cellSize * cols,
+                height: cellSize * rows,
+                display: "grid",
+                gridTemplateColumns: `repeat(${cols}, 1fr)`,
+                userSelect: "none",
                 border: "1px solid #e5e7eb",
-                background: foundFlags[i] ? "#f0fdf4" : "white",
-                color: foundFlags[i] ? "#166534" : "#374151",
-                textDecoration: foundFlags[i] ? "line-through" : "none",
-                fontSize: 12,
-                letterSpacing: 0.5
+                borderRadius: 12,
+                overflow: "hidden",
+                touchAction: "none",
               }}
-              title={w.original}
+              onMouseLeave={finishDrag}
+              onMouseUp={finishDrag}
+              onTouchEnd={onTouchEnd}
+              onTouchCancel={onTouchEnd}
+              onTouchStart={onTouchStart}
+              onTouchMove={onTouchMove}
             >
-              {w.original}
-            </span>
-          ))}
+              {Array.from({ length: rows * cols }, (_, i) => {
+                const r = Math.floor(i / cols);
+                const c = i % cols;
+                const key = `${r},${c}`;
+                const selected = dragPath.some((p) => p.r === r && p.c === c);
+                const isPermanent = permanent.has(key);
+                return (
+                  <div
+                    key={key}
+                    onMouseDown={() => onCellDown(r, c)}
+                    onMouseEnter={() => onCellEnter(r, c)}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontWeight: 700,
+                      letterSpacing: 1,
+                      cursor: "pointer",
+                      borderRight: "1px solid #e5e7eb",
+                      borderBottom: "1px solid #e5e7eb",
+                      background: selected ? "#dbeafe" : isPermanent ? "#dcfce7" : "white",
+                      color: "#111827",
+                      boxSizing: "border-box",
+                    }}
+                    title={`${r + 1}, ${c + 1}`}
+                  >
+                    {grid[r][c]}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Preguntas (lista a la derecha) */}
+        <div className="col-span-12 lg:col-span-5">
+          <h3 style={{ fontWeight: 600, marginBottom: 8 }}>Preguntas</h3>
+          <ul className="space-y-3">
+            {rawItems.map((it, i) => {
+              const ok = !!foundFlags[i];
+              return (
+                <li
+                  key={i}
+                  className={`p-3 rounded-xl border text-sm leading-5 ${
+                    ok ? "bg-green-50 border-green-300" : "bg-white border-gray-200"
+                  }`}
+                >
+                  <div style={{ fontWeight: 600, marginBottom: 6, color: "#111827" }}>
+                    {it.pregunta || `(sin pregunta)`}
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 2,
+                      fontSize: 12,
+                      letterSpacing: 1,
+                      textTransform: "uppercase",
+                      color: ok ? "#166534" : "#9ca3af",
+                    }}
+                  >
+                    {ok ? it.originalRespuesta : "— — —"}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </div>
-    )}
 
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button
