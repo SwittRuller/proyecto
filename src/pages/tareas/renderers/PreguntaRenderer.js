@@ -1,6 +1,8 @@
 // src/pages/tareas/renderers/PreguntaRenderer.js
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { Check, X, ArrowUp, ArrowDown, Shuffle, RotateCcw, Lightbulb, Clock3, SkipForward } from "lucide-react";
+import { useCourseStructure } from "../../../context/CourseStructureContext"
+
 
 function normalize(s = "") {
   return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -12,30 +14,7 @@ function calcularPuntaje(intentosEfectivos, pistas, puntosBase) {
   const factor = clamp(factorIntento - penalizacionPistas, 0, 1);
   return Math.round((puntosBase * factor) * 100) / 100;
 }
-function toAbsoluteMediaUrl(url) {
-  const u = String(url || "");
-  if (/^(?:https?:|data:|blob:)/i.test(u)) return u;
 
-  let base = "";
-  // .env en CRA / Webpack
-  if (typeof process !== "undefined" && process.env) {
-    base = process.env.REACT_APP_API_URL || process.env.VITE_API_URL || "";
-  }
-  // Fallbacks runtime (puedes setearlo en index.html)
-  if (!base && typeof window !== "undefined") {
-    base = window.__API_URL__ || window.__BASE_API_URL__ || "";
-  }
-  // Si es un recurso de /uploads y aún no hay base, usa 3001 en local
-  if (!base && /^(\/)?uploads\//i.test(u) || u.startsWith("/uploads/")) {
-    base = "http://localhost:3001";
-  }
-
-  if (u.startsWith("/")) {
-    return (base ? base.replace(/\/+$/, "") : "") + u;
-  }
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  return (base || origin).replace(/\/+$/, "") + "/" + u.replace(/^\/+/, "");
-}
 function getQuestionMedia(q) {
   return q?.media || q?.opciones?.media || null; // {type:'image'|'audio', url, alt?, caption?}
 }
@@ -59,6 +38,7 @@ function useTemporizador(segundos, activo, onTimeout) {
   }, [activo, segundos, onTimeout]);
   return restante;
 }
+
 
 function CabeceraControles({
   intentos,
@@ -103,10 +83,9 @@ function btn(bg = "#f4f4f5", color = "#111827") {
   return { display: "inline-flex", alignItems: "center", gap: 6, background: bg, color, padding: "8px 12px", borderRadius: 10, border: "1px solid #e5e7eb", cursor: "pointer", fontSize: 13 };
 }
 
-function RenderMedia({ media, toAbsoluteUrlA }) {
+function RenderMedia({ media, toAbsoluteUrl }) {
   if (!media?.type || !media?.url) return null;
-  const abs = toAbsoluteUrlA ? toAbsoluteUrlA(media.url) : toAbsoluteMediaUrl(media.url);
-  console.log("[RenderMedia] URL resuelta:", { raw: media.url, abs });
+  const abs = toAbsoluteUrl(media.url);
   if (!abs) return null;
   if (media.type === "image") {
     return (
@@ -127,7 +106,9 @@ function RenderMedia({ media, toAbsoluteUrlA }) {
   return null;
 }
 
-export default function PreguntaRenderer({ question, onResult, onSkip, toAbsoluteUrlA }) {
+export default function PreguntaRenderer({ question, onResult, onSkip }) {
+
+  const { toAbsoluteUrl } = useCourseStructure();
   const tipo = question?.tipo_pregunta || "respuesta_corta";
   const titulo = question?.pregunta || question?.nombre || "Pregunta";
   const puntos = Number(question?.puntos ?? 1) || 1;
@@ -229,7 +210,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip, toAbsolut
         onSaltar={onSkip}
       />
 
-      {media ? <RenderMedia media={media} toAbsoluteUrlA={toAbsoluteUrlA} /> : null}
+      {media ? <RenderMedia media={media} toAbsoluteUrl={toAbsoluteUrl} /> : null}
 
       {tipo === "respuesta_corta" && (
         <RespuestaCorta
@@ -298,7 +279,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip, toAbsolut
           explicacion={explicacion}
         />
       )}
-      {!["respuesta_corta","seleccion_multiple","verdadero_falso","completar","ordenamiento","emparejamiento"].includes(tipo) && (
+      {!["respuesta_corta", "seleccion_multiple", "verdadero_falso", "completar", "ordenamiento", "emparejamiento"].includes(tipo) && (
         <>
           <p style={{ color: "#6b7280" }}>
             Tipo no soportado: <code>{tipo}</code>
@@ -349,6 +330,7 @@ function RespuestaCorta({ question, onResult, onSkip, titulo, puntos, explicacio
     setShowExplanation(false);
     onSkip && onSkip();
   };
+
 
   return (
     <>

@@ -16,13 +16,18 @@ const getHeaders = () => {
 
 // Función helper para manejar respuestas
 const handleResponse = async (response) => {
+  const raw = await response.text();
+  let data;
+  try { data = raw ? JSON.parse(raw) : undefined; } catch (_) { /* no-op */ }
+
   if (!response.ok) {
-    if (response.status === 401) throw new Error('Token expirado o inválido');
-    if (response.status === 403) throw new Error('No tienes permisos para esta acción');
-    if (response.status === 404) throw new Error('Recurso no encontrado');
-    throw new Error(`Error en la petición. ${response.status}`);
+    const msg = data?.message || data?.error || data?.details || raw || '';
+    if (response.status === 401) throw new Error(msg || 'Token expirado o inválido');
+    if (response.status === 403) throw new Error(msg || 'No tienes permisos para esta acción');
+    if (response.status === 404) throw new Error(msg || 'Recurso no encontrado');
+    throw new Error(`Error en la petición. ${response.status}${msg ? ` - ${msg}` : ''}`);
   }
-  return await response.json();
+  return data;
 };
 
 export const funcionService = {
@@ -735,13 +740,6 @@ export const funcionService = {
     return handleResponse(res); // tu helper habitual
   },
 
-
-  async selfScheduleExam(scheduleId) {
-    const res = await fetch(`${API_BASE}/api/users/exam-schedules/${scheduleId}/self`, { method: 'POST', headers: getHeaders() });
-    return handleResponse(res);
-  },
-
-
   async fetchMyExamBookings(params = {}) {
     const qp = new URLSearchParams();
 
@@ -1413,19 +1411,111 @@ export const funcionService = {
   },
 
   async reportTaskCompletion(data = {}) {
-    if (!data?.curso_id) throw new Error("Falta curso_id");
-    if (!data?.tarea_id) throw new Error("Falta tarea_id");
+    const { curso_id, tarea_id } = data;
+    if (!curso_id) throw new Error("Falta curso_id");
+    if (!tarea_id) throw new Error("Falta tarea_id");
+
+    // Normalizador (toma SIEMPRE la respuesta del usuario)
+    const toAnswer = (a = {}) => {
+      const actividad_id = Number(a.actividad_id ?? a.id ?? a.actividadId);
+      const tipo = String(a.tipo_pregunta ?? a.tipo ?? 'respuesta_corta').toLowerCase();
+
+      const pick = (...xs) => xs.find(v => v !== undefined && v !== null);
+
+      let respuesta = null;
+      switch (tipo) {
+        case 'respuesta_corta': {
+          const val = pick(a.respuesta_usuario, a.userAnswer, a.respuesta, a.value, a.text, '');
+          respuesta = String(val).trim();
+          break;
+        }
+        case 'verdadero_falso': {
+          const val = pick(a.respuesta_usuario, a.userAnswer, a.respuesta, a.valor, a.value, false);
+          const bool = typeof val === 'boolean' ? val : String(val).toLowerCase().startsWith('v');
+          respuesta = bool ? 'verdadero' : 'falso';
+          break;
+        }
+        case 'opcion_multiple':
+        case 'seleccion_simple': {
+          const opt = pick(a.opcion_id, a.selectedOptionId, a.respuesta, a.userAnswer, a.valor, a.value);
+          respuesta = Number.isFinite(Number(opt)) ? { opcion_id: Number(opt) } : { valor: String(opt ?? '') };
+          break;
+        }
+        case 'seleccion_multiple': {
+          const arr = pick(a.selectedOptionIds, a.respuesta, a.userAnswer, a.valores, a.values, []);
+          const list = Array.isArray(arr) ? arr : [arr];
+          respuesta = list.map(x => Number.isFinite(Number(x)) ? { opcion_id: Number(x) } : { valor: String(x ?? '') });
+          break;
+        }
+        case 'completar': {
+          const huecos = pick(a.huecos, a.respuesta, a.userAnswer, []);
+          const list = Array.isArray(huecos) ? huecos : [];
+          respuesta = {
+            huecos: list.map(h => ({
+              indice: Number(h.indice ?? h.index ?? h.hueco ?? 0),
+              valor: String(h.valor ?? h.value ?? '').trim()
+            }))
+          };
+          break;
+        }
+        case 'relacionar': {
+          const pares = pick(a.pares, a.respuesta, a.userAnswer, []);
+          const list = Array.isArray(pares) ? pares : [];
+          respuesta = {
+            pares: list.map(p => {
+              const izq = p.izq ?? p.left ?? p.leftId ?? p.id_izq;
+              const der = p.der ?? p.right ?? p.rightId ?? p.id_der;
+              const L = Number.isFinite(Number(izq)) ? { id: Number(izq) } : { valor: String(izq ?? '') };
+              const R = Number.isFinite(Number(der)) ? { id: Number(der) } : { valor: String(der ?? '') };
+              return { izq: L, der: R };
+            })
+          };
+          break;
+        }
+        case 'ordenar': {
+          const orden = pick(a.orden, a.respuesta, a.userAnswer, []);
+          const list = Array.isArray(orden) ? orden : [orden];
+          respuesta = { orden: list.map(x => Number.isFinite(Number(x)) ? { id: Number(x) } : { valor: String(x ?? '') }) };
+          break;
+        }
+        default: {
+          respuesta = pick(a.respuesta_usuario, a.userAnswer, a.respuesta, a.value, a.text, null);
+        }
+      }
+
+      return { actividad_id, tipo_pregunta: tipo, respuesta };
+    };
+
+    // Admite data.answers (UI) o data.respuestas (legacy) y lo pasa a "answers"
+    const answers =
+      Array.isArray(data.answers) ? data.answers.map(toAnswer).filter(x => !!x.actividad_id) :
+        Array.isArray(data.respuestas) ? data.respuestas.map(toAnswer).filter(x => !!x.actividad_id) :
+          [];
+
+    if (!answers.length) throw new Error('No hay respuestas válidas para enviar');
+
+    const total = answers.length;
+    // IMPORTANTE: Para cumplir el oneOf, NO mandes campos de otro esquema.
+    const payload = {
+      answers,
+      completada: true,
+      correctas: total,
+      total_actividades: total,
+      meta: data.meta ?? undefined
+    };
 
     const res = await fetch(
-      `${API_BASE}/api/activities/courses/${data.curso_id}/tasks/${data.tarea_id}/complete`,
+      `${API_BASE}/api/activities/courses/${Number(curso_id)}/tasks/${Number(tarea_id)}/complete`,
       {
         method: "POST",
-        headers: { ...getHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        headers: getHeaders(),
+        body: JSON.stringify(payload),
       }
     );
+
     return handleResponse(res);
-  },
+  }
+  ,
 
   // === EXÁMENES ===
 

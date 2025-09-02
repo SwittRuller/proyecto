@@ -158,7 +158,7 @@ const Header = () => {
             onClick={handleLinkClick}
             className={`pill-link ${isUnder(helpHref) ? 'active' : ''}`}
           >
-            <span className="pill-label">Ayuda</span>
+            <span className="pill-label">Preguntas</span>
             <span className="pill-underline" />
           </Link>
 
