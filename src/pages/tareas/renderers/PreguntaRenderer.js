@@ -1,113 +1,322 @@
-import React, { useMemo, useState, useEffect } from "react";
-import { Check, X, ArrowUp, ArrowDown, Shuffle, RotateCcw } from "lucide-react";
-
-// ❌ NO importes PreguntaRenderer aquí; este archivo ya exporta uno con ese nombre.
+// src/pages/tareas/renderers/PreguntaRenderer.js
+import React, { useMemo, useState, useEffect, useRef } from "react";
+import { Check, X, ArrowUp, ArrowDown, Shuffle, RotateCcw, Lightbulb, Clock3, SkipForward } from "lucide-react";
 
 function normalize(s = "") {
-  return String(s)
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim();
+  return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+function calcularPuntaje(intentosEfectivos, pistas, puntosBase) {
+  const factorIntento = intentosEfectivos <= 1 ? 1 : intentosEfectivos === 2 ? 0.7 : 0.5;
+  const penalizacionPistas = pistas * 0.2;
+  const factor = clamp(factorIntento - penalizacionPistas, 0, 1);
+  return Math.round((puntosBase * factor) * 100) / 100;
+}
+function toAbsoluteMediaUrl(url) {
+  const u = String(url || "");
+  if (/^(?:https?:|data:|blob:)/i.test(u)) return u;
+
+  let base = "";
+  // .env en CRA / Webpack
+  if (typeof process !== "undefined" && process.env) {
+    base = process.env.REACT_APP_API_URL || process.env.VITE_API_URL || "";
+  }
+  // Fallbacks runtime (puedes setearlo en index.html)
+  if (!base && typeof window !== "undefined") {
+    base = window.__API_URL__ || window.__BASE_API_URL__ || "";
+  }
+  // Si es un recurso de /uploads y aún no hay base, usa 3001 en local
+  if (!base && /^(\/)?uploads\//i.test(u) || u.startsWith("/uploads/")) {
+    base = "http://localhost:3001";
+  }
+
+  if (u.startsWith("/")) {
+    return (base ? base.replace(/\/+$/, "") : "") + u;
+  }
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  return (base || origin).replace(/\/+$/, "") + "/" + u.replace(/^\/+/, "");
+}
+function getQuestionMedia(q) {
+  return q?.media || q?.opciones?.media || null; // {type:'image'|'audio', url, alt?, caption?}
+}
+function useTemporizador(segundos, activo, onTimeout) {
+  const [restante, setRestante] = useState(segundos || 0);
+  const ref = useRef(null);
+  useEffect(() => { setRestante(segundos || 0); }, [segundos]);
+  useEffect(() => {
+    if (!activo || !segundos || segundos <= 0) return;
+    ref.current = setInterval(() => {
+      setRestante((r) => {
+        if (r <= 1) {
+          clearInterval(ref.current);
+          onTimeout?.();
+          return 0;
+        }
+        return r - 1;
+      });
+    }, 1000);
+    return () => { if (ref.current) clearInterval(ref.current); };
+  }, [activo, segundos, onTimeout]);
+  return restante;
 }
 
-export default function PreguntaRenderer({ question, onResult, onSkip }) {
+function CabeceraControles({
+  intentos,
+  pistasUsadas,
+  tiempoRestante,
+  tiempoTotal,
+  onPista,
+  onReintentar,
+  onBarajar,
+  permiteBarajar,
+  onSaltar,
+}) {
+  const progresoTiempo = tiempoTotal > 0 ? (tiempoRestante / tiempoTotal) * 100 : 0;
+  return (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+      <span style={chip()}>Intentos: <b>{intentos}</b></span>
+      <span style={chip()}>Pistas: <b>{pistasUsadas}</b></span>
+
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#f4f4f5", padding: "6px 10px", borderRadius: 10, fontSize: 13 }}>
+        <Clock3 size={16} />
+        <b>{tiempoRestante}s</b>
+        {tiempoTotal > 0 && (
+          <span style={{ width: 80, height: 6, background: "#e6e6e6", borderRadius: 6, overflow: "hidden" }}>
+            <span style={{ width: `${progresoTiempo}%`, height: "100%", background: "#4f46e5", display: "block" }} />
+          </span>
+        )}
+      </span>
+
+      <button onClick={onPista} style={btn("white")} title="Mostrar pista"><Lightbulb size={16} /> Pista</button>
+      <button onClick={onReintentar} style={btn()} title="Limpiar respuesta para reintentar"><RotateCcw size={16} /> Reintentar</button>
+      {permiteBarajar && (
+        <button onClick={onBarajar} style={btn()} title="Barajar opciones"><Shuffle size={16} /> Barajar</button>
+      )}
+      {onSaltar && (
+        <button onClick={onSaltar} style={btn("#0ea5e9", "white")} title="Saltar pregunta"><SkipForward size={16} /> Saltar</button>
+      )}
+    </div>
+  );
+}
+function chip() { return { background: "#f4f4f5", padding: "6px 10px", borderRadius: 10, fontSize: 13 }; }
+function btn(bg = "#f4f4f5", color = "#111827") {
+  return { display: "inline-flex", alignItems: "center", gap: 6, background: bg, color, padding: "8px 12px", borderRadius: 10, border: "1px solid #e5e7eb", cursor: "pointer", fontSize: 13 };
+}
+
+function RenderMedia({ media, toAbsoluteUrlA }) {
+  if (!media?.type || !media?.url) return null;
+  const abs = toAbsoluteUrlA ? toAbsoluteUrlA(media.url) : toAbsoluteMediaUrl(media.url);
+  console.log("[RenderMedia] URL resuelta:", { raw: media.url, abs });
+  if (!abs) return null;
+  if (media.type === "image") {
+    return (
+      <figure style={{ margin: "6px 0 12px 0" }}>
+        <img src={abs} alt={media.alt || "Imagen"} style={{ maxWidth: "100%", borderRadius: 8, border: "1px solid #e5e7eb" }} />
+        {media.caption ? <figcaption style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>{media.caption}</figcaption> : null}
+      </figure>
+    );
+  }
+  if (media.type === "audio") {
+    return (
+      <figure style={{ margin: "6px 0 12px 0" }}>
+        <audio controls src={abs} style={{ width: "100%" }} />
+        {media.caption ? <figcaption style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>{media.caption}</figcaption> : null}
+      </figure>
+    );
+  }
+  return null;
+}
+
+export default function PreguntaRenderer({ question, onResult, onSkip, toAbsoluteUrlA }) {
   const tipo = question?.tipo_pregunta || "respuesta_corta";
   const titulo = question?.pregunta || question?.nombre || "Pregunta";
-  const puntos = question?.puntos ?? 1;
-  const explicacion = question?.explicacion;
+  const puntos = Number(question?.puntos ?? 1) || 1;
+  const explicacion = question?.explicacion || "";
+  const tiempoTotal = Number(question?.tiempo_limite_segundos ?? 0) || 0;
+  const media = getQuestionMedia(question);
 
-  if (tipo === "respuesta_corta") {
-    return (
-      <RespuestaCorta
-        question={question}
-        onResult={onResult}
-        onSkip={onSkip}
-        titulo={titulo}
-        puntos={puntos}
-        explicacion={explicacion}
-      />
-    );
+  const [intentos, setIntentos] = useState(0);
+  const [pistas, setPistas] = useState(0);
+  const [mostrarPista, setMostrarPista] = useState(false);
+  const [finalizado, setFinalizado] = useState(false);
+  const [resetKey, setResetKey] = useState("init");
+  const [shuffleKey, setShuffleKey] = useState(0); // para barajar selección múltiple
+
+  // reset por cambio de pregunta
+  useEffect(() => {
+    setIntentos(0);
+    setPistas(0);
+    setMostrarPista(false);
+    setFinalizado(false);
+    setResetKey("init");
+    setShuffleKey((k) => k + 1);
+  }, [question?.id]);
+
+  const tiempoRestante = useTemporizador(tiempoTotal, !finalizado, () => {
+    if (!finalizado) {
+      setFinalizado(true);
+      const tiempo_usado = tiempoTotal ? tiempoTotal - (tiempoRestante ?? 0) : null;
+      const meta = {
+        explicacion,
+        scoring: {
+          correcto: false,
+          intentos: intentos + 1,
+          pistas_usadas: pistas,
+          tiempo_usado,
+          puntos_base: puntos,
+          puntos_obtenidos: 0,
+          por_tiempo: true,
+        },
+      };
+      onResult?.({ correct: false, answer: null, meta });
+    }
+  });
+
+  function pedirPista() {
+    setPistas((p) => p + 1);
+    setMostrarPista(true);
   }
-  if (tipo === "seleccion_multiple") {
-    return (
-      <SeleccionMultiple
-        question={question}
-        onResult={onResult}
-        onSkip={onSkip}
-        titulo={titulo}
-        puntos={puntos}
-        explicacion={explicacion}
-      />
-    );
+  function reintentar() {
+    if (finalizado) return;
+    setIntentos((i) => i + 1);
+    setMostrarPista(false);
+    setResetKey(String(Date.now())); // fuerza limpiar hijos
   }
-  if (tipo === "verdadero_falso") {
-    return (
-      <VerdaderoFalso
-        question={question}
-        onResult={onResult}
-        onSkip={onSkip}
-        titulo={titulo}
-        puntos={puntos}
-        explicacion={explicacion}
-      />
-    );
+  function barajar() {
+    setShuffleKey((k) => k + 1);
   }
-  if (tipo === "completar") {
-    return (
-      <Completar
-        question={question}
-        onResult={onResult}
-        onSkip={onSkip}
-        titulo={titulo}
-        puntos={puntos}
-        explicacion={explicacion}
-      />
-    );
+  function handleChildResult(payload) {
+    if (finalizado) return;
+    setFinalizado(true);
+    const correcto = !!payload?.correct;
+    const tiempo_usado = tiempoTotal ? tiempoTotal - (tiempoRestante ?? 0) : null;
+    const puntos_obtenidos = correcto ? calcularPuntaje(intentos + 1, pistas, puntos) : 0;
+
+    const metaExtendida = {
+      ...(payload?.meta || {}),
+      explicacion,
+      scoring: {
+        correcto,
+        intentos: intentos + 1,
+        pistas_usadas: pistas,
+        tiempo_usado,
+        puntos_base: puntos,
+        puntos_obtenidos,
+        por_tiempo: false,
+      },
+    };
+    onResult?.({ ...payload, meta: metaExtendida });
   }
-  if (tipo === "ordenamiento") {
-    return (
-      <Ordenamiento
-        question={question}
-        onResult={onResult}
-        onSkip={onSkip}
-        titulo={titulo}
-        puntos={puntos}
-        explicacion={explicacion}
-      />
-    );
-  }
-  if (tipo === "emparejamiento") {
-    return (
-      <Emparejamiento
-        question={question}
-        onResult={onResult}
-        onSkip={onSkip}
-        titulo={titulo}
-        puntos={puntos}
-        explicacion={explicacion}
-      />
-    );
-  }
+
+  const permiteBarajar = tipo === "seleccion_multiple";
 
   return (
     <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
-      <h3>{titulo}</h3>
-      <p style={{ color: "#6b7280" }}>
-        Tipo no soportado: <code>{tipo}</code>
-      </p>
-      <button
-        onClick={() => onResult(false)}
-        style={{
-          padding: "10px 16px",
-          borderRadius: 8,
-          border: "1px solid #e5e7eb",
-          background: "white",
-          cursor: "pointer",
-        }}
-      >
-        Continuar
-      </button>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+        <h3 style={{ margin: 0 }}>{titulo}</h3>
+        <div style={{ fontSize: 12, color: "#6b7280" }}>{puntos} pt</div>
+      </div>
+
+      <CabeceraControles
+        intentos={intentos}
+        pistasUsadas={pistas}
+        tiempoRestante={tiempoRestante ?? 0}
+        tiempoTotal={tiempoTotal}
+        onPista={pedirPista}
+        onReintentar={reintentar}
+        onBarajar={permiteBarajar ? barajar : undefined}
+        permiteBarajar={permiteBarajar}
+        onSaltar={onSkip}
+      />
+
+      {media ? <RenderMedia media={media} toAbsoluteUrlA={toAbsoluteUrlA} /> : null}
+
+      {tipo === "respuesta_corta" && (
+        <RespuestaCorta
+          key={resetKey}
+          question={question}
+          onResult={handleChildResult}
+          onSkip={onSkip}
+          titulo={titulo}
+          puntos={puntos}
+          explicacion={explicacion}
+        />
+      )}
+      {tipo === "seleccion_multiple" && (
+        <SeleccionMultiple
+          key={resetKey}
+          question={question}
+          onResult={handleChildResult}
+          onSkip={onSkip}
+          titulo={titulo}
+          puntos={puntos}
+          explicacion={explicacion}
+          shuffleKey={shuffleKey}
+        />
+      )}
+      {tipo === "verdadero_falso" && (
+        <VerdaderoFalso
+          key={resetKey}
+          question={question}
+          onResult={handleChildResult}
+          onSkip={onSkip}
+          titulo={titulo}
+          puntos={puntos}
+          explicacion={explicacion}
+        />
+      )}
+      {tipo === "completar" && (
+        <Completar
+          key={resetKey}
+          question={question}
+          onResult={handleChildResult}
+          onSkip={onSkip}
+          titulo={titulo}
+          puntos={puntos}
+          explicacion={explicacion}
+        />
+      )}
+      {tipo === "ordenamiento" && (
+        <Ordenamiento
+          key={resetKey}
+          question={question}
+          onResult={handleChildResult}
+          onSkip={onSkip}
+          titulo={titulo}
+          puntos={puntos}
+          explicacion={explicacion}
+        />
+      )}
+      {tipo === "emparejamiento" && (
+        <Emparejamiento
+          key={resetKey}
+          question={question}
+          onResult={handleChildResult}
+          onSkip={onSkip}
+          titulo={titulo}
+          puntos={puntos}
+          explicacion={explicacion}
+        />
+      )}
+      {!["respuesta_corta","seleccion_multiple","verdadero_falso","completar","ordenamiento","emparejamiento"].includes(tipo) && (
+        <>
+          <p style={{ color: "#6b7280" }}>
+            Tipo no soportado: <code>{tipo}</code>
+          </p>
+          <button
+            onClick={() => onResult?.({ correct: false, answer: null, meta: { explicacion } })}
+            style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
+          >
+            Continuar
+          </button>
+        </>
+      )}
+
+      {mostrarPista && explicacion ? (
+        <div style={{ marginTop: 12, padding: "10px 12px", borderRadius: 8, border: "1px solid #fde68a", background: "#fffbeb", color: "#92400e" }}>
+          <b>Pista: </b>{explicacion}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -121,7 +330,6 @@ function RespuestaCorta({ question, onResult, onSkip, titulo, puntos, explicacio
   const [showExplanation, setShowExplanation] = useState(false);
   const correct = question?.respuesta_correcta?.respuesta ?? "";
 
-  // reset si cambia la pregunta
   useEffect(() => {
     setValue("");
     setFeedback(null);
@@ -133,18 +341,17 @@ function RespuestaCorta({ question, onResult, onSkip, titulo, puntos, explicacio
     const ok = normalize(value) === normalize(correct);
     setFeedback(ok ? "ok" : "bad");
     setShowExplanation(!ok && !!explicacion);
-    onResult({ correct: !!ok, answer: value, meta: { explicacion } });
+    onResult?.({ correct: !!ok, answer: value, meta: { explicacion } });
   };
 
   const handleSkip = () => {
-    // limpiar feedback local para que no se arrastre
     setFeedback(null);
     setShowExplanation(false);
     onSkip && onSkip();
   };
 
   return (
-    <Card titulo={titulo} puntos={puntos}>
+    <>
       <form onSubmit={handleSubmit}>
         <input
           type="text"
@@ -187,36 +394,44 @@ function RespuestaCorta({ question, onResult, onSkip, titulo, puntos, explicacio
         </div>
       </form>
       <Feedback feedback={feedback} explicacion={explicacion} showExplanation={showExplanation} />
-    </Card>
+    </>
   );
 }
 
 /* =============================
    SELECCIÓN MÚLTIPLE
 ============================= */
-function SeleccionMultiple({ question, onResult, onSkip, titulo, puntos, explicacion }) {
+function SeleccionMultiple({ question, onResult, onSkip, titulo, puntos, explicacion, shuffleKey }) {
   const [feedback, setFeedback] = useState(null);
   const [showExplanation, setShowExplanation] = useState(false);
 
-  const opciones = question?.opciones?.opciones || [];
+  const opcionesBase = question?.opciones?.opciones || [];
   const correctIds = question?.respuesta_correcta?.correctas || [];
   const isSingle = correctIds.length === 1;
 
+  const [opciones, setOpciones] = useState(opcionesBase);
   const [selected, setSelected] = useState([]);
 
-    useEffect(() => {
-    // reset al cambiar de pregunta
+  useEffect(() => {
     setSelected([]);
     setFeedback(null);
     setShowExplanation(false);
-  }, [question?.id]);
+    setOpciones(opcionesBase);
+  }, [question?.id]); // reset al cambiar de pregunta
+
+  useEffect(() => {
+    // barajar opcional vía cabecera
+    const arr = [...opcionesBase];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    setOpciones(arr);
+  }, [shuffleKey]); // cada cambio -> reshuffle
 
   const toggle = (id) => {
     if (isSingle) setSelected([id]);
-    else
-      setSelected((prev) =>
-        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-      );
+    else setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const handleSubmit = (e) => {
@@ -226,7 +441,7 @@ function SeleccionMultiple({ question, onResult, onSkip, titulo, puntos, explica
     const ok = JSON.stringify(a) === JSON.stringify(b);
     setFeedback(ok ? "ok" : "bad");
     setShowExplanation(!ok && !!explicacion);
-    onResult({ correct: !!ok, answer: selected, meta: { explicacion } });
+    onResult?.({ correct: !!ok, answer: selected, meta: { explicacion } });
   };
 
   const handleSkip = () => {
@@ -236,7 +451,7 @@ function SeleccionMultiple({ question, onResult, onSkip, titulo, puntos, explica
   };
 
   return (
-    <Card titulo={titulo} puntos={puntos}>
+    <>
       <form onSubmit={handleSubmit}>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {opciones.map((op) => (
@@ -250,6 +465,7 @@ function SeleccionMultiple({ question, onResult, onSkip, titulo, puntos, explica
                 border: "1px solid #e5e7eb",
                 borderRadius: 8,
                 cursor: "pointer",
+                background: selected.includes(op.id) ? "#eef2ff" : "white",
               }}
             >
               <input
@@ -297,12 +513,8 @@ function SeleccionMultiple({ question, onResult, onSkip, titulo, puntos, explica
         </div>
       </form>
 
-      <Feedback
-        feedback={feedback}
-        explicacion={explicacion}
-        showExplanation={showExplanation}
-      />
-    </Card>
+      <Feedback feedback={feedback} explicacion={explicacion} showExplanation={showExplanation} />
+    </>
   );
 }
 
@@ -327,7 +539,7 @@ function VerdaderoFalso({ question, onResult, onSkip, titulo, puntos, explicacio
     const ok = value && normalize(value) === normalize(correct);
     setFeedback(ok ? "ok" : "bad");
     setShowExplanation(!ok && !!explicacion);
-    onResult({ correct: !!ok, answer: value, meta: { explicacion } });
+    onResult?.({ correct: !!ok, answer: value, meta: { explicacion } });
   };
 
   const handleSkip = () => {
@@ -337,7 +549,7 @@ function VerdaderoFalso({ question, onResult, onSkip, titulo, puntos, explicacio
   };
 
   return (
-    <Card titulo={titulo} puntos={puntos}>
+    <>
       <form onSubmit={handleSubmit}>
         <div style={{ display: "flex", gap: 16 }}>
           {[
@@ -356,12 +568,7 @@ function VerdaderoFalso({ question, onResult, onSkip, titulo, puntos, explicacio
                 cursor: "pointer",
               }}
             >
-              <input
-                type="radio"
-                name="vf"
-                checked={value === o.valor}
-                onChange={() => setValue(o.valor)}
-              />
+              <input type="radio" name="vf" checked={value === o.valor} onChange={() => setValue(o.valor)} />
               <span>{o.texto}</span>
             </label>
           ))}
@@ -401,17 +608,13 @@ function VerdaderoFalso({ question, onResult, onSkip, titulo, puntos, explicacio
         </div>
       </form>
 
-      <Feedback
-        feedback={feedback}
-        explicacion={explicacion}
-        showExplanation={showExplanation}
-      />
-    </Card>
+      <Feedback feedback={feedback} explicacion={explicacion} showExplanation={showExplanation} />
+    </>
   );
 }
 
 /* =============================
-   COMPLETAR ESPACIOS (_____ )
+   COMPLETAR ESPACIOS
 ============================= */
 function Completar({ question, onResult, onSkip, titulo, puntos, explicacion }) {
   const [feedback, setFeedback] = useState(null);
@@ -421,11 +624,7 @@ function Completar({ question, onResult, onSkip, titulo, puntos, explicacion }) 
   const correct = question?.respuesta_correcta?.respuestas || [];
 
   const blocks = useMemo(() => texto.split("_____"), [texto]);
-  const blanksCount = Math.max(
-    correct.length,
-    blocks.length - 1,
-    question?.opciones?.numero_espacios || 0
-  );
+  const blanksCount = Math.max(correct.length, blocks.length - 1, question?.opciones?.numero_espacios || 0);
 
   const [answers, setAnswers] = useState(Array.from({ length: blanksCount }, () => ""));
 
@@ -441,12 +640,10 @@ function Completar({ question, onResult, onSkip, titulo, puntos, explicacion }) 
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const ok =
-      answers.length === blanksCount &&
-      answers.every((ans, i) => normalize(ans) === normalize(correct[i] ?? ""));
+    const ok = answers.length === blanksCount && answers.every((ans, i) => normalize(ans) === normalize(correct[i] ?? ""));
     setFeedback(ok ? "ok" : "bad");
     setShowExplanation(!ok && !!explicacion);
-    onResult({ correct: !!ok, answer: answers, meta: { explicacion } });
+    onResult?.({ correct: !!ok, answer: answers, meta: { explicacion } });
   };
 
   const handleSkip = () => {
@@ -458,7 +655,7 @@ function Completar({ question, onResult, onSkip, titulo, puntos, explicacion }) 
   const allFilled = answers.every((a) => a.trim());
 
   return (
-    <Card titulo={titulo} puntos={puntos}>
+    <>
       <div style={{ marginBottom: 12, color: "#374151" }}>
         {blocks.map((chunk, i) => (
           <React.Fragment key={i}>
@@ -468,13 +665,7 @@ function Completar({ question, onResult, onSkip, titulo, puntos, explicacion }) 
                 type="text"
                 value={answers[i] || ""}
                 onChange={(e) => handleChange(i, e.target.value)}
-                style={{
-                  minWidth: 120,
-                  padding: "4px 8px",
-                  margin: "0 6px",
-                  borderRadius: 6,
-                  border: "1px solid #e5e7eb",
-                }}
+                style={{ minWidth: 120, padding: "4px 8px", margin: "0 6px", borderRadius: 6, border: "1px solid #e5e7eb" }}
                 placeholder={`#${i + 1}`}
               />
             )}
@@ -517,12 +708,8 @@ function Completar({ question, onResult, onSkip, titulo, puntos, explicacion }) 
         </div>
       </form>
 
-      <Feedback
-        feedback={feedback}
-        explicacion={explicacion}
-        showExplanation={showExplanation}
-      />
-    </Card>
+      <Feedback feedback={feedback} explicacion={explicacion} showExplanation={showExplanation} />
+    </>
   );
 }
 
@@ -533,10 +720,7 @@ function Ordenamiento({ question, onResult, onSkip, titulo, puntos, explicacion 
   const [feedback, setFeedback] = useState(null);
   const [showExplanation, setShowExplanation] = useState(false);
 
-  const opciones = (question?.opciones?.opciones || []).map((o) => ({
-    id: o.id,
-    texto: o.texto,
-  }));
+  const opciones = (question?.opciones?.opciones || []).map((o) => ({ id: o.id, texto: o.texto }));
   const correctOrder = question?.respuesta_correcta?.orden_correcto || [];
 
   const [items, setItems] = useState(opciones);
@@ -545,7 +729,7 @@ function Ordenamiento({ question, onResult, onSkip, titulo, puntos, explicacion 
     setItems(opciones);
     setFeedback(null);
     setShowExplanation(false);
-  }, [question?.id]); // cuando cambia la pregunta
+  }, [question?.id]);
 
   const move = (idx, dir) => {
     const ni = idx + dir;
@@ -562,7 +746,7 @@ function Ordenamiento({ question, onResult, onSkip, titulo, puntos, explicacion 
     const ok = JSON.stringify(ids) === JSON.stringify(correctOrder);
     setFeedback(ok ? "ok" : "bad");
     setShowExplanation(!ok && !!explicacion);
-    onResult({ correct: !!ok, answer: ids, meta: { explicacion } });
+    onResult?.({ correct: !!ok, answer: ids, meta: { explicacion } });
   };
 
   const handleSkip = () => {
@@ -583,85 +767,20 @@ function Ordenamiento({ question, onResult, onSkip, titulo, puntos, explicacion 
   const reset = () => setItems(opciones);
 
   return (
-    <Card titulo={titulo} puntos={puntos}>
+    <>
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-        <button
-          onClick={shuffle}
-          type="button"
-          style={{
-            padding: "6px 10px",
-            borderRadius: 6,
-            border: "1px solid #e5e7eb",
-            background: "white",
-            cursor: "pointer",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-          }}
-        >
-          <Shuffle size={16} /> Mezclar
-        </button>
-        <button
-          onClick={reset}
-          type="button"
-          style={{
-            padding: "6px 10px",
-            borderRadius: 6,
-            border: "1px solid #e5e7eb",
-            background: "white",
-            cursor: "pointer",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-          }}
-        >
-          <RotateCcw size={16} /> Reiniciar
-        </button>
+        <button onClick={shuffle} type="button" style={btnGhost}><Shuffle size={16} /> Mezclar</button>
+        <button onClick={reset} type="button" style={btnGhost}><RotateCcw size={16} /> Reiniciar</button>
       </div>
 
-      <ul
-        style={{
-          listStyle: "none",
-          padding: 0,
-          margin: 0,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
         {items.map((it, index) => (
           <li key={it.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div
-              style={{
-                background: "#eef2ff",
-                color: "#3730a3",
-                padding: "4px 8px",
-                borderRadius: 6,
-                fontSize: 12,
-                minWidth: 28,
-                textAlign: "center",
-              }}
-            >
-              #{index + 1}
-            </div>
-            <div
-              style={{
-                flex: 1,
-                border: "1px solid #e5e7eb",
-                borderRadius: 8,
-                padding: 10,
-                background: "white",
-              }}
-            >
-              {it.texto}
-            </div>
+            <div style={{ background: "#eef2ff", color: "#3730a3", padding: "4px 8px", borderRadius: 6, fontSize: 12, minWidth: 28, textAlign: "center" }}>#{index + 1}</div>
+            <div style={{ flex: 1, border: "1px solid #e5e7eb", borderRadius: 8, padding: 10, background: "white" }}>{it.texto}</div>
             <div style={{ display: "flex", gap: 6 }}>
-              <button type="button" onClick={() => move(index, -1)} style={btnGhost}>
-                <ArrowUp size={16} />
-              </button>
-              <button type="button" onClick={() => move(index, +1)} style={btnGhost}>
-                <ArrowDown size={16} />
-              </button>
+              <button type="button" onClick={() => move(index, -1)} style={btnGhost}><ArrowUp size={16} /></button>
+              <button type="button" onClick={() => move(index, +1)} style={btnGhost}><ArrowDown size={16} /></button>
             </div>
           </li>
         ))}
@@ -669,44 +788,18 @@ function Ordenamiento({ question, onResult, onSkip, titulo, puntos, explicacion 
 
       <form onSubmit={handleSubmit} style={{ marginTop: 12 }}>
         <div style={{ display: "flex", gap: 8 }}>
-          <button
-            type="submit"
-            style={{
-              padding: "10px 16px",
-              borderRadius: 8,
-              border: "none",
-              background: "#2563eb",
-              color: "white",
-              cursor: "pointer",
-            }}
-          >
-            Comprobar
-          </button>
+          <button type="submit" style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer" }}>Comprobar</button>
 
           {feedback === "bad" && (
-            <button
-              type="button"
-              onClick={handleSkip}
-              style={{
-                padding: "10px 16px",
-                borderRadius: 8,
-                border: "1px solid #e5e7eb",
-                background: "white",
-                cursor: "pointer",
-              }}
-            >
+            <button type="button" onClick={handleSkip} style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}>
               Saltar pregunta
             </button>
           )}
         </div>
       </form>
 
-      <Feedback
-        feedback={feedback}
-        explicacion={explicacion}
-        showExplanation={showExplanation}
-      />
-    </Card>
+      <Feedback feedback={feedback} explicacion={explicacion} showExplanation={showExplanation} />
+    </>
   );
 }
 
@@ -732,14 +825,11 @@ function Emparejamiento({ question, onResult, onSkip, titulo, puntos, explicacio
 
   const [mapping, setMapping] = useState(() => {
     const init = {};
-    colA.forEach((a) => {
-      init[a.id] = "";
-    });
+    colA.forEach((a) => { init[a.id] = ""; });
     return init;
   });
 
   useEffect(() => {
-    // reset al cambiar pregunta
     const shuffled = [...colB];
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -748,14 +838,12 @@ function Emparejamiento({ question, onResult, onSkip, titulo, puntos, explicacio
     setBOptions(shuffled);
 
     const init = {};
-    colA.forEach((a) => {
-      init[a.id] = "";
-    });
+    colA.forEach((a) => { init[a.id] = ""; });
     setMapping(init);
 
     setFeedback(null);
     setShowExplanation(false);
-  }, [question?.id]); // eslint-disable-line
+  }, [question?.id]);
 
   const handleChange = (aId, bId) => {
     setMapping((prev) => ({ ...prev, [aId]: bId }));
@@ -763,20 +851,13 @@ function Emparejamiento({ question, onResult, onSkip, titulo, puntos, explicacio
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const userPairs = Object.entries(mapping).map(([a, b]) => ({
-      a: Number(a),
-      b: Number(b),
-    }));
+    const userPairs = Object.entries(mapping).map(([a, b]) => ({ a: Number(a), b: Number(b) }));
     const ok =
       userPairs.length === correctPairs.length &&
-      userPairs.every((up) =>
-        correctPairs.some(
-          (cp) => Number(cp.a) === Number(up.a) && Number(cp.b) === Number(up.b)
-        )
-      );
+      userPairs.every((up) => correctPairs.some((cp) => Number(cp.a) === Number(up.a) && Number(cp.b) === Number(up.b)));
     setFeedback(ok ? "ok" : "bad");
     setShowExplanation(!ok && !!explicacion);
-    onResult({ correct: !!ok, answer: userPairs, meta: { explicacion } });
+    onResult?.({ correct: !!ok, answer: userPairs, meta: { explicacion } });
   };
 
   const handleSkip = () => {
@@ -788,47 +869,23 @@ function Emparejamiento({ question, onResult, onSkip, titulo, puntos, explicacio
   const allSelected = Object.values(mapping).every((v) => v !== "");
 
   return (
-    <Card titulo={titulo} puntos={puntos}>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: 12,
-          alignItems: "start",
-        }}
-      >
+    <>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "start" }}>
         <div style={{ fontWeight: 600, color: "#374151" }}>Columna A</div>
         <div style={{ fontWeight: 600, color: "#374151" }}>Columna B</div>
 
         {colA.map((a) => (
           <React.Fragment key={a.id}>
-            <div
-              style={{
-                padding: 10,
-                border: "1px solid #e5e7eb",
-                borderRadius: 8,
-                background: "#f8fafc",
-              }}
-            >
-              {a.texto}
-            </div>
+            <div style={{ padding: 10, border: "1px solid #e5e7eb", borderRadius: 8, background: "#f8fafc" }}>{a.texto}</div>
             <div>
               <select
                 value={mapping[a.id] || ""}
                 onChange={(e) => handleChange(a.id, e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: 10,
-                  borderRadius: 8,
-                  border: "1px solid #e5e7eb",
-                  background: "white",
-                }}
+                style={{ width: "100%", padding: 10, borderRadius: 8, border: "1px solid #e5e7eb", background: "white" }}
               >
                 <option value="">Selecciona…</option>
                 {bOptions.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.texto}
-                  </option>
+                  <option key={b.id} value={b.id}>{b.texto}</option>
                 ))}
               </select>
             </div>
@@ -841,14 +898,7 @@ function Emparejamiento({ question, onResult, onSkip, titulo, puntos, explicacio
           <button
             type="submit"
             disabled={!allSelected}
-            style={{
-              padding: "10px 16px",
-              borderRadius: 8,
-              border: "none",
-              background: allSelected ? "#2563eb" : "#93c5fd",
-              color: "white",
-              cursor: allSelected ? "pointer" : "not-allowed",
-            }}
+            style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: allSelected ? "#2563eb" : "#93c5fd", color: "white", cursor: allSelected ? "pointer" : "not-allowed" }}
           >
             Comprobar
           </button>
@@ -857,13 +907,7 @@ function Emparejamiento({ question, onResult, onSkip, titulo, puntos, explicacio
             <button
               type="button"
               onClick={handleSkip}
-              style={{
-                padding: "10px 16px",
-                borderRadius: 8,
-                border: "1px solid #e5e7eb",
-                background: "white",
-                cursor: "pointer",
-              }}
+              style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
             >
               Saltar pregunta
             </button>
@@ -871,38 +915,14 @@ function Emparejamiento({ question, onResult, onSkip, titulo, puntos, explicacio
         </div>
       </form>
 
-      <Feedback
-        feedback={feedback}
-        explicacion={explicacion}
-        showExplanation={showExplanation}
-      />
-    </Card>
+      <Feedback feedback={feedback} explicacion={explicacion} showExplanation={showExplanation} />
+    </>
   );
 }
 
 /* =============================
    UI helpers
 ============================= */
-
-function Card({ titulo, puntos, children }) {
-  return (
-    <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "baseline",
-          marginBottom: 8,
-        }}
-      >
-        <h3 style={{ margin: 0 }}>{titulo}</h3>
-        <div style={{ fontSize: 12, color: "#6b7280" }}>{puntos} pt</div>
-      </div>
-      {children}
-    </div>
-  );
-}
-
 function Feedback({ feedback, explicacion, showExplanation }) {
   if (!feedback) return null;
   const ok = feedback === "ok";
@@ -921,13 +941,9 @@ function Feedback({ feedback, explicacion, showExplanation }) {
       }}
     >
       {ok ? <Check size={18} /> : <X size={18} />}
-      <div style={{ fontWeight: 600 }}>
-        {ok ? "¡Correcto!" : "Respuesta incorrecta"}
-      </div>
+      <div style={{ fontWeight: 600 }}>{ok ? "¡Correcto!" : "Respuesta incorrecta"}</div>
       {showExplanation && explicacion && (
-        <div style={{ color: "#374151", fontWeight: 400, marginLeft: 8 }}>
-          — {explicacion}
-        </div>
+        <div style={{ color: "#374151", fontWeight: 400, marginLeft: 8 }}>— {explicacion}</div>
       )}
     </div>
   );
@@ -940,5 +956,3 @@ const btnGhost = {
   background: "white",
   cursor: "pointer",
 };
-
-   

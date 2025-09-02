@@ -36,6 +36,7 @@ export default function ActivityGamesModal({
 
   const [configSopaLetras, setConfigSopaLetras] = useState({
     palabras: [""],
+    preguntas: [""],
     tamaño_tablero: { filas: 15, columnas: 15 },
     direcciones: ["horizontal", "vertical", "diagonal"],
     mostrar_lista_palabras: true
@@ -157,17 +158,25 @@ export default function ActivityGamesModal({
         }
         break;
 
-      case "sopa_letras":
-        if (config.palabras && Array.isArray(config.palabras)) {
-          setConfigSopaLetras({
-            palabras: config.palabras.length > 0 ? config.palabras : [""],
-            tamaño_tablero: config.tamaño_tablero || { filas: 15, columnas: 15 },
-            direcciones: config.direcciones || ["horizontal", "vertical", "diagonal"],
-            mostrar_lista_palabras: config.mostrar_lista_palabras !== false
-          });
-          console.log("✅ Sopa de letras cargada:", config.palabras);
-        }
-        break;
+      case "sopa_letras": {
+  const cfg = config || {};
+  const palabras = Array.isArray(cfg.palabras) && cfg.palabras.length ? cfg.palabras : [""];
+  let preguntas = Array.isArray(cfg.preguntas) ? cfg.preguntas.slice(0) : [];
+  // sincronizar longitudes (si no hay preguntas, rellenar)
+  if (preguntas.length < palabras.length) {
+    preguntas = [...preguntas, ...Array(palabras.length - preguntas.length).fill("")];
+  }
+  setConfigSopaLetras({
+    palabras,
+    preguntas: preguntas.length ? preguntas : Array(palabras.length).fill(""),
+    tamaño_tablero: cfg.tamaño_tablero || { filas: 15, columnas: 15 },
+    direcciones: cfg.direcciones || ["horizontal", "vertical", "diagonal"],
+    // aunque venga true desde contenido antiguo, por nueva regla lo dejamos false
+    mostrar_lista_palabras: cfg.mostrar_lista_palabras === true ? false : false
+  });
+  console.log("✅ Sopa de letras cargada (preguntas + palabras):", { preguntas, palabras });
+  break;
+}
 
       case "trivia":
         if (config.preguntas && Array.isArray(config.preguntas)) {
@@ -263,6 +272,7 @@ export default function ActivityGamesModal({
 
     setConfigSopaLetras({
       palabras: [""],
+      preguntas: [""],
       tamaño_tablero: { filas: 15, columnas: 15 },
       direcciones: ["horizontal", "vertical", "diagonal"],
       mostrar_lista_palabras: true
@@ -296,7 +306,7 @@ export default function ActivityGamesModal({
     const instruccionesPorTipo = {
       memorama: "Encuentra todos los pares de cartas relacionadas. Haz clic en dos cartas para voltearlas y buscar coincidencias.",
       crucigrama: "Completa el crucigrama usando las pistas proporcionadas. Las palabras se cruzan en algunas letras.",
-      sopa_letras: "Encuentra todas las palabras ocultas en la sopa de letras. Pueden estar en cualquier dirección.",
+      sopa_letras: "Lee las preguntas y encuentra sus respuestas ocultas en la sopa de letras. Pueden estar en cualquier dirección.",
       trivia: "Responde correctamente todas las preguntas de trivia. Solo hay una respuesta correcta por pregunta.",
       rompecabezas: "Arrastra las piezas para completar la imagen. Puedes usar la imagen de referencia como guía.",
       ahorcado: "Adivina la palabra letra por letra. Tienes un número limitado de intentos fallidos."
@@ -362,30 +372,37 @@ export default function ActivityGamesModal({
   };
 
   // Funciones para Sopa de Letras
-  const agregarPalabraSopa = () => {
-    setConfigSopaLetras({
-      ...configSopaLetras,
-      palabras: [...configSopaLetras.palabras, ""]
-    });
-  };
+const agregarParSopa = () => {
+  setConfigSopaLetras((prev) => ({
+    ...prev,
+    preguntas: [...prev.preguntas, ""],
+    palabras:   [...prev.palabras,   ""]
+  }));
+};
 
-  const eliminarPalabraSopa = (index) => {
-    if (configSopaLetras.palabras.length > 1) {
-      setConfigSopaLetras({
-        ...configSopaLetras,
-        palabras: configSopaLetras.palabras.filter((_, i) => i !== index)
-      });
-    }
-  };
+const eliminarParSopa = (index) => {
+  if (configSopaLetras.palabras.length > 1) {
+    setConfigSopaLetras((prev) => ({
+      ...prev,
+      preguntas: prev.preguntas.filter((_, i) => i !== index),
+      palabras:   prev.palabras.filter((_, i) => i !== index)
+    }));
+  }
+};
 
-  const actualizarPalabraSopa = (index, valor) => {
-    setConfigSopaLetras({
-      ...configSopaLetras,
-      palabras: configSopaLetras.palabras.map((p, i) =>
-        i === index ? valor : p
-      )
-    });
-  };
+const actualizarPreguntaSopa = (index, valor) => {
+  setConfigSopaLetras((prev) => ({
+    ...prev,
+    preguntas: prev.preguntas.map((q, i) => (i === index ? valor : q))
+  }));
+};
+
+const actualizarRespuestaSopa = (index, valor) => {
+  setConfigSopaLetras((prev) => ({
+    ...prev,
+    palabras: prev.palabras.map((p, i) => (i === index ? valor : p))
+  }));
+};
 
   // Funciones para Trivia
   const agregarPreguntaTrivia = () => {
@@ -646,78 +663,99 @@ export default function ActivityGamesModal({
         );
 
       case "sopa_letras":
-        return (
-          <div className="game-config">
-            <h4>Configuración de Sopa de Letras</h4>
-            <div className="form-group">
-              <label>Palabras a encontrar</label>
-              <div className="palabras-sopa-container">
-                {configSopaLetras.palabras.map((palabra, index) => (
-                  <div key={index} className="palabra-sopa-item">
-                    <div className="palabra-numero">{index + 1}</div>
-                    <input
-                      type="text"
-                      placeholder="Palabra"
-                      value={palabra}
-                      onChange={(e) => actualizarPalabraSopa(index, e.target.value)}
-                      className="palabra-sopa-input"
-                    />
-                    {configSopaLetras.palabras.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => eliminarPalabraSopa(index)}
-                        className="btn-eliminar"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                <button type="button" onClick={agregarPalabraSopa} className="btn-agregar">
-                  <Plus size={16} /> Agregar palabra
+  return (
+    <div className="game-config">
+      <h4>Configuración de Sopa de Letras</h4>
+
+      <div className="form-group">
+        <label>Pares Pregunta / Respuesta (la respuesta es la palabra oculta)</label>
+        <div className="palabras-sopa-container">
+          {configSopaLetras.palabras.map((palabra, index) => (
+            <div key={index} className="palabra-sopa-item">
+              <div className="palabra-numero">{index + 1}</div>
+
+              <input
+                type="text"
+                placeholder="Pregunta (ej: ¿Qué componente procesa los gráficos?)"
+                value={configSopaLetras.preguntas[index] || ""}
+                onChange={(e) => actualizarPreguntaSopa(index, e.target.value)}
+                className="palabra-sopa-input"
+              />
+
+              <input
+                type="text"
+                placeholder="Respuesta (ej: GPU)"
+                value={palabra}
+                onChange={(e) => actualizarRespuestaSopa(index, e.target.value)}
+                className="palabra-sopa-input"
+              />
+
+              {configSopaLetras.palabras.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => eliminarParSopa(index)}
+                  className="btn-eliminar"
+                >
+                  <Trash2 size={16} />
                 </button>
-              </div>
+              )}
             </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label>Tamaño del tablero</label>
-                <div className="size-inputs">
-                  <input
-                    type="number"
-                    min={10}
-                    max={25}
-                    value={configSopaLetras.tamaño_tablero.filas}
-                    onChange={(e) => setConfigSopaLetras({
-                      ...configSopaLetras,
-                      tamaño_tablero: { ...configSopaLetras.tamaño_tablero, filas: Number(e.target.value) }
-                    })}
-                  />
-                  <span>×</span>
-                  <input
-                    type="number"
-                    min={10}
-                    max={25}
-                    value={configSopaLetras.tamaño_tablero.columnas}
-                    onChange={(e) => setConfigSopaLetras({
-                      ...configSopaLetras,
-                      tamaño_tablero: { ...configSopaLetras.tamaño_tablero, columnas: Number(e.target.value) }
-                    })}
-                  />
-                </div>
-              </div>
-              <div className="form-group">
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={configSopaLetras.mostrar_lista_palabras}
-                    onChange={(e) => setConfigSopaLetras({ ...configSopaLetras, mostrar_lista_palabras: e.target.checked })}
-                  />
-                  <span>Mostrar lista de palabras</span>
-                </label>
-              </div>
-            </div>
+          ))}
+
+          <button type="button" onClick={agregarParSopa} className="btn-agregar">
+            <Plus size={16} /> Agregar pregunta
+          </button>
+        </div>
+      </div>
+
+      <div className="form-row">
+        <div className="form-group">
+          <label>Tamaño del tablero</label>
+          <div className="size-inputs">
+            <input
+              type="number"
+              min={10}
+              max={25}
+              value={configSopaLetras.tamaño_tablero.filas}
+              onChange={(e) =>
+                setConfigSopaLetras({
+                  ...configSopaLetras,
+                  tamaño_tablero: { ...configSopaLetras.tamaño_tablero, filas: Number(e.target.value) }
+                })
+              }
+            />
+            <span>×</span>
+            <input
+              type="number"
+              min={10}
+              max={25}
+              value={configSopaLetras.tamaño_tablero.columnas}
+              onChange={(e) =>
+                setConfigSopaLetras({
+                  ...configSopaLetras,
+                  tamaño_tablero: { ...configSopaLetras.tamaño_tablero, columnas: Number(e.target.value) }
+                })
+              }
+            />
           </div>
-        );
+        </div>
+
+        {/* Mantengo el flag por compatibilidad, pero lo dejamos desactivado */}
+        <div className="form-group">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={false}
+              onChange={() => {}}
+              disabled
+            />
+            <span>Mostrar lista de palabras (deshabilitado)</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+
 
       case "trivia":
         return (
