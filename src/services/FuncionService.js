@@ -758,9 +758,10 @@ export const funcionService = {
     return handleResponse(res);
   },
 
-  async selfScheduleExam(horarioId, userId) {
+  async selfScheduleExam(horarioId, userId, acceptTerms = false) {
     const payload = { horario_examen_id: Number(horarioId) };
-    if (userId != null) payload.user_id = Number(userId); // 👈 enviar user_id opcional
+    if (userId != null) payload.user_id = Number(userId);
+    if (acceptTerms === true) payload.acceptTerms = true; // ⬅️
 
     const res = await fetch(`${API_BASE}/api/users/student/exam-bookings`, {
       method: "POST",
@@ -768,6 +769,14 @@ export const funcionService = {
       body: JSON.stringify(payload),
     });
     return handleResponse(res); // { booking, schedule }
+  },
+
+  async getExamTermsCurrent() {
+    const res = await fetch(`${API_BASE}/api/exams/terms/current`, {
+      method: "GET",
+      headers: getHeaders(),
+    });
+    return handleResponse(res);
   },
 
 
@@ -1611,6 +1620,38 @@ export const funcionService = {
     });
     return handleResponse(res);
   },
+
+  async resumeRunningAttempt(examId, horario_id) {
+    const hid = Number(horario_id.horario_id);
+    const url = `${API_BASE}/api/exams/${Number(examId)}/running?horario_id=${hid}`;
+    const res = await fetch(url, { method: 'GET', headers: getHeaders() });
+
+    // 👉 Si no hay intento corriendo, el backend responde 404 { code: "NO_RUNNING" }.
+    //    Aquí devolvemos null en vez de lanzar error para que el UI siga normal.
+    if (res.status === 404) return null;
+
+    return handleResponse(res); // { presentacion_id, remaining_seconds, progress, ... }
+  },
+
+  async saveExamProgress(presentacionId, { answers, lockedIds, currentIndex }) {
+    const res = await fetch(`${API_BASE}/api/exams/presentations/${Number(presentacionId)}/save-progress`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ answers, lockedIds, currentIndex })
+    });
+    return handleResponse(res); // { ok, remaining_seconds, savedAt }
+  },
+
+
+  async finishExam(presentacionId, payload) {
+    const res = await fetch(`${API_BASE}/api/exams/presentations/${presentacionId}/finish`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return handleResponse(res); // { ok, remaining_seconds, savedAt }
+  },
+
 
 
 };

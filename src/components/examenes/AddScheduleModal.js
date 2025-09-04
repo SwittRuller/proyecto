@@ -115,6 +115,40 @@ export default function AddScheduleModal({
             </div>
           )}
 
+          {/* NUEVO: Tipo de Examen (Virtual/Presencial) */}
+          <div style={{ marginBottom: 20 }}>
+            <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>Modalidad del Examen *</label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <label style={{ display: "flex", alignItems: "center", padding: 12, border: formData.is_virtual === false ? "2px solid #4CAF50" : "2px solid #e9ecef", borderRadius: 8, cursor: "pointer", transition: "all 0.2s", background: formData.is_virtual === false ? "#f1f8e9" : "white" }}>
+                <input
+                  type="radio"
+                  name="modalidad"
+                  checked={formData.is_virtual === false}
+                  onChange={() => onChange("is_virtual", false)}
+                  style={{ marginRight: 8 }}
+                />
+                <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16 }}>
+                  🏫 <span>Presencial</span>
+                </span>
+              </label>
+
+              <label style={{ display: "flex", alignItems: "center", padding: 12, border: formData.is_virtual === true ? "2px solid #2196F3" : "2px solid #e9ecef", borderRadius: 8, cursor: "pointer", transition: "all 0.2s", background: formData.is_virtual === true ? "#e3f2fd" : "white" }}>
+                <input
+                  type="radio"
+                  name="modalidad"
+                  checked={formData.is_virtual === true}
+                  onChange={() => onChange("is_virtual", true)}
+                  style={{ marginRight: 8 }}
+                />
+                <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16 }}>
+                  💻 <span>Virtual</span>
+                </span>
+              </label>
+            </div>
+            {formErrors.is_virtual && <div style={{ color: "#f44336", fontSize: 14, marginTop: 4 }}>{formErrors.is_virtual}</div>}
+          </div>
+
+
           {/* Resto del formulario */}
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>Fecha del Examen *</label>

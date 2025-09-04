@@ -26,7 +26,8 @@ export default function AgendarExamen() {
     resolveStudentCourseByCode,        // ← busca el curso del alumno por codigoCurso
     fetchCourseExamSchedules,          // ← horarios activos/futuros del curso
     selfScheduleExam,                  // ← agendar en un horario
-    fetchMyExamBookings                // ← mis agendamientos por curso
+    fetchMyExamBookings,                // ← mis agendamientos por curso
+    fetchExamTermsCurrent,
   } = useFuncion();
 
   // Datos del curso
@@ -43,6 +44,52 @@ export default function AgendarExamen() {
   const [myBookings, setMyBookings] = useState([]);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
+
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [termsData, setTermsData] = useState(null); // {version, contenido,...}
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [pendingSchedule, setPendingSchedule] = useState(null);
+
+  const openTermsModal = async (schedule) => {
+    try {
+      setPendingSchedule(schedule);
+      setTermsAccepted(false);
+      const t = await fetchExamTermsCurrent?.();
+      setTermsData(t);
+      setTermsOpen(true);
+    } catch (e) {
+      setSchedulesErr(e?.message || "No se pudieron cargar los Términos y Condiciones.");
+    }
+  };
+
+  const closeTermsModal = () => {
+    setTermsOpen(false);
+    setPendingSchedule(null);
+    setTermsData(null);
+    setTermsAccepted(false);
+  };
+
+  const confirmTermsAndBook = async () => {
+    if (!pendingSchedule || !termsAccepted) return;
+    setBusy(true); setToast(""); setSchedulesErr("");
+    try {
+      await selfScheduleExam?.(Number(pendingSchedule.id), Number(user.id), termsAccepted); // ⬅️ acceptTerms=true
+      setToast("✅ Te agendaste con éxito");
+      closeTermsModal();
+      await loadData(course.id);
+    } catch (e) {
+      // fallback: si el backend devuelve TERMS_REQUIRED con el snapshot, muéstralo
+      if (e?.error === "TERMS_REQUIRED" && e?.terms) {
+        setTermsData(e.terms);
+        setTermsOpen(true);
+      } else {
+        setSchedulesErr(e?.message || "No se pudo completar el agendamiento");
+      }
+    } finally {
+      setBusy(false);
+      setTimeout(() => setToast(""), 2500);
+    }
+  };
 
   // 1) Resolver curso por código para el estudiante actual
   useEffect(() => {
@@ -129,17 +176,33 @@ export default function AgendarExamen() {
     if (!schedule?.id || busy) return;
     if (!courseCompleted) return;
     if (alreadyBooked) return;
+
+    // Confirmación general
     if (!window.confirm(`¿Confirmas agendarte para el ${formatDate(schedule.fecha_examen)} ${formatTime(schedule.hora_inicio)}–${formatTime(schedule.hora_fin)}?`)) return;
 
     if (!user?.id) { setSchedulesErr("No se encontró el usuario en sesión."); return; }
 
+    // Si es VIRTUAL → abrir modal de T&C primero
+    if (schedule?.is_virtual) {
+      await openTermsModal(schedule);
+      return;
+    }
+
+    // Presencial → agenda directo
     setBusy(true); setToast(""); setSchedulesErr("");
     try {
-      await selfScheduleExam?.(Number(schedule.id), Number(user.id)); // 👈 enviar user_id
+      await selfScheduleExam?.(Number(schedule.id), Number(user.id), false); // ⬅️ acceptTerms=false
       setToast("✅ Te agendaste con éxito");
       await loadData(course.id);
     } catch (e) {
-      setSchedulesErr(e?.message || "No se pudo completar el agendamiento");
+      // fallback por si el backend detecta virtual y exige T&C
+      if (e?.error === "TERMS_REQUIRED" && e?.terms) {
+        setTermsData(e.terms);
+        setPendingSchedule(schedule);
+        setTermsOpen(true);
+      } else {
+        setSchedulesErr(e?.message || "No se pudo completar el agendamiento");
+      }
     } finally {
       setBusy(false);
       setTimeout(() => setToast(""), 2500);
@@ -233,6 +296,19 @@ export default function AgendarExamen() {
                               <div style={{ fontSize: 14, color: "#6b7280" }}>{formatTime(h.hora_inicio)} – {formatTime(h.hora_fin)}</div>
                             </div>
                           </div>
+                          <div style={{ marginTop: 4 }}>
+                            <span style={{
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                              background: h.is_virtual ? "#eef2ff" : "#ecfdf5",
+                              color: h.is_virtual ? "#3730a3" : "#065f46",
+                              fontWeight: 700,
+                              fontSize: 12
+                            }}>
+                              {console.log(h)}
+                              {h.is_virtual ? "Virtual" : "Presencial"}
+                            </span>
+                          </div>
                         </td>
                         <td style={{ padding: 12, textAlign: "center" }}>
                           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
@@ -286,6 +362,57 @@ export default function AgendarExamen() {
             </ul>
           )}
         </section>
+      )}
+
+      {termsOpen && (
+        <div style={{
+          position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)",
+          display: "grid", placeItems: "center", zIndex: 50
+        }}>
+          <div style={{
+            width: "min(720px, 95vw)", maxHeight: "85vh", overflow: "auto",
+            background: "white", borderRadius: 12, border: "1px solid #e5e7eb", padding: 16
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>Términos y Condiciones para examen virtual</h3>
+              <button onClick={closeTermsModal} style={{ border: "1px solid #e5e7eb", background: "#f9fafb", borderRadius: 8, padding: "6px 10px", cursor: "pointer" }}>✖</button>
+            </div>
+            <div style={{ color: "#6b7280", marginBottom: 8 }}>
+              {termsData?.version ? <strong>Versión: {termsData.version}</strong> : null}
+            </div>
+            <div style={{
+              padding: 12, border: "1px solid #e5e7eb", borderRadius: 8,
+              background: "#fafafa", whiteSpace: "pre-wrap"
+            }}>
+              {termsData?.contenido || "No hay términos configurados actualmente."}
+            </div>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+              />
+              <span>Acepto los Términos y Condiciones del examen virtual.</span>
+            </label>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+              <button onClick={closeTermsModal} style={{ border: "1px solid #d1d5db", padding: "8px 12px", borderRadius: 8, background: "#f3f4f6", cursor: "pointer" }}>
+                Cancelar
+              </button>
+              <button
+                disabled={!termsAccepted || busy}
+                onClick={confirmTermsAndBook}
+                style={{
+                  border: "1px solid #2563eb",
+                  color: (!termsAccepted || busy) ? "#9ca3af" : "#2563eb",
+                  background: (!termsAccepted || busy) ? "#e5e7eb" : "#eff6ff",
+                  padding: "8px 12px", borderRadius: 8, fontWeight: 700, cursor: (!termsAccepted || busy) ? "not-allowed" : "pointer"
+                }}
+              >
+                Acepto y agendar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

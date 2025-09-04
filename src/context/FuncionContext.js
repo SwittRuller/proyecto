@@ -778,15 +778,41 @@ export const FuncionProvider = ({ children }) => {
   const getCachedTaskSubmission = (courseId, tareaId) =>
     taskSubmissions?.[courseId]?.[tareaId] ?? null;
 
-  const selfScheduleExam = async (horarioId, userId) => {
-    return await funcionService.selfScheduleExam(horarioId, userId); // 👈
+  const selfScheduleExam = async (horarioId, userId, acceptTerms) => {
+    return await funcionService.selfScheduleExam(horarioId, userId, acceptTerms); // 👈
+  };
+
+  const fetchExamTermsCurrent = async () => {
+    return await funcionService.getExamTermsCurrent();
+  };
+
+  const resumeRunningExamAttempt = async (examId, horarioId) => {
+    return await funcionService.resumeRunningAttempt(examId, horarioId);
+  };
+
+  const finishExam = async (presentacionId, payload) => {
+    return await funcionService.finishExam(presentacionId, payload);
+  };
+
+
+
+  // Guardar progreso del examen
+  const saveExamProgress = async (presentacionId, progressData) => {
+    const { answers, lockedIds, currentIndex } = progressData;
+    return await funcionService.saveExamProgress(presentacionId, {
+      answers,
+      lockedIds,
+      currentIndex
+    });
   };
 
   return (
     <FuncionContext.Provider value={{
-
+      saveExamProgress,
+      resumeRunningExamAttempt,
       getModuleResources,
       fetchCourseExams,
+      finishExam,
       // Funciones existentes
       fetchCourses,
       fetchStudentCourses,
@@ -847,6 +873,9 @@ export const FuncionProvider = ({ children }) => {
       fetchMyExamBookings,
       cancelMyExamBooking,
       resolveStudentCourseByCode,
+      fetchExamTermsCurrent,
+      selfScheduleExam: async (horarioId, userId, acceptTerms = false) =>
+        await funcionService.selfScheduleExam(horarioId, userId, acceptTerms),
 
       // === Preguntas de examen ===
       fetchExamQuestions,
