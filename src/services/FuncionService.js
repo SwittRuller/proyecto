@@ -626,7 +626,6 @@ export const funcionService = {
       }
     );
 
-    console.log(examId, studentId, habilitado)
     return handleResponse(res); // que lance si !ok
   },
 
@@ -655,7 +654,6 @@ export const funcionService = {
 
   // Crear nuevo horario de examen
   async createExamSchedule(scheduleData) {
-    console.log(scheduleData)
     try {
       const response = await fetch(`${API_BASE}/api/admin/exam-schedules`, {
         method: 'POST',
@@ -663,7 +661,6 @@ export const funcionService = {
         body: JSON.stringify(scheduleData)
       })
 
-      console.log(response)
 
       return await handleResponse(response);
     } catch (error) {
@@ -1239,7 +1236,6 @@ export const funcionService = {
       //   headers: getHeaders()
       // });
       // return await handleResponse(response);
-      console.log('Registro completado');
       return 1;
     } catch (error) {
       console.error('Error registrando conexión diaria:', error);
@@ -1652,6 +1648,122 @@ export const funcionService = {
     return handleResponse(res); // { ok, remaining_seconds, savedAt }
   },
 
+  async getLevelTestStatus(nivelId) {
+    const response = await fetch(`${API_BASE}/api/courses/levels/${nivelId}/test-status`, {
+      headers: getHeaders()
+    })
+    return await handleResponse(response)
+  },
 
+  async getPresentationQuestions(presentacionId) {
+    const response = await fetch(`${API_BASE}/api/exams/tests/presentations/${presentacionId}/questions`, {
+      headers: getHeaders()
+    });
+    return await handleResponse(response); // -> { presentacion, preguntas }
+  },
+
+  // Finalizar una presentación con respuestas
+  async finishPresentation(presentacionId, respuestasPayloadArray) {
+    // respuestasPayloadArray: [{preguntaId: string, respuesta: string | string[] | null}, ...]
+    const body = { respuestas: respuestasPayloadArray };
+    const response = await fetch(`${API_BASE}/api/exams/tests/presentations/${presentacionId}/finish`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(body)
+    });
+    return await handleResponse(response); // -> { puntaje, aprobado }
+  },
+
+  // (opcional, si usas el gate de estado) iniciar test (crea presentacion)
+  async startLevelTest(testId) {
+    const res = await fetch(`${API_BASE}/api/courses/tests/${testId}/start`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({}) // <--- IMPORTANTE
+    });
+    return handleResponse(res);
+  },
+
+  async adminListLevelsWithTests(cursoId) {
+    const res = await fetch(`${API_BASE}/api/admin/courses/${cursoId}/levels-with-tests`, {
+      headers: getHeaders(),
+    })
+    if (!res.ok) throw new Error('No se pudo listar niveles')
+    return res.json()
+  },
+  async adminCreateLevelTest(payload) {
+    const res = await fetch(`${API_BASE}/api/admin/tests`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload || {}) // siempre algo
+    })
+    if (res.status === 409) {
+      const j = await res.json().catch(() => ({}))
+      throw new Error(j?.error || 'El nivel ya tiene un test')
+    }
+    if (!res.ok) throw new Error('No se pudo crear el test')
+    return res.json()
+  },
+
+  async fetchLevelTestQuestions(testId) {
+    const r = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions`, { headers: getHeaders(), });
+    if (!r.ok) throw new Error("No se pudieron cargar las preguntas");
+    return r.json();
+  }
+
+
+  , async addCustomLevelTestQuestion(testId, question) {
+    const resp = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(question) // ⚠️ evita body vacío
+    });
+    return await handleResponse(resp);
+  }
+
+  , async updateLevelTestQuestion(testId, questionId, question) {
+    const resp = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions/${questionId}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(question) // ⚠️ evita body vacío
+    });
+    return await handleResponse(resp);
+  }
+
+  , async deleteLevelTestQuestion(testId, questionId) {
+    const resp = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions/${questionId}`, {
+      method: 'DELETE',
+      headers: getHeaders()
+    });
+    return await handleResponse(resp);
+  },
+
+  async cloneLevelTestQuestion(testId, { fuente, fuente_id }) {
+    const resp = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions/clone`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ fuente, fuente_id }) // ⚠️ evita body vacío
+    });
+    return await handleResponse(resp);
+  },
+
+  async adminUpdateLevelTest(id, payload) {
+    const url = `${API_BASE}/api/admin/level-tests/${id}`;
+    const resp = await fetch(url, {
+      method: "PUT",
+      headers: getHeaders(), // Debe incluir Content-Type: application/json
+      body: JSON.stringify(payload),
+    });
+    return await handleResponse(resp);
+  },
+
+  async adminGetLevelTest(id) {
+    const url = `${API_BASE}/api/admin/level-tests/${id}`;
+    const resp = await fetch(url, {
+      method: "GET",
+      headers: getHeaders(), // debe incluir Content-Type: application/json y auth
+    });
+    return await handleResponse(resp); // ya lo usas en otros métodos
+  }
 
 };

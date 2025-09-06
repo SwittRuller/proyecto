@@ -7,6 +7,11 @@ import {
   ChevronDown, ChevronUp, Filter, Info, FolderOpen
 } from "lucide-react"
 
+const toNumber = (v, d = 0) => {
+  const n = typeof v === "string" ? parseFloat(v) : Number(v);
+  return Number.isFinite(n) ? n : d;
+};
+
 const CursoDetalle = () => {
   const { codigoCurso } = useParams()
   const navigate = useNavigate()
@@ -67,13 +72,21 @@ const CursoDetalle = () => {
   }, [codigoCurso, fetchCourses, getCourseStructureStudent])
 
   // ===== Helpers =====
-  const calculateRealProgress = (item) => (curso ? getElementProgress(curso.id, item.id) : 0)
+  const calculateRealProgress = (item) =>
+    curso ? toNumber(getElementProgress(curso.id, item.id), 0) : 0;
   const isCompletedItem = (item) => (curso ? isElementCompleted(curso.id, item.id) : false)
   const isUnlockedItem = (item) => {
     if (!curso) return false
     if (item.tipo === "componente" && item.id === firstComponentId) return true
     return isElementUnlocked(curso.id, item.id)
   }
+
+
+  const isLevelCompleted = (nivel) => {
+    if (!curso) return false
+    return isElementCompleted(curso.id, nivel.id) || calculateRealProgress(nivel) >= 100
+  }
+
 
   const getIcon = (type) => ({
     nivel: <BookOpen className="w-4 h-4" />,
@@ -91,7 +104,10 @@ const CursoDetalle = () => {
     actividad: { color: "#b31919", bg: "linear-gradient(135deg,#fdeaea,#fff7f7)" }
   }), [])
 
-  const getProgressColor = (p) => (p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6")
+  const getProgressColor = (pRaw) => {
+    const p = toNumber(pRaw, 0);
+    return p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6";
+  };
 
   const handleComponentClick = (component) => {
     if (!curso) return
@@ -100,10 +116,12 @@ const CursoDetalle = () => {
 
   // ===== Aggregate progress =====
   const courseProgress = useMemo(() => {
-    if (!estructura?.length) return 0
-    const total = estructura.reduce((acc, niv) => acc + calculateRealProgress(niv), 0)
-    return Math.round(total / estructura.length)
-  }, [estructura])
+    const levels = Array.isArray(estructura) ? estructura : [];
+    if (!levels.length) return 0;
+    const total = levels.reduce((acc, niv) => acc + calculateRealProgress(niv), 0);
+    const avg = total / levels.length;
+    return Math.round(toNumber(avg, 0));
+  }, [estructura]);
 
   // ===== UI Bits =====
   const LinearProgress = ({ value, color, height = 10, label }) => (
@@ -116,31 +134,32 @@ const CursoDetalle = () => {
   )
 
   const Ring = ({ size = 120, stroke = 10, value = 0, track = "#e9ecef", color }) => {
-    const r = (size - stroke) / 2
-    const c = 2 * Math.PI * r
+    const val = toNumber(value, 0);
+    const r = (size - stroke) / 2;
+    const c = 2 * Math.PI * r;
     return (
-      <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${value}%`}>
+      <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${val}%`}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
         <circle
           cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color}
-          strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)}
+          strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={c * (1 - val / 100)}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
           style={{ transition: "stroke-dashoffset .45s ease" }}
         />
       </svg>
-    )
-  }
+    );
+  };
 
   // ===== Circular Component =====
   const CircularComponent = ({ component }) => {
-    const progress = calculateRealProgress(component)
+    const progress = toNumber(calculateRealProgress(component), 0);
     const completed = isCompletedItem(component)
     const unlocked = isUnlockedItem(component)
     const t = typeStyle[component.tipo] || {}
 
     const SIZE = 156
     const STROKE = 10
-    const COLOR = getProgressColor(progress)
+    const COLOR = getProgressColor(progress);
 
     return (
       <button
@@ -192,7 +211,7 @@ const CursoDetalle = () => {
 
   // ===== Renderers =====
   const renderModule = (mod) => {
-    const progress = calculateRealProgress(mod)
+    const progress = toNumber(calculateRealProgress(mod), 0);
     const open = !!openModules[mod.id]
     const t = typeStyle[mod.tipo] || {}
 
@@ -240,6 +259,75 @@ const CursoDetalle = () => {
     )
   }
 
+
+  const LevelTestGate = ({ nivel, onStart }) => {
+    const navigate = useNavigate();
+    const { getLevelTestStatus, startLevelTest } = useFuncion();
+    const [state, setState] = useState({ loading: true });
+
+    useEffect(() => {
+      let alive = true;
+      (async () => {
+        try {
+          const data = await getLevelTestStatus(nivel.id);
+          if (alive) setState({ loading: false, ...data });
+        } catch (e) {
+          if (alive) setState({ loading: false, error: true });
+        }
+      })();
+      return () => { alive = false; }
+    }, [nivel.id, getLevelTestStatus]);
+
+    if (state.loading || state.status === 'no_test') return null;
+    if (state.error) return null;
+
+    const CTA = () => {
+      switch (state.status) {
+        case 'enabled':
+          return (
+            <div className="tg-actions">
+              <button className="chip primary" onClick={async () => {
+                const res = await startLevelTest(state.testId);
+                onStart?.(res.presentacionId);
+              }}>
+                <Play size={16} /> Rendir Test
+              </button>
+              <span className="muted">{state.restantes} / {state.intentosMax} intentos</span>
+            </div>
+          )
+        case 'in_progress':
+          return (
+            <div className="tg-actions">
+              <button className="chip primary"
+                onClick={() => navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${state.presentacionId}`)}>
+                Continuar intento
+              </button>
+            </div>
+          )
+        case 'exhausted':
+          return <span className="pill lock">Intentos agotados</span>
+        case 'approved':
+          return <span className="pill win">Test aprobado ✓</span>
+        default:
+          return null
+      }
+    };
+
+    return (
+      <div className="test-gate">
+        <div className="tg-left">
+          <div className="tg-icon"><Play size={18} /></div>
+          <div className="tg-text">
+            <strong>Test del nivel</strong>
+            <span className="muted">Debes aprobar para avanzar al siguiente nivel.</span>
+          </div>
+        </div>
+        <div className="tg-right"><CTA /></div>
+      </div>
+    );
+  };
+
+
   const renderLevel = (nivel) => {
     const progress = calculateRealProgress(nivel)
     const t = typeStyle[nivel.tipo] || {}
@@ -258,6 +346,14 @@ const CursoDetalle = () => {
             <span className="progress-text">{progress}%</span>
           </div>
         </header>
+
+
+        {isLevelCompleted(nivel) && (
+          <LevelTestGate
+            nivel={nivel}
+            onStart={(presentacionId) => navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${presentacionId}`)}
+          />
+        )}
 
         {/* Controles */}
         <div className="filters-row">
@@ -338,7 +434,9 @@ const CursoDetalle = () => {
             <Ring size={140} stroke={12} value={courseProgress} color={getProgressColor(courseProgress)} />
             <div className="course-ring-center">
               <span className="cr-title">Progreso</span>
-              <span className="cr-value" style={{ color: getProgressColor(courseProgress) }}>{courseProgress}%</span>
+              <span className="cr-value" style={{ color: getProgressColor(courseProgress) }}>
+                {toNumber(courseProgress, 0)}%
+              </span>
             </div>
           </div>
           <GamificationStats />
@@ -577,6 +675,18 @@ const CursoDetalle = () => {
           .hero-right{ justify-content:flex-start; }
           .level-right{ width:100%; }
         }
+
+        .test-gate{
+  margin: 10px 0 14px; padding: 10px 12px;
+  border: 1px dashed var(--border); border-radius: 12px;
+  background: #fff; display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+.tg-left{ display:flex; align-items:center; gap:10px; }
+.tg-icon{ width:30px; height:30px; border-radius:999px; background:#f1f5ff; display:flex; align-items:center; justify-content:center; }
+.tg-text{ display:flex; flex-direction:column; line-height:1.2; }
+.tg-right{ display:flex; align-items:center; gap:10px; }
+.tg-actions{ display:flex; align-items:center; gap:10px; }
+.chip.primary{ border-color:#2563eb; background:#2563eb; color:#fff; font-weight:700; }
       `}</style>
     </div>
   )

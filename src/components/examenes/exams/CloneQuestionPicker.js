@@ -1,21 +1,27 @@
+// CloneQuestionPicker.jsx
 import { useEffect, useMemo, useState } from "react";
 import { useFuncion } from "../../../context/FuncionContext";
 
-export default function CloneQuestionPicker({ isOpen, onClose, onConfirm }) {
+export default function CloneQuestionPicker({
+  isOpen,
+  onClose,
+  onConfirm,
+  forceSource,   // "estructura_preguntas"
+  lockLevelId,   // id del nivel
+  noImagesOnly   // true => SIN multimedia
+}) {
   const { browseStructureQuestions, browseGameItemQuestions, browseStructureMeta } = useFuncion();
 
-  const [fuente, setFuente] = useState("estructura_preguntas"); // estructura_preguntas | juego_item
+  const [fuente, setFuente] = useState(forceSource || "estructura_preguntas");
   const [search, setSearch] = useState("");
   const [tipo, setTipo] = useState("");
-  const [dificultad, setDificultad] = useState(""); // facil|medio|dificil
+  const [dificultad, setDificultad] = useState("");
 
-  // Meta para selects
-  const [niveles, setNiveles] = useState([]);      // [{id,nombre}]
-  const [modulos, setModulos] = useState([]);      // [{id,nombre,nivel_id}]
-  const [levelId, setLevelId] = useState("");      // seleccionado
-  const [moduleId, setModuleId] = useState("");    // seleccionado
+  const [niveles, setNiveles] = useState([]);
+  const [modulos, setModulos] = useState([]);
+  const [levelId, setLevelId] = useState(lockLevelId ? String(lockLevelId) : "");
+  const [moduleId, setModuleId] = useState("");
 
-  // Para juego_item (si lo usas)
   const [gameId, setGameId] = useState("");
 
   const [page, setPage] = useState(1);
@@ -26,37 +32,69 @@ export default function CloneQuestionPicker({ isOpen, onClose, onConfirm }) {
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
 
-  const [selected, setSelected] = useState({}); // { id: true }
+  const [selected, setSelected] = useState({});
 
   const totalPages = useMemo(() => Math.max(1, Math.ceil(total / limit)), [total, limit]);
 
-  // Cargar meta (niveles y módulos) al abrir o si la fuente es estructura
   useEffect(() => {
-    if (!isOpen || fuente !== "estructura_preguntas") return;
+    if (isOpen && forceSource && fuente !== forceSource) {
+      setFuente(forceSource);
+      setPage(1);
+    }
+  }, [isOpen, forceSource, fuente]);
+
+  useEffect(() => {
+    if (isOpen && lockLevelId) {
+      setLevelId(String(lockLevelId));
+      setModuleId("");
+      setPage(1);
+    }
+  }, [isOpen, lockLevelId]);
+
+  useEffect(() => {
+    if (!isOpen || (fuente !== "estructura_preguntas")) return;
     (async () => {
       try {
         const meta = await browseStructureMeta();
         setNiveles(meta.niveles || []);
         setModulos(meta.modulos || []);
-      } catch (e) {
-        console.error(e);
-      }
+      } catch (e) { console.error(e); }
     })();
   }, [isOpen, fuente, browseStructureMeta]);
 
-  // Filtrar módulos por nivel elegido
   const modulosFiltrados = useMemo(
     () => modulos.filter(m => !levelId || String(m.nivel_id) === String(levelId)),
     [modulos, levelId]
   );
 
-  // Si cambia nivel, limpia moduleId y vuelve a página 1
   useEffect(() => {
     setModuleId("");
     setPage(1);
   }, [levelId]);
 
-  // Carga de resultados
+  // ---- NUEVO: parse seguro y detector de multimedia exacto
+  const ensureObj = (v) => {
+    if (!v) return null;
+    if (typeof v === "string") {
+      try { return JSON.parse(v); } catch { return null; }
+    }
+    return v && typeof v === "object" ? v : null;
+  };
+
+  const hasAnyImage = (q) => {
+    // Caso PROPIO: estructura_preguntas.opciones.media { url, type: 'image' }
+    const opt = ensureObj(q?.opciones);
+    const media = opt?.media;
+    if (media && (media.url || media.type || media.src)) return true;
+
+    // Fallbacks por si más adelante cambian el shape
+    if (q?.imagen || q?.imagen_url) return true;
+    if (opt?.imagen || opt?.imagen_url) return true;
+    if (Array.isArray(q?.medios) && q.medios.length > 0) return true;
+    if (Array.isArray(q?.assets) && q.assets.some(a => a?.tipo === "imagen")) return true;
+    return false;
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     (async () => {
@@ -64,25 +102,36 @@ export default function CloneQuestionPicker({ isOpen, onClose, onConfirm }) {
         setLoading(true);
         setErr(null);
 
-        if (fuente === "estructura_preguntas") {
+        const useFuente = forceSource || fuente;
+
+        if (useFuente === "estructura_preguntas") {
           const params = {
-            page, limit,
-            search,
-            tipo,
-            nivel: dificultad,   // ← este es nivel_dificultad
-            ...(levelId ? { levelId } : {}),
+            page, limit, search, tipo,
+            nivel: dificultad,
+            ...(lockLevelId ? { levelId: lockLevelId } : (levelId ? { levelId } : {})),
             ...(moduleId ? { moduleId } : {})
           };
+
           const res = await browseStructureQuestions(params);
-          const items = res.items || res.data || [];
+          let items = res.items || res.data || [];
+
+          // 🔒 Solo SIN multimedia si así se pide
+          if (noImagesOnly) items = items.filter(q => !hasAnyImage(q));
+
           setRows(items);
           setTotal(res.total || res.count || items.length || 0);
         } else {
-          const params = { page, limit, search, tipo, nivel: dificultad, ...(gameId ? { juegoId: gameId } : {}) };
-          const res = await browseGameItemQuestions(params);
-          const items = res.items || res.data || [];
-          setRows(items);
-          setTotal(res.total || res.count || items.length || 0);
+          // En “modo test de nivel” no permitimos juegos
+          if (lockLevelId || forceSource) {
+            setRows([]);
+            setTotal(0);
+          } else {
+            const params = { page, limit, search, tipo, nivel: dificultad, ...(gameId ? { juegoId: gameId } : {}) };
+            const res = await browseGameItemQuestions(params);
+            const items = res.items || res.data || [];
+            setRows(items);
+            setTotal(res.total || res.count || items.length || 0);
+          }
         }
       } catch (e) {
         setErr(e?.message || "No se pudo cargar");
@@ -92,7 +141,13 @@ export default function CloneQuestionPicker({ isOpen, onClose, onConfirm }) {
         setLoading(false);
       }
     })();
-  }, [isOpen, fuente, page, limit, search, tipo, dificultad, levelId, moduleId, gameId, browseStructureQuestions, browseGameItemQuestions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isOpen, fuente, page, limit, search, tipo, dificultad,
+    levelId, moduleId, gameId,
+    browseStructureQuestions, browseGameItemQuestions,
+    forceSource, lockLevelId, noImagesOnly
+  ]);
 
   const toggle = (id) => setSelected(prev => ({ ...prev, [id]: !prev[id] }));
 
@@ -104,11 +159,100 @@ export default function CloneQuestionPicker({ isOpen, onClose, onConfirm }) {
   const handleConfirm = () => {
     const ids = Object.keys(selected).filter(k => selected[k]).map(Number);
     if (!ids.length) return onClose();
-    onConfirm({ fuente, ids });
+    onConfirm({ fuente: (forceSource || fuente), ids }); // → 'estructura_preguntas'
     setSelected({});
   };
 
   if (!isOpen) return null;
+
+  const renderFiltersEstructura = () => (
+    <div style={{ padding: 12, display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr", gap: 8 }}>
+      {/* Fuente: si está forzada, NO mostrar select */}
+      {forceSource ? (
+        <input value="Preguntas" disabled style={{ ...inp, opacity: 0.7 }} />
+      ) : (
+        <select value={fuente} onChange={e => { setFuente(e.target.value); setPage(1); }} style={inp}>
+          <option value="estructura_preguntas">Preguntas</option>
+          <option value="juego_item">Juegos</option>
+        </select>
+      )}
+
+      <input placeholder="Buscar texto…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} style={inp} />
+
+      <select value={tipo} onChange={e => { setTipo(e.target.value); setPage(1); }} style={inp}>
+        <option value="">Tipo (todos)</option>
+        <option value="seleccion_multiple">seleccion_multiple</option>
+        <option value="verdadero_falso">verdadero_falso</option>
+        <option value="respuesta_corta">respuesta_corta</option>
+        <option value="completar">completar</option>
+        <option value="ordenamiento">ordenamiento</option>
+        <option value="emparejamiento">emparejamiento</option>
+      </select>
+
+      <select value={dificultad} onChange={e => { setDificultad(e.target.value); setPage(1); }} style={inp}>
+        <option value="">Dificultad (todas)</option>
+        <option value="facil">facil</option>
+        <option value="medio">medio</option>
+        <option value="dificil">dificil</option>
+      </select>
+
+      {/* Nivel: si está bloqueado, lo mostramos fijo y deshabilitado */}
+      <select
+        value={levelId}
+        onChange={e => setLevelId(e.target.value)}
+        style={inp}
+        disabled={!!lockLevelId} // ⬅️ bloquea edición
+      >
+        {/* Si está bloqueado, fuerza a solo esa opción */}
+        {lockLevelId ? (
+          <option value={lockLevelId}>Nivel {lockLevelId}</option>
+        ) : (
+          <>
+            <option value="">Nivel (todos)</option>
+            {niveles.map(n => (
+              <option key={n.id} value={n.id}>
+                {n.nombre ? `${n.nombre}` : `Nivel ${n.orden ?? n.id}`}
+              </option>
+            ))}
+          </>
+        )}
+      </select>
+
+      {/* Módulo (se filtra por nivel). Si hay lock de nivel, igual permitimos elegir módulo de ese nivel */}
+      <select value={moduleId} onChange={e => { setModuleId(e.target.value); setPage(1); }} style={inp}>
+        <option value="">Módulo (todos)</option>
+        {modulosFiltrados.map(m => (
+          <option key={m.id} value={m.id}>
+            {m.nombre ? `${m.nombre}` : `Módulo ${m.orden ?? m.id}`}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
+  const renderFiltersJuegos = () => (
+    <div style={{ padding: 12, display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr", gap: 8 }}>
+      {/* si está lockeado el modo test de nivel, no mostramos juegos */}
+      <input value="Juegos (bloqueado)" disabled style={{ ...inp, opacity: 0.7 }} />
+      <input placeholder="Buscar texto…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} style={inp} />
+      <select value={tipo} onChange={e => { setTipo(e.target.value); setPage(1); }} style={inp}>
+        <option value="">Tipo (todos)</option>
+        <option value="seleccion_multiple">seleccion_multiple</option>
+        <option value="verdadero_falso">verdadero_falso</option>
+        <option value="respuesta_corta">respuesta_corta</option>
+        <option value="completar">completar</option>
+        <option value="ordenamiento">ordenamiento</option>
+        <option value="emparejamiento">emparejamiento</option>
+      </select>
+      <select value={dificultad} onChange={e => { setDificultad(e.target.value); setPage(1); }} style={inp}>
+        <option value="">Dificultad (todas)</option>
+        <option value="facil">facil</option>
+        <option value="medio">medio</option>
+        <option value="dificil">dificil</option>
+      </select>
+      <input placeholder="juegoId (bloqueado)" value={gameId} disabled style={{ ...inp, opacity: 0.7 }} />
+    </div>
+  );
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100, padding: 20 }}>
@@ -119,68 +263,10 @@ export default function CloneQuestionPicker({ isOpen, onClose, onConfirm }) {
         </div>
 
         {/* Filtros */}
-        {fuente === "estructura_preguntas" ? (
-          <div style={{ padding: 12, display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr", gap: 8 }}>
-            <select value={fuente} onChange={e => { setFuente(e.target.value); setPage(1); }} style={inp}>
-              <option value="estructura_preguntas">Preguntas</option>
-              <option value="juego_item">Juegos</option>
-            </select>
-            <input placeholder="Buscar texto…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} style={inp} />
-            <select value={tipo} onChange={e => { setTipo(e.target.value); setPage(1); }} style={inp}>
-              <option value="">Tipo (todos)</option>
-              <option value="seleccion_multiple">seleccion_multiple</option>
-              <option value="verdadero_falso">verdadero_falso</option>
-              <option value="respuesta_corta">respuesta_corta</option>
-              <option value="completar">completar</option>
-              <option value="ordenamiento">ordenamiento</option>
-              <option value="emparejamiento">emparejamiento</option>
-            </select>
-            <select value={dificultad} onChange={e => { setDificultad(e.target.value); setPage(1); }} style={inp}>
-              <option value="">Dificultad (todas)</option>
-              <option value="facil">facil</option>
-              <option value="medio">medio</option>
-              <option value="dificil">dificil</option>
-            </select>
-            {/* Nivel */}
-            <select value={levelId} onChange={e => setLevelId(e.target.value)} style={inp}>
-              <option value="">Nivel (todos)</option>
-              {niveles.map(n => (
-                <option key={n.id} value={n.id}>Nivel {n.orden}</option>
-              ))}
-            </select>
-            {/* Módulo (se filtra por nivel) */}
-            <select value={moduleId} onChange={e => { setModuleId(e.target.value); setPage(1); }} style={inp}>
-              <option value="">Módulo (todos)</option>
-              {modulosFiltrados.map(m => (
-                <option key={m.id} value={m.id}>Módulo {m.orden}</option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <div style={{ padding: 12, display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr", gap: 8 }}>
-            <select value={fuente} onChange={e => { setFuente(e.target.value); setPage(1); }} style={inp}>
-              <option value="estructura_preguntas">estructura_preguntas</option>
-              <option value="juego_item">juego_item</option>
-            </select>
-            <input placeholder="Buscar texto…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} style={inp} />
-            <select value={tipo} onChange={e => { setTipo(e.target.value); setPage(1); }} style={inp}>
-              <option value="">Tipo (todos)</option>
-              <option value="seleccion_multiple">seleccion_multiple</option>
-              <option value="verdadero_falso">verdadero_falso</option>
-              <option value="respuesta_corta">respuesta_corta</option>
-              <option value="completar">completar</option>
-              <option value="ordenamiento">ordenamiento</option>
-              <option value="emparejamiento">emparejamiento</option>
-            </select>
-            <select value={dificultad} onChange={e => { setDificultad(e.target.value); setPage(1); }} style={inp}>
-              <option value="">Dificultad (todas)</option>
-              <option value="facil">facil</option>
-              <option value="medio">medio</option>
-              <option value="dificil">dificil</option>
-            </select>
-            <input placeholder="juegoId (opcional)" value={gameId} onChange={e => { setGameId(e.target.value); setPage(1); }} style={inp} />
-          </div>
-        )}
+        { (forceSource || fuente === "estructura_preguntas")
+          ? renderFiltersEstructura()
+          : renderFiltersJuegos()
+        }
 
         <div style={{ padding: 12, borderTop: "1px solid #f6f6f6", borderBottom: "1px solid #f6f6f6", display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ color: "#6b7280" }}>{loading ? "Cargando…" : `Resultados: ${total}`}</span>

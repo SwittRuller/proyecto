@@ -3,11 +3,13 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import ExamsPanel from "../../components/examenes/ExamsPanel";
 import ScheduleManager from "../../components/examenes/ScheduleManager";
+import LevelTestsPanel from "../../components/examenes/LevelTestsPanel";
 
-const TAB = { EXAMS: "exams", SCHEDULES: "schedules" };
+const TAB = { EXAMS: "exams", SCHEDULES: "schedules", LEVEL_TESTS: "level_tests" };
+
 
 export default function AdminExamenes() {
-  const [tab, setTab] = useState(TAB.SCHEDULES); // o TAB.EXAMS si quieres arrancar en exámenes
+  const [tab, setTab] = useState(TAB.EXAMS);// o TAB.EXAMS si quieres arrancar en exámenes
 
   return (
     <div style={{ padding: "40px 20px", maxWidth: 1400, margin: "0 auto", minHeight: "100vh", background: "#f8f9fa" }}>
@@ -28,11 +30,16 @@ export default function AdminExamenes() {
           <div style={{ marginTop: 16, display: "flex", gap: 8 }}>
             <button onClick={() => setTab(TAB.SCHEDULES)} style={tabBtnStyle(tab === TAB.SCHEDULES)}>Horarios de examen</button>
             <button onClick={() => setTab(TAB.EXAMS)} style={tabBtnStyle(tab === TAB.EXAMS)}>Exámenes</button>
+            <button onClick={() => setTab(TAB.LEVEL_TESTS)} style={tabBtnStyle(tab === TAB.LEVEL_TESTS)}>Tests de nivel</button>
           </div>
         </div>
       </div>
 
-      {tab === TAB.SCHEDULES ? <ScheduleManager /> : <ExamsPanel />}
+      {tab === TAB.SCHEDULES
+        ? <ScheduleManager />
+        : tab === TAB.EXAMS
+          ? <ExamsPanel />
+          : <LevelTestsPanel />}
     </div>
   );
 }

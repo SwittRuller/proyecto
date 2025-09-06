@@ -85,7 +85,7 @@ const Header = () => {
     { path: '/admin/usuarios', icon: '👥', label: 'Gestionar Usuarios' },
     { path: '/admin/cursos', icon: '📚', label: 'Gestionar Cursos' },
     { path: '/admin/docentes', icon: '👨‍🏫', label: 'Gestionar Docentes' },
-    { path: '/admin/examenes', icon: '📄', label: 'Gestionar Examenes' },
+    { path: '/admin/examenes', icon: '📄', label: 'Gestionar Examenes/Tests' },
     { path: '/admin/estudiantes', icon: '🎓', label: 'Gestionar Estudiantes' },
     { divider: true },
     { path: '/admin/reportes', icon: '📈', label: 'Reportes' },

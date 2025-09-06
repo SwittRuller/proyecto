@@ -30,6 +30,7 @@ import AdminReportes from './pages/admin/AdminReportes';
 import AdminConfiguracion from './pages/admin/AdminConfiguracion';
 import AdminExamenes from './pages/admin/AdminExamenes';
 import GestionarCurso from './pages/admin/GestionarCurso';
+import NivelTest from './pages/NivelTest';
 
 import './App.css';
 
@@ -99,6 +100,11 @@ const App = () => {
                 <Route
                   path="/curso/:codigoCurso/modulo/:moduloId/recursos"
                   element={<ProtectedRoute><ModuloRecursos /></ProtectedRoute>}
+                />
+
+                <Route
+                  path="/curso/:codigoCurso/nivel/:nivelId/test/:presentacionId"
+                  element={<ProtectedRoute><NivelTest /></ProtectedRoute>}
                 />
 
                 {/* Admin */}

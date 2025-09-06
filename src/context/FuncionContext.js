@@ -806,8 +806,71 @@ export const FuncionProvider = ({ children }) => {
     });
   };
 
+  // =========== EXAMS ===========
+  const getPresentationQuestions = async (presentacionId) =>
+    await funcionService.getPresentationQuestions(presentacionId);
+
+  const finishPresentation = async (presentacionId, respuestasPayloadArray) =>
+    await funcionService.finishPresentation(presentacionId, respuestasPayloadArray);
+
+  // (opcional, si usas el gate)
+  const getLevelTestStatus = async (nivelId) =>
+    await funcionService.getLevelTestStatus(nivelId);
+
+  const startLevelTest = async (testId) =>
+    await funcionService.startLevelTest(testId);
+
+  const adminListLevelsWithTests = async (cursoId) =>
+    await funcionService.adminListLevelsWithTests(cursoId);
+
+  const adminCreateLevelTest = async (payload) =>
+    await funcionService.adminCreateLevelTest(payload);
+
+
+  const fetchLevelTestQuestions = async (testId) =>
+    await funcionService.fetchLevelTestQuestions(testId);
+
+  const addCustomLevelTestQuestion = async (testId, question) =>
+    await funcionService.addCustomLevelTestQuestion(testId, question);
+
+  const updateLevelTestQuestion = async (testId, questionId, question) =>
+    await funcionService.updateLevelTestQuestion(testId, questionId, question);
+
+  const deleteLevelTestQuestion = async (testId, questionId) =>
+    await funcionService.deleteLevelTestQuestion(testId, questionId);
+
+  const cloneLevelTestQuestion = async (testId, payload) =>
+    await funcionService.cloneLevelTestQuestion(testId, payload);
+
+  const adminUpdateLevelTest = async (testId, payload) =>
+    await funcionService.adminUpdateLevelTest(testId, payload);
+
+  const adminGetLevelTest = async (id) =>
+    await funcionService.adminGetLevelTest(id);
+
+
+
   return (
     <FuncionContext.Provider value={{
+
+      adminUpdateLevelTest,
+      adminGetLevelTest,
+
+      fetchLevelTestQuestions,
+      addCustomLevelTestQuestion,
+      updateLevelTestQuestion,
+      deleteLevelTestQuestion,
+      cloneLevelTestQuestion,
+      adminListLevelsWithTests,
+      adminCreateLevelTest,
+
+      finishPresentation,
+      getPresentationQuestions,
+      // === NUEVOS ===
+      getLevelTestStatus,
+      startLevelTest,
+
+
       saveExamProgress,
       resumeRunningExamAttempt,
       getModuleResources,
@@ -874,8 +937,6 @@ export const FuncionProvider = ({ children }) => {
       cancelMyExamBooking,
       resolveStudentCourseByCode,
       fetchExamTermsCurrent,
-      selfScheduleExam: async (horarioId, userId, acceptTerms = false) =>
-        await funcionService.selfScheduleExam(horarioId, userId, acceptTerms),
 
       // === Preguntas de examen ===
       fetchExamQuestions,
@@ -962,7 +1023,6 @@ export const FuncionProvider = ({ children }) => {
       scheduleExamPresentations,
       getCourseExamsWithQuestions,
       setStudentExamEnabled,
-      getTaskSubmission,
       getTaskSubmission,
       getCachedTaskSubmission,
       taskSubmissions,
