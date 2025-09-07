@@ -813,6 +813,8 @@ export const FuncionProvider = ({ children }) => {
   const finishPresentation = async (presentacionId, respuestasPayloadArray) =>
     await funcionService.finishPresentation(presentacionId, respuestasPayloadArray);
 
+  const savePresentationProgress = async (presentacionId, respuestasPayloadArray, indice) =>
+    await funcionService.savePresentationProgress(presentacionId, respuestasPayloadArray, indice);
   // (opcional, si usas el gate)
   const getLevelTestStatus = async (nivelId) =>
     await funcionService.getLevelTestStatus(nivelId);
@@ -866,6 +868,7 @@ export const FuncionProvider = ({ children }) => {
 
       finishPresentation,
       getPresentationQuestions,
+      savePresentationProgress,
       // === NUEVOS ===
       getLevelTestStatus,
       startLevelTest,

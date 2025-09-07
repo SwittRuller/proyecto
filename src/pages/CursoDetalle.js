@@ -26,6 +26,7 @@ const CursoDetalle = () => {
     getElementProgress,
     initializeStudentData
   } = useFuncion()
+  
 
   const [curso, setCurso] = useState(null)
   const [estructura, setEstructura] = useState([])
@@ -39,6 +40,12 @@ const CursoDetalle = () => {
   useEffect(() => {
     if (!utmCoins || !studentStreak) initializeStudentData()
   }, [utmCoins, studentStreak, initializeStudentData])
+
+  useEffect(() => {
+    // fuerza un refresh ligero de stats al entrar al detalle del curso
+    initializeStudentData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codigoCurso]);
 
   useEffect(() => {
     let isMounted = true
@@ -282,35 +289,39 @@ const CursoDetalle = () => {
     if (state.error) return null;
 
     const CTA = () => {
-      switch (state.status) {
-        case 'enabled':
-          return (
-            <div className="tg-actions">
-              <button className="chip primary" onClick={async () => {
-                const res = await startLevelTest(state.testId);
-                onStart?.(res.presentacionId);
-              }}>
-                <Play size={16} /> Rendir Test
-              </button>
-              <span className="muted">{state.restantes} / {state.intentosMax} intentos</span>
-            </div>
-          )
-        case 'in_progress':
-          return (
-            <div className="tg-actions">
-              <button className="chip primary"
-                onClick={() => navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${state.presentacionId}`)}>
-                Continuar intento
-              </button>
-            </div>
-          )
-        case 'exhausted':
-          return <span className="pill lock">Intentos agotados</span>
-        case 'approved':
-          return <span className="pill win">Test aprobado ✓</span>
-        default:
-          return null
+      if (state.status === 'approved') {
+        return <span className="pill win">Test aprobado ✓</span>;
       }
+      if (state.status === 'in_progress') {
+        return (
+          <div className="tg-actions">
+            <button className="chip primary"
+              onClick={() => navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${state.presentacionId}`)}>
+              Continuar intento
+            </button>
+            <span className="muted">{state.restantes} / {state.intentosMax} intentos</span>
+            {console.log(state)}
+            <span className={`pill ${state.eligibleCoins ? 'win' : 'lock'}`}>
+              {state.eligibleCoins ? 'Con UTMCoins' : 'Sin UTMCoins'}
+            </span>
+          </div>
+        );
+      }
+      // enabled | exhausted -> siempre permitir rendir
+      return (
+        <div className="tg-actions">
+          <button className="chip primary" onClick={async () => {
+            const res = await startLevelTest(state.testId);
+            onStart?.(res.presentacionId);
+          }}>
+            <Play size={16} /> Rendir Test
+          </button>
+          <span className="muted">{state.restantes} / {state.intentosMax} intentos</span>
+          <span className={`pill ${state.eligibleCoins ? 'win' : 'lock'}`}>
+            {state.eligibleCoins ? 'Con UTMCoins' : 'Sin UTMCoins'}
+          </span>
+        </div>
+      );
     };
 
     return (

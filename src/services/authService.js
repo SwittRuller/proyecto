@@ -130,32 +130,44 @@ class AuthService {
   async authenticatedRequest(url, options = {}) {
     const token = localStorage.getItem('token');
 
+    // Permite pasar URL absoluta o relativa
+    const finalUrl = /^https?:\/\//i.test(url) ? url : `${API_BASE_URL}${url}`;
+
+    // Construye headers sin pisar FormData
+    const headers = {
+      'x-api-key': API_KEY,
+      ...(options.headers || {}),
+    };
+    const isFormData = typeof FormData !== 'undefined' && (options.body instanceof FormData);
+    if (!isFormData && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (token) headers.Authorization = `Bearer ${token}`;
+
     const config = {
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': API_KEY,
-        ...options.headers,
-      },
+      headers,
+      // Si algún día pasas cookies httpOnly, deja esto:
+      // credentials: 'include',
     };
 
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-
     try {
-      const response = await fetch(`${API_BASE_URL}${url}`, config);
+      let response = await fetch(finalUrl, config);
 
+      // Un 401 dispara refresh UNA vez
       if (response.status === 401) {
         try {
           await this.refreshToken();
           const newToken = localStorage.getItem('token');
-          config.headers.Authorization = `Bearer ${newToken}`;
-          return await fetch(`${API_BASE_URL}${url}`, config);
+
+          const retryHeaders = { ...headers };
+          if (newToken) retryHeaders.Authorization = `Bearer ${newToken}`;
+
+          response = await fetch(finalUrl, { ...config, headers: retryHeaders });
         } catch (refreshError) {
           localStorage.removeItem('token');
           localStorage.removeItem('refreshToken');
-          window.location.href = '/login';
+          // Evita redirigir aquí; deja que lo maneje el caller si quiere.
           throw refreshError;
         }
       }

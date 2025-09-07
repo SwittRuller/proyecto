@@ -13,12 +13,15 @@ import { Clock, ChevronLeft, ChevronRight, Send, CheckCircle2, ArrowUp, ArrowDow
 const NivelTest = () => {
   const { codigoCurso, presentacionId } = useParams();// renombrado para evitar warning no-used
   const navigate = useNavigate();
-  const { getPresentationQuestions, finishPresentation } = useFuncion();
+  const { getPresentationQuestions, finishPresentation, getStudentUTMCoins, savePresentationProgress, getLevelTestStatus } = useFuncion();
 
   const [loading, setLoading] = useState(true);
   const [meta, setMeta] = useState(null);        // { id, testId, tiempoLimiteMin, porcentajeAprobacion }
   const [preguntas, setPreguntas] = useState([]); // [{ id, enunciado, tipo, opciones: {...} }]
   const [index, setIndex] = useState(0);
+  const finishingRef = useRef(false);
+
+  const [coinInfo, setCoinInfo] = useState({ ready: false, eligible: false, premio: 0 });
 
   // respuestas[qId] =
   //   seleccion_multiple: string[]
@@ -38,21 +41,96 @@ const NivelTest = () => {
   const total = preguntas.length;
   const current = preguntas[index];
 
+
+  const answeredCount = useMemo(() => {
+    return preguntas.reduce((acc, q) => {
+      const v = respuestas[q.id];
+      if (v == null) return acc;
+      if (Array.isArray(v)) return acc + (v.length > 0 ? 1 : 0);
+      return acc + (String(v).trim() ? 1 : 0);
+    }, 0);
+  }, [respuestas, preguntas]);
+
+  const isFirst = index === 0;
+  const isLast = index === total - 1;
+
+  const progressPct = total ? Math.round((answeredCount / total) * 100) : 0;
+
+  const normalizeResult = (res = {}) => {
+    const porcentaje = Number(
+      res.porcentaje_obtenido ?? res.puntaje ?? res.porcentaje ?? 0
+    );
+    return {
+      porcentaje,
+      aprobado: !!res.aprobado,
+      puntuacion_obtenida: Number(res.puntuacion_obtenida ?? 0),
+      puntuacion_maxima: Number(res.puntuacion_maxima ?? 0),
+      tiempo_empleado_segundos: Number(res.tiempo_empleado_segundos ?? 0),
+      intento_ordinal: Number(res.intento_ordinal ?? 1),
+      eligible_coins: !!(res.eligible_coins ?? false),
+      utmcoins_awarded: Number(res.utmcoins_awarded ?? 0),
+      premio_utm: Number(res.premio_utm ?? 0),
+    };
+  };
+
+
+
   // ====== Carga de preguntas ======
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const data = await getPresentationQuestions(presentacionId);
       setMeta(data.presentacion);
-      const qs = Array.isArray(data.preguntas) ? data.preguntas : [];
 
-      // Normaliza ids a string
+      // --- Resolver elegibilidad SOLO si está en progreso ---
+      const prem = Number(
+        data.presentacion?.premioUTM ??
+        data.presentacion?.utmcoinsPremio ?? 0
+      );
+
+      console.log(data);
+      if (typeof data.presentacion?.eligibleCoins === 'boolean') {
+        setCoinInfo({ ready: true, eligible: !!data.presentacion.eligibleCoins, premio: prem });
+      } else if (data.presentacion?.nivelId) {
+        console.log("Entra");
+        try {
+          const st = await getLevelTestStatus(data.presentacion.nivelId);
+          console.log(st);
+          setCoinInfo({
+            ready: true,
+            eligible: !!st?.eligibleCoins, // elegible para ESTE intento (antes de pagar)
+            premio: Number(st?.premioUTM ?? prem)
+          });
+        } catch {
+          setCoinInfo({ ready: false, eligible: false, premio: prem || 0 });
+        }
+      } else {
+        setCoinInfo({ ready: false, eligible: false, premio: prem || 0 });
+      }
+
+      const qs = Array.isArray(data.preguntas) ? data.preguntas : [];
       const norm = qs.map(q => ({ ...q, id: String(q.id) }));
       setPreguntas(norm);
+      // Restaurar únicamente desde servidor
+      // Restaurar respuestas e índice desde el wrapper { draft, index }
+      const rp = data.presentacion?.respuestasParciales || {};
+      const restored = (rp && typeof rp === 'object' && 'draft' in rp)
+        ? (rp.draft || {})
+        : rp || {};
+      // normaliza claves a string por si vienen numéricas
+      const normalized = Object.fromEntries(
+        Object.entries(restored).map(([k, v]) => [String(k), v])
+      );
+      setRespuestas(normalized);
 
-      // Timer
-      if (data.presentacion?.tiempoLimiteMin) {
-        setSecondsLeft(data.presentacion.tiempoLimiteMin * 60);
+      // Prioriza el índice persistido
+      const idxFromDraft = Number(rp?.index);
+      if (Number.isFinite(idxFromDraft)) {
+        const safe = Math.min(Math.max(0, idxFromDraft), Math.max(0, norm.length - 1));
+        setIndex(safe);
+      } else if (Number.isInteger(data.presentacion?.posicionActual)) {
+        const idx = Math.min(Math.max(0, data.presentacion.posicionActual), Math.max(0, norm.length - 1));
+        setIndex(idx);
       }
     } catch (e) {
       console.error(e);
@@ -63,18 +141,24 @@ const NivelTest = () => {
     }
   }, [presentacionId, getPresentationQuestions, navigate, codigoCurso]);
 
+  useEffect(() => {
+    if (meta?.tiempoLimiteMin) {
+      setSecondsLeft(Number(meta.tiempoLimiteMin) * 60);
+    }
+  }, [meta?.tiempoLimiteMin]);
+
   useEffect(() => { fetchData(); }, [fetchData]);
 
   // ====== Countdown ======
   useEffect(() => {
     if (secondsLeft == null) return;
     if (secondsLeft <= 0) {
-      handleFinish(true); // auto-submit
+      if (!finishingRef.current && !submitting) handleFinish(true);
       return;
     }
     timerRef.current = setTimeout(() => setSecondsLeft(s => s - 1), 1000);
     return () => clearTimeout(timerRef.current);
-  }, [secondsLeft]); // eslint-disable-line
+  }, [secondsLeft, submitting]); // ← añade 'submitting'
 
   const formatTime = s => {
     const mm = Math.floor(s / 60);
@@ -92,14 +176,6 @@ const NivelTest = () => {
     setRespuestas(prev => ({ ...prev, [qId]: value }));
   };
 
-  const answeredCount = useMemo(() => {
-    return preguntas.reduce((acc, q) => {
-      const v = respuestas[q.id];
-      if (v == null) return acc;
-      if (Array.isArray(v)) return acc + (v.length > 0 ? 1 : 0);
-      return acc + (String(v).trim() ? 1 : 0);
-    }, 0);
-  }, [respuestas, preguntas]);
 
   // ====== Sanitizador de payload ======
   const sanitizeForSchema = (q, raw) => {
@@ -148,18 +224,60 @@ const NivelTest = () => {
     return s || null;
   };
 
+
+  // === AUTOSAVE (debounce a BD) ===
+  const lastSavedRef = React.useRef('');
+  const autosaveTimerRef = React.useRef(null);
+
+  const doAutosave = React.useCallback(async () => {
+    if (!preguntas.length) return;
+
+    // Mapa { preguntaId: valor|null }
+    const draft = preguntas.reduce((acc, q) => {
+      const v = sanitizeForSchema(q, respuestas[q.id]);
+      acc[String(q.id)] = (v === null ? null : v);
+      return acc;
+    }, {});
+    const payload = { draft, index };
+    const fingerprint = JSON.stringify(payload);
+    if (fingerprint === lastSavedRef.current) return;
+
+    try {
+      const payloadArray = Object.entries(draft).map(([preguntaId, v]) => {
+        if (v == null) return { preguntaId: String(preguntaId) };
+        return { preguntaId: String(preguntaId), respuesta: v };
+      });
+
+      // Llama igual que antes:
+      await savePresentationProgress(presentacionId, payloadArray, index);
+      lastSavedRef.current = fingerprint;
+    } catch (e) {
+      console.error('Autosave error:', e?.message || e);
+    }
+  }, [preguntas, respuestas, index, presentacionId, savePresentationProgress]);
+
+  useEffect(() => {
+    if (!preguntas.length) return;
+    if (submitting || finishingRef.current) return; // ⬅️ evita programar durante finish
+    clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = setTimeout(() => { doAutosave(); }, 1200);
+    return () => clearTimeout(autosaveTimerRef.current);
+  }, [respuestas, index, preguntas.length, doAutosave, submitting]);
   // ====== Finalizar ======
   const handleFinish = async (auto = false) => {
-    if (!preguntas.length) return;
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    clearTimeout(autosaveTimerRef.current);
+
+    if (!preguntas.length) { finishingRef.current = false; return; }
     if (!auto) {
       const confirm = window.confirm('¿Deseas enviar tus respuestas? No podrás modificarlas después.');
-      if (!confirm) return;
+      if (!confirm) { finishingRef.current = false; return; }
     }
     setSubmitting(true);
     try {
       const payload = preguntas.map(q => {
         const v = sanitizeForSchema(q, respuestas[q.id]);
-        console.log(v)
         // Si no hay respuesta, omite "respuesta" para pasar el oneOf
         return v === null
           ? { preguntaId: String(q.id) }
@@ -167,7 +285,25 @@ const NivelTest = () => {
       });
 
       const res = await finishPresentation(presentacionId, payload);
-      setResultado(res);
+      const norm = normalizeResult(res);
+
+      // Fallback: si aprobó y el server no reporta pago pero sabemos que este intento era elegible,
+      // refleja en UI la elegibilidad y el premio esperado.
+      let merged = { ...norm };
+      if (
+        norm.aprobado &&
+        Number(norm.utmcoins_awarded) === 0 &&
+        coinInfo.ready && coinInfo.eligible && Number(coinInfo.premio) > 0
+      ) {
+        merged = {
+          ...merged,
+          eligible_coins: true,
+          utmcoins_awarded: Number(coinInfo.premio),
+          premio_utm: Number(coinInfo.premio)
+        };
+      }
+      setResultado(merged);
+      try { await getStudentUTMCoins(); } catch { }
       clearTimeout(timerRef.current);
       setSecondsLeft(0);
     } catch (e) {
@@ -175,6 +311,7 @@ const NivelTest = () => {
       alert(e.message || 'No se pudo finalizar el test');
     } finally {
       setSubmitting(false);
+      finishingRef.current = false;
     }
   };
 
@@ -196,8 +333,22 @@ const NivelTest = () => {
         <div className="result-card">
           <CheckCircle2 size={40} />
           <h2>Resultado</h2>
-          <p>Puntaje: <strong>{resultado.puntaje}%</strong></p>
-          <p>Estado: {resultado.aprobado ? <b className="ok">APROBADO</b> : <b className="fail">NO APROBADO</b>}</p>
+          <p className="muted">Tu resultado</p>
+          <div className="big-score">
+            <span>{resultado.porcentaje}%</span>
+          </div>
+          <div className="result-grid">
+            <div><b>{resultado.puntuacion_obtenida}</b><span>Acertadas</span></div>
+            <div><b>{resultado.puntuacion_maxima}</b><span>Puntos máx.</span></div>
+            <div><b>{Math.floor((resultado.tiempo_empleado_segundos || 0) / 60)}m {Math.floor((resultado.tiempo_empleado_segundos || 0) % 60)}s</b><span>Tiempo</span></div>
+            <div><b className={resultado.aprobado ? "ok" : "fail"}>{resultado.aprobado ? "Aprobado" : "No aprobado"}</b><span>Estado</span></div>
+            <div><b>{resultado.intento_ordinal}</b><span>Intento</span></div>
+            <div>
+              <b>{(resultado.eligible_coins || (resultado.utmcoins_awarded > 0)) ? 'Sí' : 'No'}</b>
+              <span>Elegible UTMCoins</span>
+            </div>
+            <div><b>{resultado.utmcoins_awarded}</b><span>UTMCoins ganadas</span></div>
+          </div>
           <button className="btn" onClick={() => navigate(`/curso/${codigoCurso}`)}>Volver al curso</button>
         </div>
         <style>{css}</style>
@@ -223,7 +374,30 @@ const NivelTest = () => {
             {meta?.porcentajeAprobacion ? (
               <span className="chip">Aprobación: {meta.porcentajeAprobacion}%</span>
             ) : null}
+            {coinInfo.ready && (
+              <span
+                className={`chip ${coinInfo.eligible ? 'chip-win' : 'chip-lock'}`}
+                title={
+                  coinInfo.eligible
+                    ? (coinInfo.premio > 0
+                      ? `Si apruebas, ganas ${coinInfo.premio} UTMCoins`
+                      : 'Si apruebas, ganas UTMCoins')
+                    : 'Este intento no otorga UTMCoins'
+                }
+              >
+                {coinInfo.eligible
+                  ? (coinInfo.premio > 0 ? `Con UTMCoins (+${coinInfo.premio})` : 'Con UTMCoins')
+                  : 'Sin UTMCoins'}
+              </span>
+            )}
           </div>
+        </div>
+
+        <div className="global-progress">
+          <div className="gp-track">
+            <div className="gp-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+          <span className="gp-label">{progressPct}% completado</span>
         </div>
       </header>
 
@@ -260,16 +434,23 @@ const NivelTest = () => {
             onChange={(val) => setAnswer(current.id, val)}
           />
 
-          <div className="q-actions">
-            <button className="btn ghost" onClick={handlePrev} disabled={index === 0}>
+          <div className="q-actions sticky">
+            <button className="btn ghost" onClick={handlePrev} disabled={isFirst}>
               <ChevronLeft size={18} /> Anterior
             </button>
-            <button className="btn ghost" onClick={handleNext} disabled={index === total - 1}>
-              Siguiente <ChevronRight size={18} />
-            </button>
-            <div style={{ flex: 1 }} />
-            <button className="btn primary" onClick={() => handleFinish(false)} disabled={submitting}>
-              <Send size={18} /> Enviar Test
+
+            <div className="q-actions-center">
+              <span className="muted small">
+                {answeredCount}/{total} respondidas
+              </span>
+            </div>
+
+            <button
+              className={`btn primary ${isLast ? "send" : ""}`}
+              onClick={() => (isLast ? handleFinish(false) : handleNext())}
+              disabled={submitting}
+            >
+              {isLast ? (<><Send size={18} /> Enviar Test</>) : (<>Siguiente <ChevronRight size={18} /></>)}
             </button>
           </div>
         </div>
@@ -290,11 +471,15 @@ function ExamQuestion({ question, value, onChange }) {
   if (t === 'seleccion_multiple') {
     const ops = readOptions(question);
     const selected = Array.isArray(value) ? value : [];
-    const toggle = (id) => {
+    const choose = (id) => {
       const sid = String(id);
-      const has = selected.includes(sid);
-      const next = has ? selected.filter(x => x !== sid) : [...selected, sid];
-      onChange(next);
+      if (unique) {
+        onChange([sid]);       // ← siempre exactamente 1
+      } else {
+        const has = selected.includes(sid);
+        const next = has ? selected.filter(x => x !== sid) : [...selected, sid];
+        onChange(next);
+      }
     };
     const unique = Number(question?.opciones?.max_seleccion ?? 0) === 1;
 
@@ -310,7 +495,7 @@ function ExamQuestion({ question, value, onChange }) {
                 name={`sel_${question.id}`}
                 value={sid}
                 checked={checked}
-                onChange={() => toggle(sid)}
+                onChange={() => choose(sid)}
               />
               <span>{op.texto}</span>
             </label>
@@ -556,43 +741,83 @@ const readOptions = (q) => {
 };
 
 const css = `
-.test-container{ max-width: 900px; margin: 0 auto; padding: 18px; }
-.test-header{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom: 10px; }
+.test-container{ max-width: 980px; margin: 0 auto; padding: 18px; }
+.test-header{ display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom: 12px; }
+.test-header h1{ margin:0; font-size: 1.4rem; color:#0b3b7a; }
 .muted{ color:#6b7280; }
-.test-meta{ display:flex; align-items:center; gap:12px; }
-.timer{ display:flex; align-items:center; gap:6px; font-weight:700; border:1px solid #e5e7eb; border-radius:999px; padding:6px 10px; }
+.muted.small{ font-size:.85rem; }
+.test-meta{ display:flex; align-items:center; gap:10px; }
+.timer{ display:flex; align-items:center; gap:6px; font-weight:700; border:1px solid #e5e7eb; border-radius:999px; padding:6px 10px; background:#fff; }
 .timer.warn{ color:#b91c1c; border-color:#fecaca; background:#fff1f2; }
 .chips{ display:flex; gap:8px; }
 .chip{ border:1px solid #e5e7eb; border-radius:999px; padding:6px 10px; font-weight:600; background:#fff; }
 
-.nav-questions{ display:flex; flex-wrap:wrap; gap:6px; margin: 8px 0 12px; }
-.nav-dot{ width:36px; height:36px; border-radius:10px; border:1px solid #e5e7eb; background:#fff; font-weight:700; }
+.global-progress{ margin-top:10px; display:flex; align-items:center; gap:10px; }
+.gp-track{ flex:1; background:#f2f4f7; border-radius:999px; height:10px; overflow:hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.04); }
+.gp-fill{ height:100%; width:0; background:#2563eb; transition: width .35s ease; }
+.gp-label{ font-size:.85rem; color:#6b7280; min-width:110px; text-align:right; }
+
+.nav-questions{ display:flex; flex-wrap:wrap; gap:6px; margin: 10px 0 14px; }
+.nav-dot{ width:36px; height:36px; border-radius:10px; border:1px solid #e5e7eb; background:#fff; font-weight:700; transition: all .2s ease; }
+.nav-dot:hover{ transform: translateY(-2px); box-shadow:0 6px 18px rgba(0,0,0,.06); }
 .nav-dot.active{ border-color:#c7d2fe; background:#eef2ff; color:#3730a3; }
 .nav-dot.done{ border-color:#bbf7d0; background:#ecfdf5; color:#065f46; }
 
-.question-card{ background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:16px; }
-.q-head{ display:flex; align-items:center; justify-content:space-between; color:#6b7280; font-size:.9rem; }
-.q-title{ margin: 8px 0 12px; }
-.options{ display:grid; gap:10px; }
-.option{ display:flex; align-items:center; gap:10px; border:1px solid #e5e7eb; padding:10px; border-radius:12px; background:#fff; }
-.open-input{ width:100%; min-height: 120px; padding:10px; border:1px solid #e5e7eb; border-radius:12px; }
+.question-card{ background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:18px; box-shadow:0 8px 28px rgba(0,0,0,.06); }
+.q-head{ display:flex; align-items:center; justify-content:space-between; color:#6b7280; font-size:.9rem; gap:10px; }
+.q-index{ font-weight:700; color:#111827; }
+.q-type{ border:1px dashed #e5e7eb; padding:4px 8px; border-radius:999px; background:#fff; font-weight:600; }
+.q-title{ margin: 10px 0 14px; color:#0f172a; }
 
-.q-actions{ display:flex; align-items:center; gap:8px; margin-top: 14px; }
-.btn{ display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; border:1px solid #e5e7eb; background:#fff; cursor:pointer; }
+.options{ display:grid; gap:10px; }
+.option{ display:flex; align-items:center; gap:10px; border:1px solid #e5e7eb; padding:12px; border-radius:12px; background:#fff; transition:.2s; }
+.option:hover{ border-color:#c7d2fe; background:#f8fafc; }
+.open-input{ width:100%; min-height: 120px; padding:12px; border:1px solid #e5e7eb; border-radius:12px; }
+
+.q-actions{ display:flex; align-items:center; gap:10px; margin-top: 16px; }
+.q-actions.sticky{ position: sticky; bottom: 12px; background:linear-gradient(180deg, rgba(255,255,255,.65), #fff); padding:10px; border-radius:14px; border:1px solid #e5e7eb; }
+.q-actions-center{ flex:1; display:flex; justify-content:center; }
+
+.btn{ display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; border:1px solid #e5e7eb; background:#fff; cursor:pointer; transition:.2s; }
+.btn:hover{ transform: translateY(-1px); box-shadow:0 10px 24px rgba(0,0,0,.06); }
 .btn.ghost{ background:#fff; }
 .btn.primary{ background:#2563eb; color:#fff; border-color:#2563eb; }
+.btn.primary.send{ background:#0f766e; border-color:#0f766e; } /* verde al enviar */
 .btn:disabled{ opacity:.6; cursor:not-allowed; }
 
-.result-card{ text-align:center; background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding: 26px; max-width:520px; margin: 40px auto; }
-.result-card h2{ margin: 8px 0 6px; }
+.result-card{ text-align:center; background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding: 28px; max-width:560px; margin: 40px auto; box-shadow:0 10px 30px rgba(0,0,0,.08); }
+.result-card h2{ margin: 8px 0 10px; color:#0b3b7a; }
+.big-score{ font-size:48px; font-weight:900; color:#111827; line-height:1; margin: 10px 0 6px; }
+.big-score span{ display:inline-block; padding:6px 12px; border-radius:12px; background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe; }
+.result-grid{ display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:10px; margin-top:12px; }
+.result-grid > div{ background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:10px; }
+.result-grid b{ display:block; font-size:1.1rem; }
+.result-grid span{ color:#6b7280; font-size:.85rem; }
 .ok{ color:#065f46; }
 .fail{ color:#b91c1c; }
+.chip-win{
+  border-color:#b7e4c7;
+  background:#ecfdf5;
+  color:#047857;
+  font-weight:700;
+}
+.chip-lock{
+  border-color:#fde68a;
+  background:#fffbeb;
+  color:#92400e;
+  font-weight:700;
+}
 
 .skeleton{ background: linear-gradient(90deg,#f2f3f5 25%, #f6f7f9 37%, #f2f3f5 63%); background-size: 400% 100%; animation: shimmer 1.4s infinite; border-radius: 14px; }
 .skeleton.title{ height: 28px; }
 .skeleton.row{ height: 18px; }
 .skeleton.card{ height: 200px; }
 @keyframes shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+
+@media (max-width: 860px){
+  .test-header{ flex-direction:column; }
+  .result-grid{ grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
 `;
 
 export default NivelTest;

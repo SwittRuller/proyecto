@@ -1,33 +1,38 @@
 // src/services/funcionService.js
-const API_BASE = process.env.REACT_APP_API_URL;
-const API_KEY = process.env.REACT_APP_API_KEY;
+import authService from './authService';
 
-// Función helper para headers
-const getHeaders = () => {
-  const token = localStorage.getItem('token');
-  if (!token) throw new Error('No hay token de autenticación');
+// -------------------------
+// Helpers
+// -------------------------
 
-  return {
-    Authorization: `Bearer ${token}`,
-    'Content-Type': 'application/json',
-    'x-api-key': API_KEY,
-  };
-};
-
-// Función helper para manejar respuestas
+// Manejo de respuestas (JSON / texto y 204)
 const handleResponse = async (response) => {
-  const raw = await response.text();
-  let data;
-  try { data = raw ? JSON.parse(raw) : undefined; } catch (_) { /* no-op */ }
+  const status = response.status;
 
   if (!response.ok) {
+    // Intenta extraer mensaje de error del body
+    const raw = await response.text().catch(() => '');
+    let data;
+    try { data = raw ? JSON.parse(raw) : undefined; } catch (_) { /* no-op */ }
+
     const msg = data?.message || data?.error || data?.details || raw || '';
-    if (response.status === 401) throw new Error(msg || 'Token expirado o inválido');
-    if (response.status === 403) throw new Error(msg || 'No tienes permisos para esta acción');
-    if (response.status === 404) throw new Error(msg || 'Recurso no encontrado');
-    throw new Error(`Error en la petición. ${response.status}${msg ? ` - ${msg}` : ''}`);
+    if (status === 401) throw new Error(msg || 'Token expirado o inválido');
+    if (status === 403) throw new Error(msg || 'No tienes permisos para esta acción');
+    if (status === 404) throw new Error(msg || 'Recurso no encontrado');
+    throw new Error(`Error en la petición. ${status}${msg ? ` - ${msg}` : ''}`);
   }
-  return data;
+
+  if (status === 204) return null;
+
+  const ct = response.headers.get('content-type') || '';
+  if (ct.includes('application/json')) return response.json();
+  return response.text();
+};
+
+// Wrapper local que usa el de auth y parsea con handleResponse
+const authenticatedRequest = async (path, options = {}) => {
+  const res = await authService.authenticatedRequest(path, options);
+  return handleResponse(res);
 };
 
 export const funcionService = {
@@ -36,431 +41,267 @@ export const funcionService = {
   // Admin: Obtener todos los cursos
   async fetchCourses({ page = 1, limit = 20, search = '' }) {
     const params = new URLSearchParams({ page, limit, search });
-    const response = await fetch(`${API_BASE}/api/courses?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/courses?${params.toString()}`);
   },
 
   // Estudiante: Obtener cursos inscritos
   async fetchStudentCourses({ page = 1, limit = 20, search = '' }) {
     const params = new URLSearchParams({ page, limit, search });
-    const response = await fetch(`${API_BASE}/api/courses/student?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/courses/student?${params.toString()}`);
   },
 
   // Docente: Obtener cursos asignados
   async fetchTeacherCourses({ page = 1, limit = 20, search = '' }) {
     const params = new URLSearchParams({ page, limit, search });
-    const response = await fetch(`${API_BASE}/api/courses/teacher?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/courses/teacher?${params.toString()}`);
   },
 
   // Obtener curso específico
   async getCourse(id) {
-    const response = await fetch(`${API_BASE}/api/courses/${id}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/courses/${id}`);
   },
 
   // Crear curso
   async createCourse(courseData) {
-    const response = await fetch(`${API_BASE}/api/courses`, {
+    return authenticatedRequest(`/api/courses`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(courseData)
+      body: JSON.stringify(courseData),
     });
-    return await handleResponse(response);
   },
 
   // Actualizar curso
   async updateCourse(id, courseData) {
-    const response = await fetch(`${API_BASE}/api/courses/${id}`, {
+    return authenticatedRequest(`/api/courses/${id}`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(courseData)
+      body: JSON.stringify(courseData),
     });
-    return await handleResponse(response);
   },
 
   // Eliminar curso
   async deleteCourse(id) {
-    const response = await fetch(`${API_BASE}/api/courses/${id}`, {
-      method: 'DELETE',
-      headers: getHeaders()
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) throw new Error('Token expirado o inválido');
-      if (response.status === 403) throw new Error('No tienes permisos para esta acción');
-      if (response.status === 404) throw new Error('Curso no encontrado');
-      throw new Error(`Error al eliminar curso: ${response.status}`);
-    }
-
+    await authService.authenticatedRequest(`/api/courses/${id}`, { method: 'DELETE' });
     return { success: true };
   },
 
   // Obtener estudiantes de un curso
   async getCourseStudents(courseId, { page = 1, limit = 20 }) {
     const params = new URLSearchParams({ page, limit });
-    const response = await fetch(`${API_BASE}/api/courses/${courseId}/students?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/courses/${courseId}/students?${params.toString()}`);
   },
 
   // Asignar docente a curso
   async assignTeacherToCourse(courseId, teacherData) {
-    const response = await fetch(`${API_BASE}/api/courses/${courseId}/assign-teacher`, {
+    return authenticatedRequest(`/api/courses/${courseId}/assign-teacher`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(teacherData)
+      body: JSON.stringify(teacherData),
     });
-    return await handleResponse(response);
   },
 
   // Obtener niveles de un curso
   async getCourseLevels(courseId) {
-    const response = await fetch(`${API_BASE}/api/courses/${courseId}/levels`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/courses/${courseId}/levels`);
   },
 
   // === FUNCIONES PARA ADMIN DASHBOARD ===
 
-  // Obtener estadísticas generales del dashboard
   async fetchDashboardStats() {
-    const response = await fetch(`${API_BASE}/api/admin/dashboard/stats`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/dashboard/stats`);
   },
 
-  // Obtener todos los usuarios
   async fetchUsers({ page = 1, limit = 20, search = '', role = '', status = '' }) {
     const params = new URLSearchParams({
-      page,
-      limit,
+      page, limit,
       ...(search && { search }),
       ...(role && { role }),
-      ...(status && { status })
+      ...(status && { status }),
     });
-    const response = await fetch(`${API_BASE}/api/admin/users?${params.toString()}`, {
-      headers: getHeaders()
-    });
-
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/users?${params.toString()}`);
   },
 
-  // Obtener estadísticas de usuarios
   async fetchUserStats() {
-    const response = await fetch(`${API_BASE}/api/admin/users/stats`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/users/stats`);
   },
 
-  // Obtener todos los estudiantes
   async fetchStudents({ page = 1, limit = 20, search = '', course = '', includeEnrollments = true }) {
     const params = new URLSearchParams({
-      page,
-      limit,
+      page, limit,
       ...(search && { search }),
       ...(course && { course }),
-      ...(includeEnrollments && { include_enrollments: 'true' })
+      ...(includeEnrollments && { include_enrollments: 'true' }),
     });
-    const response = await fetch(`${API_BASE}/api/admin/students?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/students?${params.toString()}`);
   },
 
-  // Obtener estadísticas de cursos
   async fetchCourseStats() {
-    const response = await fetch(`${API_BASE}/api/admin/courses/stats`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/courses/stats`);
   },
 
-  // Obtener actividad reciente del sistema
   async fetchRecentActivity({ page = 1, limit = 10, type = '' }) {
-    const params = new URLSearchParams({
-      page,
-      limit,
-      ...(type && { type })
-    });
-    const response = await fetch(`${API_BASE}/api/admin/activity?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    const params = new URLSearchParams({ page, limit, ...(type && { type }) });
+    return authenticatedRequest(`/api/admin/activity?${params.toString()}`);
   },
 
-  // Obtener registros recientes
   async fetchRecentRegistrations({ days = 7, limit = 50 }) {
     const params = new URLSearchParams({ days, limit });
-    const response = await fetch(`${API_BASE}/api/admin/registrations/recent?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/registrations/recent?${params.toString()}`);
   },
 
   // === GESTIÓN DE USUARIOS ===
 
-  // Crear usuario
   async createUser(userData) {
-    const response = await fetch(`${API_BASE}/api/admin/users`, {
+    return authenticatedRequest(`/api/admin/users`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(userData)
+      body: JSON.stringify(userData),
     });
-    return await handleResponse(response);
   },
 
-  // Actualizar usuario
   async updateUser(id, userData) {
-    const response = await fetch(`${API_BASE}/api/admin/users/${id}`, {
+    return authenticatedRequest(`/api/admin/users/${id}`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(userData)
+      body: JSON.stringify(userData),
     });
-    return await handleResponse(response);
   },
 
-  // Eliminar usuario
   async deleteUser(id) {
-    const response = await fetch(`${API_BASE}/api/admin/users/${id}`, {
-      method: 'DELETE',
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/users/${id}`, { method: 'DELETE' });
   },
 
-  // Cambiar rol de usuario
   async changeUserRole(userId, roleData) {
-    const response = await fetch(`${API_BASE}/api/admin/users/${userId}/role`, {
+    return authenticatedRequest(`/api/admin/users/${userId}/role`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(roleData)
+      body: JSON.stringify(roleData),
     });
-    return await handleResponse(response);
   },
 
-  // Activar/Desactivar usuario
   async toggleUserStatus(userId, status) {
-    const response = await fetch(`${API_BASE}/api/admin/users/${userId}/status`, {
+    return authenticatedRequest(`/api/admin/users/${userId}/status`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify({ active: status })
+      body: JSON.stringify({ active: status }),
     });
-    return await handleResponse(response);
   },
 
-  // Obtener usuario específico
   async getUser(id) {
-    const response = await fetch(`${API_BASE}/api/admin/users/${id}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/users/${id}`);
   },
 
   // === REPORTES Y ANÁLISIS ===
 
-  // Obtener reportes del sistema
   async fetchSystemReports({ page = 1, limit = 20, type = '', dateFrom = '', dateTo = '' }) {
     const params = new URLSearchParams({
-      page,
-      limit,
+      page, limit,
       ...(type && { type }),
       ...(dateFrom && { dateFrom }),
-      ...(dateTo && { dateTo })
+      ...(dateTo && { dateTo }),
     });
-    const response = await fetch(`${API_BASE}/api/admin/reports?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/reports?${params.toString()}`);
   },
 
-  // Generar reporte específico
   async generateReport(reportType, params = {}) {
-    const response = await fetch(`${API_BASE}/api/admin/reports/generate`, {
+    return authenticatedRequest(`/api/admin/reports/generate`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({
-        type: reportType,
-        parameters: params
-      })
+      body: JSON.stringify({ type: reportType, parameters: params }),
     });
-    return await handleResponse(response);
   },
 
-  // Descargar reporte
   async downloadReport(reportId) {
-    const response = await fetch(`${API_BASE}/api/admin/reports/${reportId}/download`, {
-      headers: getHeaders()
-    });
-
-    if (!response.ok) {
-      throw new Error(`Error descargando reporte: ${response.status}`);
-    }
-
-    return response.blob();
+    const res = await authService.authenticatedRequest(`/api/admin/reports/${reportId}/download`, { method: 'GET' });
+    if (!res.ok) throw new Error(`Error descargando reporte: ${res.status}`);
+    return res.blob();
   },
 
   // === BACKUP Y MANTENIMIENTO ===
 
-  // Crear backup del sistema
   async createBackup() {
-    const response = await fetch(`${API_BASE}/api/admin/backup`, {
-      method: 'POST',
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/backup`, { method: 'POST' });
   },
 
-  // Obtener lista de backups
   async getBackups() {
-    const response = await fetch(`${API_BASE}/api/admin/backup`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/backup`);
   },
 
-  // Restaurar backup
   async restoreBackup(backupId) {
-    const response = await fetch(`${API_BASE}/api/admin/backup/${backupId}/restore`, {
-      method: 'POST',
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/backup/${backupId}/restore`, { method: 'POST' });
   },
 
   // === LOGS Y AUDITORÍA ===
 
-  // Obtener logs del sistema
   async getSystemLogs({ page = 1, limit = 50, level = '', dateFrom = '', dateTo = '' }) {
     const params = new URLSearchParams({
-      page,
-      limit,
+      page, limit,
       ...(level && { level }),
       ...(dateFrom && { dateFrom }),
-      ...(dateTo && { dateTo })
+      ...(dateTo && { dateTo }),
     });
-    const response = await fetch(`${API_BASE}/api/admin/logs?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/logs?${params.toString()}`);
   },
 
-  // Obtener logs de auditoría
   async getAuditLogs({ page = 1, limit = 50, action = '', userId = '', dateFrom = '', dateTo = '' }) {
     const params = new URLSearchParams({
-      page,
-      limit,
+      page, limit,
       ...(action && { action }),
       ...(userId && { userId }),
       ...(dateFrom && { dateFrom }),
-      ...(dateTo && { dateTo })
+      ...(dateTo && { dateTo }),
     });
-    const response = await fetch(`${API_BASE}/api/admin/audit?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/audit?${params.toString()}`);
   },
 
   // === NOTIFICACIONES ===
 
-  // Enviar notificación a usuarios
   async sendNotification(notificationData) {
-    const response = await fetch(`${API_BASE}/api/admin/notifications`, {
+    return authenticatedRequest(`/api/admin/notifications`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(notificationData)
+      body: JSON.stringify(notificationData),
     });
-    return await handleResponse(response);
   },
 
-  // Obtener notificaciones enviadas
   async getSentNotifications({ page = 1, limit = 20 }) {
     const params = new URLSearchParams({ page, limit });
-    const response = await fetch(`${API_BASE}/api/admin/notifications?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/notifications?${params.toString()}`);
   },
 
   // === ESTADÍSTICAS AVANZADAS ===
 
-  // Obtener estadísticas de uso
   async getUsageStats({ period = '30d', type = 'all' }) {
     const params = new URLSearchParams({ period, type });
-    const response = await fetch(`${API_BASE}/api/admin/stats/usage?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/stats/usage?${params.toString()}`);
   },
 
-  // Obtener estadísticas de performance
   async getPerformanceStats({ period = '24h' }) {
     const params = new URLSearchParams({ period });
-    const response = await fetch(`${API_BASE}/api/admin/stats/performance?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/stats/performance?${params.toString()}`);
   },
 
-  // Obtener métricas en tiempo real
   async getRealTimeMetrics() {
-    const response = await fetch(`${API_BASE}/api/admin/metrics/realtime`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/metrics/realtime`);
   },
 
   async addUserRole(userId, role) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/users/${userId}/roles`, {
+      return await authenticatedRequest(`/api/admin/users/${userId}/roles`, {
         method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify({ role })
+        body: JSON.stringify({ role }),
       });
-
-      return await handleResponse(response);
     } catch (error) {
       console.error('❌ Error adding user role:', error);
       throw error;
     }
   },
 
-  // Remover rol de usuario
   async removeUserRole(userId, role) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/users/${userId}/roles/${role}`, {
+      return await authenticatedRequest(`/api/admin/users/${userId}/roles/${role}`, {
         method: 'DELETE',
-        headers: getHeaders()
       });
-
-      return await handleResponse(response);
     } catch (error) {
       console.error('❌ Error removing user role:', error);
       throw error;
     }
   },
 
-  // Obtener roles de un usuario
   async getUserRoles(userId) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/users/${userId}/roles`, {
-        headers: getHeaders()
-      });
-
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/admin/users/${userId}/roles`);
     } catch (error) {
       console.error('❌ Error getting user roles:', error);
       throw error;
@@ -469,147 +310,83 @@ export const funcionService = {
 
   // === GESTIÓN DE DOCENTES ===
 
-  // Actualizar asignación de docente a curso
   async updateTeacherAssignment(assignmentId, assignmentData) {
-    const response = await fetch(`${API_BASE}/api/admin/teacher-assignments/${assignmentId}`, {
+    return authenticatedRequest(`/api/admin/teacher-assignments/${assignmentId}`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(assignmentData)
+      body: JSON.stringify(assignmentData),
     });
-    return await handleResponse(response);
   },
 
-  // Remover docente de curso
   async removeTeacherFromCourse(assignmentId) {
-    const response = await fetch(`${API_BASE}/api/admin/teacher-assignments/${assignmentId}`, {
-      method: 'DELETE',
-      headers: getHeaders()
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) throw new Error('Token expirado o inválido');
-      if (response.status === 403) throw new Error('No tienes permisos para esta acción');
-      if (response.status === 404) throw new Error('Asignación no encontrada');
-      throw new Error(`Error al remover asignación: ${response.status}`);
-    }
-
+    await authService.authenticatedRequest(`/api/admin/teacher-assignments/${assignmentId}`, { method: 'DELETE' });
     return { success: true };
   },
 
-  // Obtener cursos de un docente específico
   async getTeacherCourses(teacherId, { page = 1, limit = 20 } = {}) {
     const params = new URLSearchParams({ page, limit });
-    const response = await fetch(`${API_BASE}/api/admin/teachers/${teacherId}/courses?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/teachers/${teacherId}/courses?${params.toString()}`);
   },
 
-  // Obtener todos los docentes con asignaciones
   async fetchTeachers({ page = 1, limit = 20, search = '', department = '', includeAssignments = true }) {
     const params = new URLSearchParams({
-      page,
-      limit,
+      page, limit,
       ...(search && { search }),
       ...(department && { department }),
-      ...(includeAssignments && { include_assignments: 'true' })
+      ...(includeAssignments && { include_assignments: 'true' }),
     });
-    const response = await fetch(`${API_BASE}/api/admin/teachers?${params.toString()}`, {
-      headers: getHeaders()
-    });
-
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/teachers?${params.toString()}`);
   },
 
-  // === NUEVAS FUNCIONES PARA GESTIÓN DE ESTUDIANTES ===
+  // === GESTIÓN DE ESTUDIANTES ===
 
-  // Inscribir estudiante a curso
   async enrollStudentToCourse(courseId, studentData) {
-    const response = await fetch(`${API_BASE}/api/courses/${courseId}/enroll-student`, {
+    return authenticatedRequest(`/api/courses/${courseId}/enroll-student`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(studentData)
+      body: JSON.stringify(studentData),
     });
-    return await handleResponse(response);
   },
 
-  // Actualizar inscripción de estudiante
   async updateStudentEnrollment(enrollmentId, enrollmentData) {
-    const response = await fetch(`${API_BASE}/api/admin/student-enrollments/${enrollmentId}`, {
+    return authenticatedRequest(`/api/admin/student-enrollments/${enrollmentId}`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(enrollmentData)
+      body: JSON.stringify(enrollmentData),
     });
-    return await handleResponse(response);
   },
 
-  // Remover estudiante de curso
   async removeStudentFromCourse(enrollmentId) {
-    const response = await fetch(`${API_BASE}/api/admin/student-enrollments/${enrollmentId}`, {
-      method: 'DELETE',
-      headers: getHeaders()
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) throw new Error('Token expirado o inválido');
-      if (response.status === 403) throw new Error('No tienes permisos para esta acción');
-      if (response.status === 404) throw new Error('Inscripción no encontrada');
-      throw new Error(`Error al remover inscripción: ${response.status}`);
-    }
-
+    await authService.authenticatedRequest(`/api/admin/student-enrollments/${enrollmentId}`, { method: 'DELETE' });
     return { success: true };
   },
 
-  // Obtener cursos de un estudiante específico
   async getStudentCourses(studentId, { page = 1, limit = 20 } = {}) {
     const params = new URLSearchParams({ page, limit });
-    const response = await fetch(`${API_BASE}/api/admin/students/${studentId}/courses?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/students/${studentId}/courses?${params.toString()}`);
   },
 
-  // === NUEVAS FUNCIONES PARA GESTIÓN DE HORARIOS DE EXAMEN ===
+  // === HORARIOS DE EXAMEN ===
 
-  // Obtener horarios de examen con paginación
   async fetchExamSchedules(params = {}) {
     try {
       const qp = new URLSearchParams();
-
-      // paginación
       qp.set('page', String(params.page ?? 1));
       qp.set('limit', String(params.limit ?? 10));
 
-      // helper para evitar vacíos
       const appendIf = (k, v) => {
         if (v !== undefined && v !== null && String(v).trim() !== '') {
           qp.append(k, String(v).trim());
         }
       };
 
-      // filtros existentes
       appendIf('search', params.search);
       appendIf('status', params.status);
 
-      // evita mandar 'fecha' exacta si hay rango
-      if (!params.fecha_desde && !params.fecha_hasta) {
-        appendIf('fecha', params.fecha);
-      }
-
-      // NUEVOS filtros
-      // (desde tu ScheduleManager ya pasas curso_id o codigo_curso)
+      if (!params.fecha_desde && !params.fecha_hasta) appendIf('fecha', params.fecha);
       appendIf('curso_id', params.curso_id);
       appendIf('codigo_curso', params.codigo_curso);
-      appendIf('fecha_desde', params.fecha_desde); // YYYY-MM-DD
-      appendIf('fecha_hasta', params.fecha_hasta); // YYYY-MM-DD
+      appendIf('fecha_desde', params.fecha_desde);
+      appendIf('fecha_hasta', params.fecha_hasta);
 
-      const url = `${API_BASE}/api/admin/exam-schedules?${qp.toString()}`;
-
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: getHeaders(),
-      });
-      return await handleResponse(response);
+      return authenticatedRequest(`/api/admin/exam-schedules?${qp.toString()}`);
     } catch (error) {
       console.error('Error en fetchExamSchedules:', error);
       throw error;
@@ -617,111 +394,77 @@ export const funcionService = {
   },
 
   async setStudentExamEnabled(examId, studentId, habilitado) {
-    const res = await fetch(
-      `${API_BASE}/api/admin/exam-schedules/${examId}/students/${studentId}/habilitar`,
-      {
-        method: 'PATCH',
-        headers: { ...getHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ habilitado })
-      }
-    );
-
-    return handleResponse(res); // que lance si !ok
+    return authenticatedRequest(`/api/admin/exam-schedules/${examId}/students/${studentId}/habilitar`, {
+      method: 'PATCH',
+      body: JSON.stringify({ habilitado }),
+    });
   },
 
   async getTaskSubmission(courseId, tareaId) {
-    const res = await fetch(
-      `${API_BASE}/api/users/courses/${courseId}/tareas/${tareaId}/submission`,
-      { method: 'GET', headers: getHeaders() }
-    );
-    return handleResponse(res); // lanza si !ok
+    return authenticatedRequest(`/api/users/courses/${courseId}/tareas/${tareaId}/submission`);
   },
 
-  // Obtener estadísticas de horarios de examen
   async fetchExamStats() {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules/stats`, {
-        method: 'GET',
-        headers: getHeaders()
-      })
-
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/admin/exam-schedules/stats`);
     } catch (error) {
-      console.error('Error en fetchExamStats:', error)
-      throw error
+      console.error('Error en fetchExamStats:', error);
+      throw error;
     }
   },
 
-  // Crear nuevo horario de examen
   async createExamSchedule(scheduleData) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules`, {
+      return await authenticatedRequest(`/api/admin/exam-schedules`, {
         method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify(scheduleData)
-      })
-
-
-      return await handleResponse(response);
+        body: JSON.stringify(scheduleData),
+      });
     } catch (error) {
-      console.error('Error en createExamSchedule:', error)
-      throw error
+      console.error('Error en createExamSchedule:', error);
+      throw error;
     }
   },
 
-  // Actualizar horario de examen
   async updateExamSchedule(scheduleId, updateData) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules/${scheduleId}`, {
+      return await authenticatedRequest(`/api/admin/exam-schedules/${scheduleId}`, {
         method: 'PUT',
-        headers: getHeaders(),
-        body: JSON.stringify(updateData)
-      })
-
-      return await handleResponse(response);
+        body: JSON.stringify(updateData),
+      });
     } catch (error) {
-      console.error('Error en updateExamSchedule:', error)
-      throw error
+      console.error('Error en updateExamSchedule:', error);
+      throw error;
     }
   },
 
-  // Eliminar horario de examen
   async deleteExamSchedule(scheduleId) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules/${scheduleId}`, {
-        method: 'DELETE',
-        headers: getHeaders()
-      })
-
-      return await handleResponse(response);
+      await authService.authenticatedRequest(`/api/admin/exam-schedules/${scheduleId}`, { method: 'DELETE' });
+      return { success: true };
     } catch (error) {
-      console.error('Error en deleteExamSchedule:', error)
-      throw error
+      console.error('Error en deleteExamSchedule:', error);
+      throw error;
     }
   },
 
   // Usa la ruta que SÍ existe: /api/courses/student
   async getMyEligibleCourses() {
-    const res = await fetch(`${API_BASE}/api/courses/student?page=1&limit=200`, {
-      headers: getHeaders()
-    });
+    const res = await authService.authenticatedRequest(`/api/courses/student?page=1&limit=200`);
     const data = await handleResponse(res);
 
-    // El payload de /api/courses/student suele venir como { items: [...] } o similar.
     const raw = Array.isArray(data?.items)
       ? data.items
       : Array.isArray(data)
         ? data
         : (data?.courses || []);
 
-    // Normaliza a { id, codigo_curso, nombre, completado }
-    // "completado" lo inferimos por estado === 'aprobado' si viene.
     const normalized = (raw || []).map(c => ({
       id: c.id ?? c.curso_id ?? c.courseId,
       codigo_curso: c.codigo_curso ?? c.codigo ?? c.code ?? '',
       nombre: c.nombre ?? c.curso_nombre ?? c.title ?? '',
-      completado: (typeof c.estado === 'string' && c.estado.toLowerCase() === 'aprobado')
-        || c.completado === true
+      completado:
+        (typeof c.estado === 'string' && c.estado.toLowerCase() === 'aprobado') ||
+        c.completado === true
     }));
 
     return normalized;
@@ -729,28 +472,28 @@ export const funcionService = {
 
   async fetchCourseExamSchedules(cursoId, opts = {}) {
     const params = new URLSearchParams();
-    params.set("curso_id", cursoId);
-    if (opts.status) params.set("status", opts.status);
-    if (opts.upcoming) params.set("upcoming", "1");
-    const res = await fetch(`${API_BASE}/api/users/exam-schedules?${params.toString()}`, { headers: getHeaders() });
-    if (res.status === 404) return { items: [] }; // permitir probar aunque el endpoint no exista aún
-    return handleResponse(res); // tu helper habitual
+    params.set('curso_id', cursoId);
+    if (opts.status) params.set('status', opts.status);
+    if (opts.upcoming) params.set('upcoming', '1');
+
+    const res = await authService.authenticatedRequest(`/api/users/exam-schedules?${params.toString()}`);
+    if (res.status === 404) return { items: [] };
+    return handleResponse(res);
   },
 
   async fetchMyExamBookings(params = {}) {
     const qp = new URLSearchParams();
+    if (params.curso_id != null) qp.set('curso_id', String(params.curso_id));
+    if (params.upcoming != null) qp.set('upcoming', params.upcoming ? '1' : '0');
+    if (params.status) qp.set('status', String(params.status));
+    if (params.page) qp.set('page', String(params.page));
+    if (params.limit) qp.set('limit', String(params.limit));
+    if (params.user_id != null) qp.set('user_id', String(params.user_id));
 
-    if (params.curso_id != null) qp.set("curso_id", String(params.curso_id));
-    if (params.upcoming != null) qp.set("upcoming", params.upcoming ? "1" : "0");
-    if (params.status) qp.set("status", String(params.status));
-    if (params.page) qp.set("page", String(params.page));
-    if (params.limit) qp.set("limit", String(params.limit));
-    if (params.user_id != null) qp.set("user_id", String(params.user_id)); // 👈 aquí
-
-    const basePath = `${API_BASE}/api/users/student/exam-bookings`; // asegúrate que coincide con tu backend
+    const basePath = `/api/users/student/exam-bookings`;
     const url = qp.toString() ? `${basePath}?${qp.toString()}` : basePath;
 
-    const res = await fetch(url, { headers: getHeaders() });
+    const res = await authService.authenticatedRequest(url);
     if (res.status === 404) return { items: [] };
     return handleResponse(res);
   },
@@ -758,494 +501,354 @@ export const funcionService = {
   async selfScheduleExam(horarioId, userId, acceptTerms = false) {
     const payload = { horario_examen_id: Number(horarioId) };
     if (userId != null) payload.user_id = Number(userId);
-    if (acceptTerms === true) payload.acceptTerms = true; // ⬅️
+    if (acceptTerms === true) payload.acceptTerms = true;
 
-    const res = await fetch(`${API_BASE}/api/users/student/exam-bookings`, {
-      method: "POST",
-      headers: getHeaders(),
+    return authenticatedRequest(`/api/users/student/exam-bookings`, {
+      method: 'POST',
       body: JSON.stringify(payload),
     });
-    return handleResponse(res); // { booking, schedule }
   },
 
   async getExamTermsCurrent() {
-    const res = await fetch(`${API_BASE}/api/exams/terms/current`, {
-      method: "GET",
-      headers: getHeaders(),
-    });
-    return handleResponse(res);
+    return authenticatedRequest(`/api/exams/terms/current`);
   },
 
-
   async cancelMyExamBooking(bookingId) {
-    const res = await fetch(`${API_BASE}/api/student/exam-bookings/${bookingId}`, {
-      method: "DELETE",
-      headers: getHeaders(),
-    });
+    const res = await authService.authenticatedRequest(`/api/student/exam-bookings/${bookingId}`, { method: 'DELETE' });
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   },
 
-  // === FUNCIONES PARA GESTIÓN DE ESTUDIANTES EN EXÁMENES ===
+  // === GESTIÓN DE ESTUDIANTES EN EXÁMENES ===
 
-  // Obtener estudiantes agendados para un horario específico
   async fetchExamStudents(scheduleId) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules/${scheduleId}/students`, {
-        method: 'GET',
-        headers: getHeaders()
-      })
-
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/admin/exam-schedules/${scheduleId}/students`);
     } catch (error) {
-      console.error('Error en fetchExamStudents:', error)
-      throw error
+      console.error('Error en fetchExamStudents:', error);
+      throw error;
     }
   },
 
-  // Obtener estudiantes disponibles para agendar en un horario
   async fetchAvailableStudents(scheduleId) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules/${scheduleId}/available-students`, {
-        method: 'GET',
-        headers: getHeaders()
-      })
-
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/admin/exam-schedules/${scheduleId}/available-students`);
     } catch (error) {
-      console.error('Error en fetchAvailableStudents:', error)
-      throw error
+      console.error('Error en fetchAvailableStudents:', error);
+      throw error;
     }
   },
 
-  // Agregar estudiante a un horario de examen
   async addStudentToExam(scheduleId, studentId) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules/${scheduleId}/students`, {
+      return await authenticatedRequest(`/api/admin/exam-schedules/${scheduleId}/students`, {
         method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify({ estudiante_id: studentId })
-      })
-
-      return await handleResponse(response);
+        body: JSON.stringify({ estudiante_id: studentId }),
+      });
     } catch (error) {
-      console.error('Error en addStudentToExam:', error)
-      throw error
+      console.error('Error en addStudentToExam:', error);
+      throw error;
     }
   },
 
-  // Remover estudiante de un horario de examen
   async removeStudentFromExam(scheduleId, studentId) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules/${scheduleId}/students/${studentId}`, {
+      await authService.authenticatedRequest(`/api/admin/exam-schedules/${scheduleId}/students/${studentId}`, {
         method: 'DELETE',
-        headers: getHeaders()
-      })
-
-      return await handleResponse(response);
+      });
+      return { success: true };
     } catch (error) {
-      console.error('Error en removeStudentFromExam:', error)
-      throw error
+      console.error('Error en removeStudentFromExam:', error);
+      throw error;
     }
   },
 
-  // Actualizar estado de agendamiento de un estudiante
   async updateStudentExamStatus(scheduleId, studentId, newStatus) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/exam-schedules/${scheduleId}/students/${studentId}/status`, {
+      return await authenticatedRequest(`/api/admin/exam-schedules/${scheduleId}/students/${studentId}/status`, {
         method: 'PUT',
-        headers: getHeaders(),
-        body: JSON.stringify({ estado: newStatus })
-      })
-
-      return await handleResponse(response);
+        body: JSON.stringify({ estado: newStatus }),
+      });
     } catch (error) {
-      console.error('Error en updateStudentExamStatus:', error)
-      throw error
+      console.error('Error en updateStudentExamStatus:', error);
+      throw error;
     }
   },
 
   async resolveStudentCourseByCode(codigoCurso) {
-    // Busca entre los cursos del estudiante y hace match exacto por código (case-insensitive)
-    const res = await fetch(`${API_BASE}/api/courses/student?page=1&limit=200`, { headers: getHeaders() });
+    const res = await authService.authenticatedRequest(`/api/courses/student?page=1&limit=200`);
     const data = await handleResponse(res);
     const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : (data?.courses || []));
     if (!items || !items.length) return null;
-    const found = items.find(c => String(c.codigo_curso || c.codigo || c.code || "").toLowerCase() === String(codigoCurso).toLowerCase());
+
+    const found = items.find(c =>
+      String(c.codigo_curso || c.codigo || c.code || '').toLowerCase() === String(codigoCurso).toLowerCase()
+    );
     if (!found) return null;
+
     return {
       id: found.id ?? found.curso_id ?? found.courseId,
       codigo_curso: found.codigo_curso ?? found.codigo ?? found.code ?? String(codigoCurso).toUpperCase(),
-      nombre: found.nombre ?? found.curso_nombre ?? found.title ?? "Curso",
-      // Considera completado si estado === 'aprobado' o flag completado=true
-      completado: (typeof found.estado === 'string' && found.estado.toLowerCase() === 'aprobado') || found.completado === true
+      nombre: found.nombre ?? found.curso_nombre ?? found.title ?? 'Curso',
+      completado:
+        (typeof found.estado === 'string' && found.estado.toLowerCase() === 'aprobado') ||
+        found.completado === true
     };
   },
 
-  // === NUEVAS FUNCIONES PARA GESTIÓN DE TIPOS DE CONTENIDO ===
+  // === TIPOS DE CONTENIDO ===
 
-  // Obtener tipos de contenido permitidos actualmente
   async getAllowedContentTypes() {
-    const response = await fetch(`${API_BASE}/api/admin/content-types/allowed`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/content-types/allowed`);
   },
 
-  // Actualizar tipos de contenido permitidos
   async updateAllowedContentTypes(tipos_permitidos) {
-    const response = await fetch(`${API_BASE}/api/admin/content-types/allowed`, {
+    return authenticatedRequest(`/api/admin/content-types/allowed`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify({ tipos_permitidos })
+      body: JSON.stringify({ tipos_permitidos }),
     });
-    return await handleResponse(response);
   },
 
-  // Obtener todos los tipos de estructura disponibles
   async getAllStructureTypes() {
-    const response = await fetch(`${API_BASE}/api/admin/content-types/all`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/content-types/all`);
   },
 
-  // Validar configuración actual de tipos de contenido
   async validateContentTypesConfiguration() {
-    const response = await fetch(`${API_BASE}/api/admin/content-types/validate`, {
-      method: 'GET',
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/content-types/validate`);
   },
 
-  // === FUNCIONES ADICIONALES SI NECESITAS MÁS CONTEXTO ===
+  // === CONFIGURACIÓN DEL SISTEMA ===
 
-  // Obtener configuración específica del sistema
   async getSystemConfigurations() {
-    const response = await fetch(`${API_BASE}/api/admin/configuracion`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/admin/configuracion`);
   },
 
-  // Actualizar una configuración individual por clave
   async updateSystemConfiguration(clave, valor) {
-    const response = await fetch(`${API_BASE}/api/admin/configuracion/${clave}`, {
+    return authenticatedRequest(`/api/admin/configuracion/${clave}`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify({ valor })
+      body: JSON.stringify({ valor }),
     });
-    return await handleResponse(response);
   },
 
-  // Modificar getCourseStructureStudent para incluir progreso
+  // Estructura (student)
   async getCourseStructureStudent(courseId) {
     try {
-      // Llamada sin params: el backend siempre devolverá el progreso
-      const response = await fetch(
-        `${API_BASE}/api/courses/${courseId}/structure`,
-        {
-          method: 'GET',
-          headers: getHeaders()
-        }
-      );
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/courses/${courseId}/structure`);
     } catch (error) {
       console.error('Error obteniendo estructura del curso:', error);
       throw error;
     }
   },
-  // Obtener progreso completo del estudiante en un curso
+
   async getStudentProgress(courseId, studentId = null) {
     try {
       const url = studentId
-        ? `${API_BASE}/api/courses/${courseId}/progress/student/${studentId}`
-        : `${API_BASE}/api/courses/${courseId}/progress`;
-
-      const response = await fetch(url, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+        ? `/api/courses/${courseId}/progress/student/${studentId}`
+        : `/api/courses/${courseId}/progress`;
+      return await authenticatedRequest(url);
     } catch (error) {
       console.error('Error obteniendo progreso del estudiante:', error);
       throw error;
     }
   },
 
-  // Actualizar progreso de un elemento específico
   async updateElementProgress(estructuraId, progressData) {
     try {
-      const response = await fetch(`${API_BASE}/api/progress/element/${estructuraId}`, {
+      return await authenticatedRequest(`/api/progress/element/${estructuraId}`, {
         method: 'PUT',
-        headers: getHeaders(),
-        body: JSON.stringify(progressData)
+        body: JSON.stringify(progressData),
       });
-      return await handleResponse(response);
     } catch (error) {
       console.error('Error actualizando progreso del elemento:', error);
       throw error;
     }
   },
 
-  // Marcar elemento como completado
   async completeElement(estructuraId, completionData = {}) {
     try {
-      const response = await fetch(`${API_BASE}/api/progress/element/${estructuraId}/complete`, {
+      return await authenticatedRequest(`/api/progress/element/${estructuraId}/complete`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify({
           puntuacion: completionData.puntuacion || 100,
           tiempo_empleado_segundos: completionData.tiempo_empleado || 0,
-          datos_adicionales: completionData.datos_adicionales || {}
-        })
+          datos_adicionales: completionData.datos_adicionales || {},
+        }),
       });
-      return await handleResponse(response);
     } catch (error) {
       console.error('Error completando elemento:', error);
       throw error;
     }
   },
 
-  // Desbloquear elemento manualmente (para admin/docente)
   async unlockElement(estudianteId, estructuraId) {
     try {
-      const response = await fetch(`${API_BASE}/api/progress/unlock`, {
+      return await authenticatedRequest(`/api/progress/unlock`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify({
           estudiante_id: estudianteId,
-          estructura_id: estructuraId
-        })
+          estructura_id: estructuraId,
+        }),
       });
-      return await handleResponse(response);
     } catch (error) {
       console.error('Error desbloqueando elemento:', error);
       throw error;
     }
   },
 
-  // Obtener elementos desbloqueados para un estudiante
   async getUnlockedElements(courseId, studentId = null) {
     try {
       const url = studentId
-        ? `${API_BASE}/api/courses/${courseId}/unlocked/student/${studentId}`
-        : `${API_BASE}/api/courses/${courseId}/unlocked`;
-
-      const response = await fetch(url, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+        ? `/api/courses/${courseId}/unlocked/student/${studentId}`
+        : `/api/courses/${courseId}/unlocked`;
+      return await authenticatedRequest(url);
     } catch (error) {
       console.error('Error obteniendo elementos desbloqueados:', error);
       throw error;
     }
   },
 
-  // Reiniciar progreso de un estudiante en un curso (admin)
   async resetStudentProgress(courseId, studentId) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/courses/${courseId}/students/${studentId}/reset-progress`, {
+      return await authenticatedRequest(`/api/admin/courses/${courseId}/students/${studentId}/reset-progress`, {
         method: 'POST',
-        headers: getHeaders()
       });
-      return await handleResponse(response);
     } catch (error) {
       console.error('Error reiniciando progreso:', error);
       throw error;
     }
   },
 
-  // Obtener estadísticas de progreso de un curso
   async getCourseProgressStats(courseId) {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/courses/${courseId}/progress-stats`, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/admin/courses/${courseId}/progress-stats`);
     } catch (error) {
       console.error('Error obteniendo estadísticas de progreso:', error);
       throw error;
     }
   },
 
-  // === FUNCIONES PARA ACTIVIDADES Y TAREAS ===
+  // === ACTIVIDADES Y TAREAS ===
 
-  // Responder pregunta de actividad
   async submitActivityAnswer(actividadId, answerData) {
     try {
-      const response = await fetch(`${API_BASE}/api/activities/${actividadId}/answer`, {
+      return await authenticatedRequest(`/api/activities/${actividadId}/answer`, {
         method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify(answerData)
+        body: JSON.stringify(answerData),
       });
-      return await handleResponse(response);
     } catch (error) {
       console.error('Error enviando respuesta de actividad:', error);
       throw error;
     }
   },
 
-  // Obtener preguntas de una actividad
   async getActivityQuestions(actividadId) {
     try {
-      const response = await fetch(`${API_BASE}/api/activities/${actividadId}/questions`, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/activities/${actividadId}/questions`);
     } catch (error) {
       console.error('Error obteniendo preguntas de actividad:', error);
       throw error;
     }
   },
 
-  // Completar juego de actividad
   async completeActivityGame(actividadId, gameData) {
     try {
-      const response = await fetch(`${API_BASE}/api/activities/${actividadId}/game/complete`, {
+      return await authenticatedRequest(`/api/activities/${actividadId}/game/complete`, {
         method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify(gameData)
+        body: JSON.stringify(gameData),
       });
-      return await handleResponse(response);
     } catch (error) {
       console.error('Error completando juego de actividad:', error);
       throw error;
     }
   },
 
-  // Obtener configuración de juego de actividad
   async getActivityGameConfig(actividadId) {
     try {
-      const response = await fetch(`${API_BASE}/api/activities/${actividadId}/game`, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/activities/${actividadId}/game`);
     } catch (error) {
       console.error('Error obteniendo configuración de juego:', error);
       throw error;
     }
   },
 
-  // === FUNCIONES PARA TESTS DE NIVEL ===
+  // === TESTS DE NIVEL ===
 
-  // Obtener test habilitados para el estudiante
   async getEnabledTests(courseId) {
     try {
-      const response = await fetch(`${API_BASE}/api/courses/${courseId}/tests/enabled`, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/courses/${courseId}/tests/enabled`);
     } catch (error) {
       console.error('Error obteniendo tests habilitados:', error);
       throw error;
     }
   },
 
-  // Iniciar presentación de test
   async startTestPresentation(testId) {
     try {
-      const response = await fetch(`${API_BASE}/api/tests/${testId}/start`, {
-        method: 'POST',
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/tests/${testId}/start`, { method: 'POST' });
     } catch (error) {
       console.error('Error iniciando test:', error);
       throw error;
     }
   },
 
-  // Enviar respuestas de test
   async submitTestAnswers(presentacionId, answers) {
     try {
-      const response = await fetch(`${API_BASE}/api/test-presentations/${presentacionId}/submit`, {
+      return await authenticatedRequest(`/api/test-presentations/${presentacionId}/submit`, {
         method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify({ respuestas: answers })
+        body: JSON.stringify({ respuestas: answers }),
       });
-      return await handleResponse(response);
     } catch (error) {
       console.error('Error enviando respuestas de test:', error);
       throw error;
     }
   },
 
-  // Obtener resultados de presentación de test
   async getTestResults(presentacionId) {
     try {
-      const response = await fetch(`${API_BASE}/api/test-presentations/${presentacionId}/results`, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/test-presentations/${presentacionId}/results`);
     } catch (error) {
       console.error('Error obteniendo resultados de test:', error);
       throw error;
     }
   },
 
+  // === GAMIFICACIÓN ===
 
-
-  // === FUNCIONES PARA GAMIFICACIÓN ===
-
-  // Obtener UTMCoins del estudiante
   async getStudentUTMCoins() {
     try {
-      const response = await fetch(`${API_BASE}/api/gamification/utmcoins`, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/gamification/utmcoins`);
     } catch (error) {
       console.error('Error obteniendo UTMCoins:', error);
       throw error;
     }
   },
 
-  // Obtener historial de transacciones UTMCoins
   async getUTMCoinsHistory(page = 1, limit = 10) {
     try {
       const params = new URLSearchParams({ page, limit });
-      const response = await fetch(`${API_BASE}/api/gamification/utmcoins/history?${params}`, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/gamification/utmcoins/history?${params}`);
     } catch (error) {
       console.error('Error obteniendo historial de UTMCoins:', error);
       throw error;
     }
   },
 
-  // Obtener racha actual del estudiante
   async getStudentStreak() {
     try {
-      const response = await fetch(`${API_BASE}/api/gamification/streak`, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/gamification/streak`);
     } catch (error) {
       console.error('Error obteniendo racha del estudiante:', error);
       throw error;
     }
   },
 
-  // Registrar conexión diaria (para mantener racha)
   async registerDailyConnection() {
-    try {
-      // const response = await fetch(`${API_BASE}/api/gamification/daily-connection`, {
-      //   method: 'POST',
-      //   headers: getHeaders()
-      // });
-      // return await handleResponse(response);
-      return 1;
-    } catch (error) {
-      console.error('Error registrando conexión diaria:', error);
-      throw error;
-    }
+    // Si activas el endpoint, cambia por authenticatedRequest con POST
+    return 1;
   },
 
-  // === FUNCIONES PARA ADMINISTRACIÓN DE PROGRESO ===
+  // === ADMINISTRACIÓN DE PROGRESO ===
 
-  // Obtener reporte de progreso general (admin/docente)
   async getProgressReport(courseId, filters = {}) {
     try {
       const params = new URLSearchParams({
@@ -1254,31 +857,23 @@ export const funcionService = {
         ...(filters.dateFrom && { dateFrom: filters.dateFrom }),
         ...(filters.dateTo && { dateTo: filters.dateTo }),
         page: filters.page || 1,
-        limit: filters.limit || 20
+        limit: filters.limit || 20,
       });
-
-      const response = await fetch(`${API_BASE}/api/admin/courses/${courseId}/progress-report?${params}`, {
-        headers: getHeaders()
-      });
-      return await handleResponse(response);
+      return await authenticatedRequest(`/api/admin/courses/${courseId}/progress-report?${params}`);
     } catch (error) {
       console.error('Error obteniendo reporte de progreso:', error);
       throw error;
     }
   },
 
-  // Exportar datos de progreso
   async exportProgressData(courseId, format = 'xlsx') {
     try {
-      const response = await fetch(`${API_BASE}/api/admin/courses/${courseId}/progress-export?format=${format}`, {
-        headers: getHeaders()
-      });
-
-      if (!response.ok) {
-        throw new Error(`Error exportando datos: ${response.status}`);
-      }
-
-      return response.blob();
+      const res = await authService.authenticatedRequest(
+        `/api/admin/courses/${courseId}/progress-export?format=${format}`,
+        { method: 'GET' }
+      );
+      if (!res.ok) throw new Error(`Error exportando datos: ${res.status}`);
+      return res.blob();
     } catch (error) {
       console.error('Error exportando datos de progreso:', error);
       throw error;
@@ -1291,94 +886,67 @@ export const funcionService = {
       page, limit,
       ...(search && { search }),
       ...(curso_id && { curso_id }),
-      ...(activo !== '' && { activo })
+      ...(activo !== '' && { activo }),
     });
-    const response = await fetch(`${API_BASE}/api/exams?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/exams?${params.toString()}`);
   },
 
   async createExam(examData) {
-    const response = await fetch(`${API_BASE}/api/exams`, {
+    return authenticatedRequest(`/api/exams`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(examData)
+      body: JSON.stringify(examData),
     });
-    return await handleResponse(response);
   },
 
   async updateExam(id, examData) {
-    const response = await fetch(`${API_BASE}/api/exams/${id}`, {
+    return authenticatedRequest(`/api/exams/${id}`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(examData)
+      body: JSON.stringify(examData),
     });
-    return await handleResponse(response);
   },
 
   async deleteExam(id) {
-    const response = await fetch(`${API_BASE}/api/exams/${id}`, {
-      method: 'DELETE',
-      headers: getHeaders()
-    });
-    if (!response.ok) {
-      if (response.status === 401) throw new Error('Token expirado o inválido');
-      if (response.status === 403) throw new Error('No tienes permisos para esta acción');
-      if (response.status === 404) throw new Error('Examen no encontrado');
-      throw new Error(`Error al eliminar examen: ${response.status}`);
-    }
+    const res = await authService.authenticatedRequest(`/api/exams/${id}`, { method: 'DELETE' });
+    if (res.status === 404) throw new Error('Examen no encontrado');
+    if (!res.ok) throw new Error(`Error al eliminar examen: ${res.status}`);
     return { success: true };
   },
 
   // === PREGUNTAS DEL EXAMEN ===
   async fetchExamQuestions(examId) {
-    const response = await fetch(`${API_BASE}/api/exams/${examId}/questions`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response); // devuelve []
+    return authenticatedRequest(`/api/exams/${examId}/questions`); // devuelve []
   },
 
   async addCustomExamQuestion(examId, payload) {
-    // payload: { pregunta, tipo_pregunta, opciones, respuesta_correcta, explicacion, nivel_dificultad, puntos, orden? }
-    const response = await fetch(`${API_BASE}/api/exams/${examId}/questions`, {
+    return authenticatedRequest(`/api/exams/${examId}/questions`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
     });
-    return await handleResponse(response);
   },
 
   async cloneExamQuestion(examId, payload) {
-    // payload: { fuente: 'estructura_preguntas'|'juego_item', fuente_id, puntos?, orden? }
-    const response = await fetch(`${API_BASE}/api/exams/${examId}/questions/clone`, {
+    return authenticatedRequest(`/api/exams/${examId}/questions/clone`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(payload)
-    });
-    return await handleResponse(response);
-  },
-  // ⬅️ NUEVO: actualizar pregunta del examen
-  async updateExamQuestion(examId, questionId, payload) {
-    const r = await fetch(`${API_BASE}/api/exams/${examId}/questions/${questionId}`, {
-      method: 'PUT',
-      headers: getHeaders(),
       body: JSON.stringify(payload),
     });
-    return handleResponse(r);
+  },
+
+  async updateExamQuestion(examId, questionId, payload) {
+    return authenticatedRequest(`/api/exams/${examId}/questions/${questionId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   },
 
   async deleteExamQuestion(examId, questionId) {
-    const response = await fetch(`${API_BASE}/api/exams/${examId}/questions/${questionId}`, {
+    const res = await authService.authenticatedRequest(`/api/exams/${examId}/questions/${questionId}`, {
       method: 'DELETE',
-      headers: getHeaders()
     });
-    if (!response.ok) {
-      if (response.status === 404) throw new Error('Pregunta no encontrada');
-      throw new Error(`Error al eliminar pregunta: ${response.status}`);
-    }
+    if (res.status === 404) throw new Error('Pregunta no encontrada');
+    if (!res.ok) throw new Error(`Error al eliminar pregunta: ${res.status}`);
     return { success: true };
   },
+
   // === BÚSQUEDA DE PREGUNTAS FUENTE PARA CLONAR ===
   async browseStructureQuestions(params = {}) {
     const qs = new URLSearchParams(
@@ -1387,17 +955,12 @@ export const funcionService = {
         return acc;
       }, {})
     );
-    const res = await fetch(`${API_BASE}/api/exams/sources/estructura_preguntas?` + qs.toString(), {
-      headers: getHeaders()
-    });
+    const res = await authService.authenticatedRequest(`/api/exams/sources/estructura_preguntas?${qs.toString()}`);
     return handleResponse(res);
   },
 
-  // Meta para selects de Nivel/Módulo
   async browseStructureMeta() {
-    const res = await fetch(`${API_BASE}/api/exams/sources/estructura_meta`, {
-      headers: getHeaders()
-    });
+    const res = await authService.authenticatedRequest(`/api/exams/sources/estructura_meta`);
     return handleResponse(res);
   },
 
@@ -1409,10 +972,7 @@ export const funcionService = {
       ...(nivel && { nivel }),
       ...(juegoId && { juegoId }),
     });
-    const response = await fetch(`${API_BASE}/api/exams/sources/juego_items?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/exams/sources/juego_items?${params.toString()}`);
   },
 
   async reportTaskCompletion(data = {}) {
@@ -1420,11 +980,9 @@ export const funcionService = {
     if (!curso_id) throw new Error("Falta curso_id");
     if (!tarea_id) throw new Error("Falta tarea_id");
 
-    // Normalizador (toma SIEMPRE la respuesta del usuario)
     const toAnswer = (a = {}) => {
       const actividad_id = Number(a.actividad_id ?? a.id ?? a.actividadId);
       const tipo = String(a.tipo_pregunta ?? a.tipo ?? 'respuesta_corta').toLowerCase();
-
       const pick = (...xs) => xs.find(v => v !== undefined && v !== null);
 
       let respuesta = null;
@@ -1449,18 +1007,15 @@ export const funcionService = {
         case 'seleccion_multiple': {
           const arr = pick(a.selectedOptionIds, a.respuesta, a.userAnswer, a.valores, a.values, []);
           const list = Array.isArray(arr) ? arr : [arr];
-          respuesta = list.map(x => Number.isFinite(Number(x)) ? { opcion_id: Number(x) } : { valor: String(x ?? '') });
+          respuesta = list.map(x =>
+            Number.isFinite(Number(x)) ? { opcion_id: Number(x) } : { valor: String(x ?? '') }
+          );
           break;
         }
         case 'completar': {
           const huecos = pick(a.huecos, a.respuesta, a.userAnswer, []);
           const list = Array.isArray(huecos) ? huecos : [];
-          respuesta = {
-            huecos: list.map(h => ({
-              indice: Number(h.indice ?? h.index ?? h.hueco ?? 0),
-              valor: String(h.valor ?? h.value ?? '').trim()
-            }))
-          };
+          respuesta = { huecos: list.map(h => ({ indice: Number(h.indice ?? h.index ?? h.hueco ?? 0), valor: String(h.valor ?? h.value ?? '').trim() })) };
           break;
         }
         case 'relacionar': {
@@ -1487,11 +1042,9 @@ export const funcionService = {
           respuesta = pick(a.respuesta_usuario, a.userAnswer, a.respuesta, a.value, a.text, null);
         }
       }
-
       return { actividad_id, tipo_pregunta: tipo, respuesta };
     };
 
-    // Admite data.answers (UI) o data.respuestas (legacy) y lo pasa a "answers"
     const answers =
       Array.isArray(data.answers) ? data.answers.map(toAnswer).filter(x => !!x.actividad_id) :
         Array.isArray(data.respuestas) ? data.respuestas.map(toAnswer).filter(x => !!x.actividad_id) :
@@ -1500,7 +1053,6 @@ export const funcionService = {
     if (!answers.length) throw new Error('No hay respuestas válidas para enviar');
 
     const total = answers.length;
-    // IMPORTANTE: Para cumplir el oneOf, NO mandes campos de otro esquema.
     const payload = {
       answers,
       completada: true,
@@ -1509,26 +1061,17 @@ export const funcionService = {
       meta: data.meta ?? undefined
     };
 
-    const res = await fetch(
-      `${API_BASE}/api/activities/courses/${Number(curso_id)}/tasks/${Number(tarea_id)}/complete`,
-      {
-        method: "POST",
-        headers: getHeaders(),
-        body: JSON.stringify(payload),
-      }
+    const res = await authService.authenticatedRequest(
+      `/api/activities/courses/${Number(curso_id)}/tasks/${Number(tarea_id)}/complete`,
+      { method: 'POST', body: JSON.stringify(payload) }
     );
-
     return handleResponse(res);
-  }
-  ,
+  },
 
-  // === EXÁMENES ===
+  // === EXÁMENES (alumno/docente) ===
 
-  // Estudiante: listar exámenes visibles (agendado + presentación)
   async fetchStudentExams({ status = 'all', page = 1, limit = 20, strictTime = false, includeFinished = false } = {}) {
-    // clamp del límite a [1, 100] para cumplir con el backend
     const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 100));
-
     const params = new URLSearchParams({
       status,
       page: String(page),
@@ -1536,20 +1079,13 @@ export const funcionService = {
       strictTime: String(!!strictTime),
       includeFinished: String(!!includeFinished),
     });
-
-    const response = await fetch(`${API_BASE}/api/exams/student/exams?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/exams/student/exams?${params.toString()}`);
   },
 
   async fetchCourseExams(courseId) {
-    const response = await fetch(`${API_BASE}/api/exams/course/${courseId}/exams`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/exams/course/${courseId}/exams`);
   },
-  // Obtener examen con preguntas (el backend aplica gateo por presentación/tiempo)
+
   async getExamWithQuestions(examId, { shuffle = false, limit, revealAnswers = false, strictTime = true } = {}) {
     const params = new URLSearchParams({
       shuffle: String(!!shuffle),
@@ -1557,213 +1093,162 @@ export const funcionService = {
       strictTime: String(!!strictTime),
     });
     if (Number(limit)) params.set('limit', String(Number(limit)));
-
-    const response = await fetch(`${API_BASE}/api/exams/${examId}/with-questions?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/exams/${examId}/with-questions?${params.toString()}`);
   },
 
-  // Estudiante: iniciar examen con código (valida agendamiento, horario, código)
   async startExam(examId, { horario_examen_id, horario_id, codigo, strictTime = true, qa } = {}) {
     const payload = {
-      // usa el que venga; convierte a número
       horario_id: Number(horario_id ?? horario_examen_id),
-      codigo: String(codigo || "").trim(),
+      codigo: String(codigo || '').trim(),
       strictTime: !!strictTime,
     };
     const qs = qa ? '?qa=1' : '';
-    const response = await fetch(`${API_BASE}/api/exams/${Number(examId)}/start${qs}`, {
+    return authenticatedRequest(`/api/exams/${Number(examId)}/start${qs}`, {
       method: 'POST',
-      headers: getHeaders(), // asegúrate de incluir 'Content-Type': 'application/json'
       body: JSON.stringify(payload),
     });
-    return await handleResponse(response);
   },
 
-  // ===== Opcionales para staff (docente/admin) =====
-
-  // Staff: crear presentaciones para todos los agendados de un horario
   async scheduleExamPresentations(examId, { horario_examen_id }) {
-    const response = await fetch(`${API_BASE}/api/exams/${examId}/presentations/schedule`, {
+    return authenticatedRequest(`/api/exams/${examId}/presentations/schedule`, {
       method: 'POST',
-      headers: getHeaders(),
       body: JSON.stringify({ horario_examen_id }),
     });
-    return await handleResponse(response);
   },
 
-  // Staff: exámenes de un curso con preguntas
   async getCourseExamsWithQuestions(cursoId, { limitPerExam, revealAnswers = false } = {}) {
-    const params = new URLSearchParams({
-      revealAnswers: String(!!revealAnswers),
-    });
+    const params = new URLSearchParams({ revealAnswers: String(!!revealAnswers) });
     if (Number(limitPerExam)) params.set('limitPerExam', String(Number(limitPerExam)));
-
-    const response = await fetch(`${API_BASE}/api/exams/by-course/${cursoId}/with-questions?${params.toString()}`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response);
+    return authenticatedRequest(`/api/exams/by-course/${cursoId}/with-questions?${params.toString()}`);
   },
 
-  async getModuleResources(estructuraId, { search = "", type = "" } = {}) {
+  async getModuleResources(estructuraId, { search = '', type = '' } = {}) {
     const qp = new URLSearchParams();
-    if (search) qp.set("search", search);
-    if (type) qp.set("type", type);
-    const res = await fetch(`${API_BASE}/api/users/structure/${estructuraId}/resources?${qp.toString()}`, {
-      method: "GET",
-      headers: getHeaders()
-    });
+    if (search) qp.set('search', search);
+    if (type) qp.set('type', type);
+    const res = await authService.authenticatedRequest(
+      `/api/users/structure/${estructuraId}/resources?${qp.toString()}`,
+      { method: 'GET' }
+    );
     return handleResponse(res);
   },
 
   async resumeRunningAttempt(examId, horario_id) {
     const hid = Number(horario_id.horario_id);
-    const url = `${API_BASE}/api/exams/${Number(examId)}/running?horario_id=${hid}`;
-    const res = await fetch(url, { method: 'GET', headers: getHeaders() });
-
-    // 👉 Si no hay intento corriendo, el backend responde 404 { code: "NO_RUNNING" }.
-    //    Aquí devolvemos null en vez de lanzar error para que el UI siga normal.
+    const url = `/api/exams/${Number(examId)}/running?horario_id=${hid}`;
+    const res = await authService.authenticatedRequest(url, { method: 'GET' });
     if (res.status === 404) return null;
-
-    return handleResponse(res); // { presentacion_id, remaining_seconds, progress, ... }
-  },
-
-  async saveExamProgress(presentacionId, { answers, lockedIds, currentIndex }) {
-    const res = await fetch(`${API_BASE}/api/exams/presentations/${Number(presentacionId)}/save-progress`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ answers, lockedIds, currentIndex })
-    });
-    return handleResponse(res); // { ok, remaining_seconds, savedAt }
-  },
-
-
-  async finishExam(presentacionId, payload) {
-    const res = await fetch(`${API_BASE}/api/exams/presentations/${presentacionId}/finish`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(payload)
-    });
-    return handleResponse(res); // { ok, remaining_seconds, savedAt }
-  },
-
-  async getLevelTestStatus(nivelId) {
-    const response = await fetch(`${API_BASE}/api/courses/levels/${nivelId}/test-status`, {
-      headers: getHeaders()
-    })
-    return await handleResponse(response)
-  },
-
-  async getPresentationQuestions(presentacionId) {
-    const response = await fetch(`${API_BASE}/api/exams/tests/presentations/${presentacionId}/questions`, {
-      headers: getHeaders()
-    });
-    return await handleResponse(response); // -> { presentacion, preguntas }
-  },
-
-  // Finalizar una presentación con respuestas
-  async finishPresentation(presentacionId, respuestasPayloadArray) {
-    // respuestasPayloadArray: [{preguntaId: string, respuesta: string | string[] | null}, ...]
-    const body = { respuestas: respuestasPayloadArray };
-    const response = await fetch(`${API_BASE}/api/exams/tests/presentations/${presentacionId}/finish`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(body)
-    });
-    return await handleResponse(response); // -> { puntaje, aprobado }
-  },
-
-  // (opcional, si usas el gate de estado) iniciar test (crea presentacion)
-  async startLevelTest(testId) {
-    const res = await fetch(`${API_BASE}/api/courses/tests/${testId}/start`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({}) // <--- IMPORTANTE
-    });
     return handleResponse(res);
   },
 
-  async adminListLevelsWithTests(cursoId) {
-    const res = await fetch(`${API_BASE}/api/admin/courses/${cursoId}/levels-with-tests`, {
-      headers: getHeaders(),
-    })
-    if (!res.ok) throw new Error('No se pudo listar niveles')
-    return res.json()
-  },
-  async adminCreateLevelTest(payload) {
-    const res = await fetch(`${API_BASE}/api/admin/tests`, {
+  async saveExamProgress(presentacionId, { answers, lockedIds, currentIndex }) {
+    return authenticatedRequest(`/api/exams/presentations/${Number(presentacionId)}/save-progress`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(payload || {}) // siempre algo
-    })
+      body: JSON.stringify({ answers, lockedIds, currentIndex }),
+    });
+  },
+
+  async finishExam(presentacionId, payload) {
+    return authenticatedRequest(`/api/exams/presentations/${presentacionId}/finish`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getLevelTestStatus(nivelId) {
+    return authenticatedRequest(`/api/courses/levels/${nivelId}/test-status`);
+  },
+
+  async getPresentationQuestions(presentacionId) {
+    return authenticatedRequest(`/api/exams/tests/presentations/${presentacionId}/questions`);
+  },
+
+  async finishPresentation(presentacionId, respuestasPayloadArray) {
+    const body = { respuestas: respuestasPayloadArray };
+    return authenticatedRequest(`/api/exams/tests/presentations/${presentacionId}/finish`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  async savePresentationProgress(presentacionId, respuestasPayloadArray, indice) {
+    const body = { respuestas: respuestasPayloadArray, indice };
+    return authenticatedRequest(`/api/exams/tests/presentations/${presentacionId}/save`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  },
+
+  async startLevelTest(testId) {
+    return authenticatedRequest(`/api/courses/tests/${testId}/presentations/start`, {
+      method: 'POST',
+      body: JSON.stringify({}), // siempre algo
+    });
+  },
+
+  async adminListLevelsWithTests(cursoId) {
+    const res = await authService.authenticatedRequest(`/api/admin/courses/${cursoId}/levels-with-tests`);
+    if (!res.ok) throw new Error('No se pudo listar niveles');
+    return res.json();
+  },
+
+  async adminCreateLevelTest(payload) {
+    const res = await authService.authenticatedRequest(`/api/admin/tests`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    });
     if (res.status === 409) {
-      const j = await res.json().catch(() => ({}))
-      throw new Error(j?.error || 'El nivel ya tiene un test')
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j?.error || 'El nivel ya tiene un test');
     }
-    if (!res.ok) throw new Error('No se pudo crear el test')
-    return res.json()
+    if (!res.ok) throw new Error('No se pudo crear el test');
+    return res.json();
   },
 
   async fetchLevelTestQuestions(testId) {
-    const r = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions`, { headers: getHeaders(), });
-    if (!r.ok) throw new Error("No se pudieron cargar las preguntas");
+    const r = await authService.authenticatedRequest(`/api/admin/tests/${testId}/questions`);
+    if (!r.ok) throw new Error('No se pudieron cargar las preguntas');
     return r.json();
-  }
+  },
 
-
-  , async addCustomLevelTestQuestion(testId, question) {
-    const resp = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions`, {
+  async addCustomLevelTestQuestion(testId, question) {
+    return authenticatedRequest(`/api/admin/tests/${testId}/questions`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(question) // ⚠️ evita body vacío
+      body: JSON.stringify(question),
     });
-    return await handleResponse(resp);
-  }
+  },
 
-  , async updateLevelTestQuestion(testId, questionId, question) {
-    const resp = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions/${questionId}`, {
+  async updateLevelTestQuestion(testId, questionId, question) {
+    return authenticatedRequest(`/api/admin/tests/${testId}/questions/${questionId}`, {
       method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(question) // ⚠️ evita body vacío
+      body: JSON.stringify(question),
     });
-    return await handleResponse(resp);
-  }
+  },
 
-  , async deleteLevelTestQuestion(testId, questionId) {
-    const resp = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions/${questionId}`, {
+  async deleteLevelTestQuestion(testId, questionId) {
+    const resp = await authService.authenticatedRequest(`/api/admin/tests/${testId}/questions/${questionId}`, {
       method: 'DELETE',
-      headers: getHeaders()
     });
-    return await handleResponse(resp);
+    return handleResponse(resp);
   },
 
   async cloneLevelTestQuestion(testId, { fuente, fuente_id }) {
-    const resp = await fetch(`${API_BASE}/api/admin/tests/${testId}/questions/clone`, {
+    return authenticatedRequest(`/api/admin/tests/${testId}/questions/clone`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ fuente, fuente_id }) // ⚠️ evita body vacío
+      body: JSON.stringify({ fuente, fuente_id }),
     });
-    return await handleResponse(resp);
   },
 
   async adminUpdateLevelTest(id, payload) {
-    const url = `${API_BASE}/api/admin/level-tests/${id}`;
-    const resp = await fetch(url, {
-      method: "PUT",
-      headers: getHeaders(), // Debe incluir Content-Type: application/json
+    const url = `/api/admin/level-tests/${id}`;
+    return authenticatedRequest(url, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     });
-    return await handleResponse(resp);
   },
 
   async adminGetLevelTest(id) {
-    const url = `${API_BASE}/api/admin/level-tests/${id}`;
-    const resp = await fetch(url, {
-      method: "GET",
-      headers: getHeaders(), // debe incluir Content-Type: application/json y auth
-    });
-    return await handleResponse(resp); // ya lo usas en otros métodos
-  }
-
+    const url = `/api/admin/level-tests/${id}`;
+    return authenticatedRequest(url);
+  },
 };
