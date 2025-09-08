@@ -139,7 +139,7 @@ const NivelTest = () => {
     } finally {
       setLoading(false);
     }
-  }, [presentacionId, getPresentationQuestions, navigate, codigoCurso]);
+  }, [presentacionId, getPresentationQuestions, getLevelTestStatus, navigate, codigoCurso]);
 
   useEffect(() => {
     if (meta?.tiempoLimiteMin) {
@@ -148,6 +148,57 @@ const NivelTest = () => {
   }, [meta?.tiempoLimiteMin]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  const handleFinish = async (auto = false) => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    clearTimeout(autosaveTimerRef.current);
+
+    if (!preguntas.length) { finishingRef.current = false; return; }
+    if (!auto) {
+      const confirm = window.confirm('¿Deseas enviar tus respuestas? No podrás modificarlas después.');
+      if (!confirm) { finishingRef.current = false; return; }
+    }
+    setSubmitting(true);
+    try {
+      const payload = preguntas.map(q => {
+        const v = sanitizeForSchema(q, respuestas[q.id]);
+        // Si no hay respuesta, omite "respuesta" para pasar el oneOf
+        return v === null
+          ? { preguntaId: String(q.id) }
+          : { preguntaId: String(q.id), respuesta: v };
+      });
+
+      const res = await finishPresentation(presentacionId, payload);
+      const norm = normalizeResult(res);
+
+      // Fallback: si aprobó y el server no reporta pago pero sabemos que este intento era elegible,
+      // refleja en UI la elegibilidad y el premio esperado.
+      let merged = { ...norm };
+      if (
+        norm.aprobado &&
+        Number(norm.utmcoins_awarded) === 0 &&
+        coinInfo.ready && coinInfo.eligible && Number(coinInfo.premio) > 0
+      ) {
+        merged = {
+          ...merged,
+          eligible_coins: true,
+          utmcoins_awarded: Number(coinInfo.premio),
+          premio_utm: Number(coinInfo.premio)
+        };
+      }
+      setResultado(merged);
+      try { await getStudentUTMCoins(); } catch { }
+      clearTimeout(timerRef.current);
+      setSecondsLeft(0);
+    } catch (e) {
+      console.error(e);
+      alert(e.message || 'No se pudo finalizar el test');
+    } finally {
+      setSubmitting(false);
+      finishingRef.current = false;
+    }
+  };
 
   // ====== Countdown ======
   useEffect(() => {
@@ -158,7 +209,7 @@ const NivelTest = () => {
     }
     timerRef.current = setTimeout(() => setSecondsLeft(s => s - 1), 1000);
     return () => clearTimeout(timerRef.current);
-  }, [secondsLeft, submitting]); // ← añade 'submitting'
+  }, [secondsLeft, handleFinish, submitting]); // ← añade 'submitting'
 
   const formatTime = s => {
     const mm = Math.floor(s / 60);
@@ -263,57 +314,8 @@ const NivelTest = () => {
     autosaveTimerRef.current = setTimeout(() => { doAutosave(); }, 1200);
     return () => clearTimeout(autosaveTimerRef.current);
   }, [respuestas, index, preguntas.length, doAutosave, submitting]);
-  // ====== Finalizar ======
-  const handleFinish = async (auto = false) => {
-    if (finishingRef.current) return;
-    finishingRef.current = true;
-    clearTimeout(autosaveTimerRef.current);
+  // ====== Finalizar =====
 
-    if (!preguntas.length) { finishingRef.current = false; return; }
-    if (!auto) {
-      const confirm = window.confirm('¿Deseas enviar tus respuestas? No podrás modificarlas después.');
-      if (!confirm) { finishingRef.current = false; return; }
-    }
-    setSubmitting(true);
-    try {
-      const payload = preguntas.map(q => {
-        const v = sanitizeForSchema(q, respuestas[q.id]);
-        // Si no hay respuesta, omite "respuesta" para pasar el oneOf
-        return v === null
-          ? { preguntaId: String(q.id) }
-          : { preguntaId: String(q.id), respuesta: v };
-      });
-
-      const res = await finishPresentation(presentacionId, payload);
-      const norm = normalizeResult(res);
-
-      // Fallback: si aprobó y el server no reporta pago pero sabemos que este intento era elegible,
-      // refleja en UI la elegibilidad y el premio esperado.
-      let merged = { ...norm };
-      if (
-        norm.aprobado &&
-        Number(norm.utmcoins_awarded) === 0 &&
-        coinInfo.ready && coinInfo.eligible && Number(coinInfo.premio) > 0
-      ) {
-        merged = {
-          ...merged,
-          eligible_coins: true,
-          utmcoins_awarded: Number(coinInfo.premio),
-          premio_utm: Number(coinInfo.premio)
-        };
-      }
-      setResultado(merged);
-      try { await getStudentUTMCoins(); } catch { }
-      clearTimeout(timerRef.current);
-      setSecondsLeft(0);
-    } catch (e) {
-      console.error(e);
-      alert(e.message || 'No se pudo finalizar el test');
-    } finally {
-      setSubmitting(false);
-      finishingRef.current = false;
-    }
-  };
 
   // ====== UI ======
   if (loading) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFuncion } from "../../context/FuncionContext";
-import { AlertCircle, BookOpen, Edit3, ListChecks, Plus, ShieldCheck, RotateCcw, Save, X as XIcon } from "lucide-react";
+import { BookOpen, Edit3, ListChecks, Plus, ShieldCheck, RotateCcw, Save, X as XIcon } from "lucide-react";
 import LevelTestQuestionsModal from "./tests/LevelTestQuestionsModal";
 
 const fieldWrap = () => ({ display: "grid", gap: 4 });
@@ -98,6 +98,7 @@ export default function LevelTestsPanel() {
         intentos_maximos: 3,
         obligatorio_para_avanzar: true,
         liberar_siguiente_nivel_al_aprobar: true,
+        utmcoins_premio: 50,
         // activo ya no se expone en UI, siempre true al enviar
     };
 
@@ -199,6 +200,7 @@ export default function LevelTestsPanel() {
                     porcentaje_aprobacion: Number(t.porcentaje_aprobacion),
                     tiempo_limite_minutos: t.tiempo_limite_minutos,
                     intentos_maximos: t.intentos_maximos,
+                    utmcoins_premio: Number(t.utmcoins_premio ?? 0),
                     // activo no se muestra, pero por seguridad, si viene undefined lo tratamos como true
                     activo: typeof t.activo === "boolean" ? t.activo : true,
                     obligatorio_para_avanzar:
@@ -327,28 +329,6 @@ export default function LevelTestsPanel() {
             [nivelId]: { ...(prev[nivelId] || baseCreateDefaults), ...patch },
         }));
     };
-
-    const CORE_TEST_FIELDS = [
-        "nombre",
-        "descripcion",
-        "numero_preguntas",
-        "porcentaje_aprobacion",
-        "tiempo_limite_minutos",
-        "intentos_maximos",
-        "obligatorio_para_avanzar",
-        "liberar_siguiente_nivel_al_aprobar",
-    ];
-
-    function isMinimalTest(obj) {
-        if (!obj || typeof obj !== "object") return true;
-        if (!("id" in obj)) return true; // sin id es inválido
-        // Si falta cualquiera de los campos esenciales, consideramos que es "mínimo"
-        for (const k of CORE_TEST_FIELDS) {
-            if (!(k in obj)) return true;
-        }
-        return false; // tiene todos los core fields
-    }
-
     function toEditDraft(t, nivel) {
         return {
             nombre: (t?.nombre || `Test del nivel ${nivel?.nombre ?? ""}`).trim(),
@@ -357,6 +337,7 @@ export default function LevelTestsPanel() {
             porcentaje_aprobacion: Number(t?.porcentaje_aprobacion ?? 70),
             tiempo_limite_minutos: Number(t?.tiempo_limite_minutos ?? 60),
             intentos_maximos: Number(t?.intentos_maximos ?? 3),
+            utmcoins_premio: Number(t?.utmcoins_premio ?? 50),
             obligatorio_para_avanzar:
                 typeof t?.obligatorio_para_avanzar === "boolean"
                     ? t.obligatorio_para_avanzar
@@ -394,6 +375,8 @@ export default function LevelTestsPanel() {
                             cur.tiempo_limite_minutos === "" || cur.tiempo_limite_minutos == null ? full.tiempo_limite_minutos : cur.tiempo_limite_minutos,
                         intentos_maximos:
                             cur.intentos_maximos === "" || cur.intentos_maximos == null ? full.intentos_maximos : cur.intentos_maximos,
+                        utmcoins_premio:
+                            cur.utmcoins_premio === "" || cur.utmcoins_premio == null ? full.utmcoins_premio : cur.utmcoins_premio,
                         obligatorio_para_avanzar:
                             typeof cur.obligatorio_para_avanzar === "boolean" ? cur.obligatorio_para_avanzar : full.obligatorio_para_avanzar,
                         liberar_siguiente_nivel_al_aprobar:
@@ -442,6 +425,7 @@ export default function LevelTestsPanel() {
                 intentos_maximos: Number(draft.intentos_maximos || 3),
                 obligatorio_para_avanzar: !!draft.obligatorio_para_avanzar,
                 liberar_siguiente_nivel_al_aprobar: !!draft.liberar_siguiente_nivel_al_aprobar,
+                utmcoins_premio: Number(draft.utmcoins_premio ?? 0),
                 activo: true,
             });
 
@@ -484,6 +468,7 @@ export default function LevelTestsPanel() {
             porcentaje_aprobacion: toNum(draft.porcentaje_aprobacion ?? 70),
             tiempo_limite_minutos: toNum(draft.tiempo_limite_minutos ?? 60),
             intentos_maximos: toNum(draft.intentos_maximos ?? 3),
+            utmcoins_premio: toNum(draft.utmcoins_premio ?? 0),
             obligatorio_para_avanzar: !!draft.obligatorio_para_avanzar,
             liberar_siguiente_nivel_al_aprobar: !!draft.liberar_siguiente_nivel_al_aprobar,
             activo: true, // <-- siempre true al guardar
@@ -604,6 +589,9 @@ export default function LevelTestsPanel() {
                                                     {"intentos_maximos" in test && (
                                                         <span>• Intentos: <b>{test.intentos_maximos}</b></span>
                                                     )}
+                                                    {"utmcoins_premio" in test && (
+                                                        <span>• Premio: <b>+{Number(test.utmcoins_premio)} UTMCoins</b></span>
+                                                    )}
                                                 </div>
 
                                                 <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
@@ -629,7 +617,7 @@ export default function LevelTestsPanel() {
                                                     style={{
                                                         display: "grid",
                                                         gap: 12,
-                                                        gridTemplateColumns: "minmax(260px, 1.2fr) repeat(4, 1fr)",
+                                                        gridTemplateColumns: "minmax(260px, 1.2fr) repeat(5, 1fr)",
                                                         alignItems: "start",
                                                     }}
                                                 >
@@ -682,6 +670,15 @@ export default function LevelTestsPanel() {
                                                             min={1}
                                                             value={ed.intentos_maximos ?? ""}
                                                             onChange={onNumChange(test.id, "intentos_maximos")}
+                                                            style={input()}
+                                                        />
+                                                    </Field>
+                                                    <Field label="UTMCoins premio" hint="Se otorgan en el primer aprobado" suffix="coins">
+                                                        <input
+                                                            type="number"
+                                                            min={0}
+                                                            value={ed.utmcoins_premio ?? ""}
+                                                            onChange={onNumChange(test.id, "utmcoins_premio")}
                                                             style={input()}
                                                         />
                                                     </Field>
@@ -752,7 +749,7 @@ export default function LevelTestsPanel() {
                                                     style={{
                                                         display: "grid",
                                                         gap: 12,
-                                                        gridTemplateColumns: "minmax(260px, 1.2fr) repeat(4, 1fr)",
+                                                        gridTemplateColumns: "minmax(260px, 1.2fr) repeat(5, 1fr)",
                                                         alignItems: "start",
                                                     }}
                                                 >
@@ -808,6 +805,16 @@ export default function LevelTestsPanel() {
                                                             aria-label="Intentos permitidos"
                                                             value={cd.intentos_maximos}
                                                             onChange={(e) => updateCreateDraft(nivel.id, { intentos_maximos: e.target.value })}
+                                                            style={input()}
+                                                        />
+                                                    </Field>
+                                                    <Field label="UTMCoins premio" hint="Se otorgan en el primer aprobado" suffix="coins">
+                                                        <input
+                                                            type="number"
+                                                            min={0}
+                                                            aria-label="UTMCoins premio"
+                                                            value={cd.utmcoins_premio}
+                                                            onChange={(e) => updateCreateDraft(nivel.id, { utmcoins_premio: e.target.value })}
                                                             style={input()}
                                                         />
                                                     </Field>

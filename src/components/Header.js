@@ -1,9 +1,42 @@
 // Header.jsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useResolvedPath } from 'react-router-dom'; // 👈 usa NavLink + useResolvedPath
 import { useAuth } from '../context/AuthContext';
 import LogoProvincial from '../multimedia/Logo_Provicional.png'
 import '../CSS/Header.css';
+
+// 👇 Evita navegar si ya estás en la misma URL
+function SafeNavLink({ to, className = '', end = false, onClick, children, ...rest }) {
+  const location = useLocation();
+  const resolved = useResolvedPath(to);
+
+  const isSame =
+    location.pathname === resolved.pathname &&
+    location.search === resolved.search &&
+    location.hash === resolved.hash;
+
+  const handleClick = (e) => {
+    // Si ya estamos en la misma URL, cancelamos la navegación
+    if (isSame) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    onClick?.(e);
+  };
+
+  // Usa NavLink para la clase "active" automática
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      onClick={handleClick}
+      className={({ isActive }) => `${className} ${isActive ? 'active' : ''}`.trim()}
+      {...rest}
+    >
+      {children}
+    </NavLink>
+  );
+}
 
 const Header = () => {
   const [isDropdownOpen, setDropdownOpen] = useState(false);
@@ -21,9 +54,6 @@ const Header = () => {
   const toggleDropdown = () => setDropdownOpen(!isDropdownOpen);
   const toggleMenu = () => setMenuOpen(!isMenuOpen);
   const toggleAdminDropdown = () => setAdminDropdownOpen(!isAdminDropdownOpen);
-
-
-
 
   const handleLogout = () => {
     logout();
@@ -63,14 +93,9 @@ const Header = () => {
   };
 
   const getRoleColor = (roleName) => {
-    const roleColors = {
-      'administrador': '#FF9800',
-      'docente': '#4CAF50',
-      'estudiante': '#2196F3',
-    };
+    const roleColors = { 'administrador': '#FF9800', 'docente': '#4CAF50', 'estudiante': '#2196F3' };
     return roleColors[roleName.toLowerCase()] || '#6c757d';
   };
-
 
   const shouldShowRoleSelector = () => {
     if (!user?.roles || user.roles.length <= 1) return false;
@@ -95,7 +120,7 @@ const Header = () => {
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target) &&
-        avatarRef.current && !avatarRef.current.contains(event.target)) {
+          avatarRef.current && !avatarRef.current.contains(event.target)) {
         setDropdownOpen(false);
       }
       if (adminDropdownRef.current && !adminDropdownRef.current.contains(event.target)) {
@@ -118,72 +143,69 @@ const Header = () => {
 
   const getAvatarSrc = () => (user?.avatar ? user.avatar : null);
 
-  // 👇 Detectar si estamos dentro de /curso/:codigoCurso/... para mostrar "Examen"
+  // Detectar si estamos dentro de /curso/:codigoCurso/...
   const pathParts = location.pathname.split('/').filter(Boolean);
   const inCourse = pathParts[0] === 'curso' && !!pathParts[1];
   const currentCodigoCurso = inCourse ? pathParts[1] : null;
   const homeHref = inCourse ? `/curso/${currentCodigoCurso}` : '/';
-
   const helpHref = inCourse ? `/curso/${currentCodigoCurso}/ayuda` : '/ayuda';
-  const isExact = (to) => location.pathname === to;
-  const isUnder = (to) =>
-    location.pathname === to || location.pathname.startsWith(`${to}/`);
 
-  // Alineación (left | center | right)
   const navAlign = 'left';
 
   return (
     <header className="header">
       <nav className="nav">
         <div className="logo">
-          <Link to="/" onClick={handleLinkClick}>
+          {/* 👇 Usa SafeNavLink también en el logo */}
+          <SafeNavLink to="/" onClick={handleLinkClick}>
             <img src={LogoProvincial} alt="Logo Universidad" className="university-logo" />
-          </Link>
+          </SafeNavLink>
         </div>
 
-        <div
-          className={`nav-links ${isMobile ? 'mobile' : 'desktop'} ${isMenuOpen ? 'show' : ''} align-${navAlign}`}
-        >
-          <Link
+        <div className={`nav-links ${isMobile ? 'mobile' : 'desktop'} ${isMenuOpen ? 'show' : ''} align-${navAlign}`}>
+          {/* Autoaprendizaje / Inicio (exact match) */}
+          <SafeNavLink
             to={homeHref}
+            end
             onClick={handleLinkClick}
-            className={`pill-link ${isExact(homeHref) ? 'active' : ''}`}
+            className="pill-link"
           >
-            <span className="pill-label">{inCourse ? 'Autoaprendizaje': 'Inicio'} </span>
+            <span className="pill-label">{inCourse ? 'Autoaprendizaje' : 'Inicio'}</span>
             <span className="pill-underline" />
-          </Link>
+          </SafeNavLink>
 
-          <Link
+          {/* Preguntas (parcial: también activo en subrutas) */}
+          <SafeNavLink
             to={helpHref}
             onClick={handleLinkClick}
-            className={`pill-link ${isUnder(helpHref) ? 'active' : ''}`}
+            className="pill-link"
           >
             <span className="pill-label">Preguntas</span>
             <span className="pill-underline" />
-          </Link>
+          </SafeNavLink>
 
           {user && (
             <>
               {inCourse && (
-                <Link
+                <SafeNavLink
                   to={`/curso/${currentCodigoCurso}/agendar-examen`}
                   onClick={handleLinkClick}
-                  className={`pill-link ${isUnder(`/curso/${currentCodigoCurso}/agendar-examen`) ? 'active' : ''}`}
+                  className="pill-link"
                 >
                   <span className="pill-label">Agendar Examen</span>
                   <span className="pill-underline" />
-                </Link>
+                </SafeNavLink>
               )}
 
               {inCourse && (
-                <Link
+                <SafeNavLink
                   to={`/curso/${currentCodigoCurso}/examen`}
                   onClick={handleLinkClick}
-                  className={`pill-link ${isUnder(`/curso/${currentCodigoCurso}/examen`) ? 'active' : ''}`}
+                  className="pill-link"
                 >
                   <span className="pill-label">Examen</span>
                   <span className="pill-underline" />
-                </Link>
+                </SafeNavLink>
               )}
 
               {isAdmin() && (
@@ -196,6 +218,7 @@ const Header = () => {
                     <span className="admin-text">Administración</span>
                     <span className={`dropdown-arrow ${isAdminDropdownOpen ? 'open' : ''}`}>▼</span>
                   </button>
+
                   {isAdminDropdownOpen && (
                     <div className="admin-dropdown">
                       <div className="admin-dropdown-header">
@@ -205,22 +228,23 @@ const Header = () => {
                           <span className="admin-header-subtitle">Gestiona tu plataforma</span>
                         </div>
                       </div>
+
                       {adminMenuItems.map((item, index) => {
                         if (item.divider) return <div key={index} className="admin-dropdown-divider"></div>;
-                        const isCurrentPath = location.pathname === item.path;
                         return (
-                          <Link
+                          <SafeNavLink
                             key={item.path}
                             to={item.path}
                             onClick={handleLinkClick}
-                            className={`admin-dropdown-item ${isCurrentPath ? 'active' : ''}`}
+                            className="admin-dropdown-item"
+                            end
                           >
                             <span className="admin-item-icon">{item.icon}</span>
                             <div className="admin-item-content">
                               <span className="admin-item-label">{item.label}</span>
                             </div>
-                            {isCurrentPath && <span className="admin-item-indicator">●</span>}
-                          </Link>
+                            {/* El punto activo lo pintas vía CSS con .active si quieres */}
+                          </SafeNavLink>
                         );
                       })}
                     </div>
@@ -231,9 +255,9 @@ const Header = () => {
           )}
 
           {isMobile && !user && (
-            <Link to="/login" className="login-button-mobile" onClick={handleLinkClick}>
+            <SafeNavLink to="/login" className="login-button-mobile" onClick={handleLinkClick}>
               Iniciar sesión
-            </Link>
+            </SafeNavLink>
           )}
         </div>
 
@@ -318,9 +342,9 @@ const Header = () => {
                     </button>
 
                     {isAdmin() && (
-                      <Link to="/admin" className="dropdown-button admin-button" onClick={() => setDropdownOpen(false)}>
+                      <SafeNavLink to="/admin" className="dropdown-button admin-button" onClick={() => setDropdownOpen(false)} end>
                         <span className="dropdown-icon">📊</span>Dashboard Admin
-                      </Link>
+                      </SafeNavLink>
                     )}
 
                     <button className="dropdown-button logout-button" onClick={handleLogout}>
@@ -330,7 +354,7 @@ const Header = () => {
                 )}
               </>
             ) : (
-              !isMobile && <Link to="/login" className="login-button">Iniciar sesión</Link>
+              !isMobile && <SafeNavLink to="/login" className="login-button">Iniciar sesión</SafeNavLink>
             )}
           </div>
         </div>
