@@ -1251,4 +1251,12 @@ export const funcionService = {
     const url = `/api/admin/level-tests/${id}`;
     return authenticatedRequest(url);
   },
+
+  // ----- VER PERFIL ----
+
+  async  getMyProfileOverview(include = "") {
+  const qs = include ? `?include=${encodeURIComponent(include)}` : "";
+  return authenticatedRequest(`/api/users/profile/overview${qs}`);
+},
+
 };
