@@ -111,11 +111,11 @@ export default function ProfileView() {
           </div>
         )}
 
-        <div style={{ marginTop: 16, display: "flex", gap: 8, justifyContent: "center" }}>
+        {/* <div style={{ marginTop: 16, display: "flex", gap: 8, justifyContent: "center" }}>
           <button style={styles.btnSecondary}>✏️ Editar</button>
           <button style={styles.btnSecondary}>🛡️ Seguridad</button>
           <button style={styles.btnSecondary}>⬇️ Exportar</button>
-        </div>
+        </div> */}
       </div>
 
       {/* Quick Stats */}
@@ -190,7 +190,7 @@ export default function ProfileView() {
                   <div>
                     <div style={{ fontWeight: 700, color: "#2c3e50" }}>{c.nombre}</div>
                     <div style={{ color: "#6c757d", fontSize: ".9rem", marginTop: 4 }}>
-                      Último acceso:{" "}
+                      Último actividad realizada:{" "}
                       {c.ultimo_acceso
                         ? new Date(c.ultimo_acceso).toLocaleDateString("es-EC")
                         : "—"}
