@@ -806,6 +806,12 @@ export const FuncionProvider = ({ children }) => {
     });
   };
 
+
+  //============ Ver perfil=========
+  const getMyProfileOverview = async (include = "") =>
+  await funcionService.getMyProfileOverview(include);
+
+  const getMyProfile = getMyProfileOverview; // alias
   // =========== EXAMS ===========
   const getPresentationQuestions = async (presentacionId) =>
     await funcionService.getPresentationQuestions(presentacionId);
@@ -872,6 +878,10 @@ export const FuncionProvider = ({ children }) => {
       // === NUEVOS ===
       getLevelTestStatus,
       startLevelTest,
+
+      // Verperfil
+      getMyProfile,
+      getMyProfileOverview,
 
 
       saveExamProgress,

@@ -19,6 +19,7 @@ import ResolverTarea from "./pages/tareas/ResolverTarea";
 import AgendarExamen from "./pages/AgendarExamen";   // ✅ Agendar dentro de curso
 import ModuloRecursos from "./pages/ModuloRecursos";
 import Ayuda from './pages/Ayuda';
+import ProfileView from "./pages/profile/ProfileView"; // VER PERFIL
 
 // Admin
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -49,6 +50,12 @@ const App = () => {
                   path="/"
                   element={<ProtectedRoute><Home /></ProtectedRoute>}
                 />
+
+                {/* VER PERFIL*/}
+                <Route
+                path="/perfil"
+                element={<ProtectedRoute><ProfileView /></ProtectedRoute>}
+              />
 
                 {/* Ayuda global */}
                 <Route

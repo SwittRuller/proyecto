@@ -337,9 +337,14 @@ const Header = () => {
 
                     <div className="dropdown-divider"></div>
 
-                    <button className="dropdown-button" onClick={() => setDropdownOpen(false)}>
-                      <span className="dropdown-icon">👤</span>Ver perfil
-                    </button>
+                    <SafeNavLink
+                    to="/perfil"
+                    className="dropdown-button"
+                    onClick={() => setDropdownOpen(false)}
+                    end
+                  >
+                    <span className="dropdown-icon">👤</span>Ver perfil
+                  </SafeNavLink>
 
                     {isAdmin() && (
                       <SafeNavLink to="/admin" className="dropdown-button admin-button" onClick={() => setDropdownOpen(false)} end>
