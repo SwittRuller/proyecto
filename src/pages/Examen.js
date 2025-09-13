@@ -605,10 +605,6 @@ export default function Examen() {
                 Examen ya completado
               </div>
             )}
-            {!mySchedule?.presentacion?.completada
-              ? (loading ? "Validando…" : "Iniciar Examen")
-              : ""
-            }
           </div>
 
           {error && <p style={{ marginTop: 12, color: "crimson", fontWeight: 600 }}>{error}</p>}
