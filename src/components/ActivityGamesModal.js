@@ -15,7 +15,12 @@ export default function ActivityGamesModal({
   const [instrucciones, setInstrucciones] = useState("");
   const [puntuacionMax, setPuntuacionMax] = useState(100);
   const [tiempoLimite, setTiempoLimite] = useState("");
+  const SOPA_BASE_MIN = 5;   // tu min visual actual
+  const SOPA_MAX = 100;        // tu max visual actual
+  const [sopaWarning, setSopaWarning] = useState("");
 
+  const longestSopaLen = (arr = []) =>
+  Math.max(0, ...arr.filter(Boolean).map(s => String(s).replace(/\s+/g, "").length));
   // Estados específicos para cada tipo de juego
   const [configMemorama, setConfigMemorama] = useState({
     pares: [
@@ -101,6 +106,23 @@ export default function ActivityGamesModal({
       loadGameSpecificData(game.tipo_juego || "memorama", game);
     }, 0);
   };
+
+  useEffect(() => {
+  const longest = longestSopaLen(configSopaLetras.palabras);
+  const required = Math.max(SOPA_BASE_MIN, longest);
+
+  const { filas, columnas } = configSopaLetras.tamaño_tablero || { filas: SOPA_BASE_MIN, columnas: SOPA_BASE_MIN };
+  if (filas < required || columnas < required) {
+    setConfigSopaLetras(prev => ({
+      ...prev,
+      tamaño_tablero: { filas: Math.max(required, filas), columnas: Math.max(required, columnas) }
+    }));
+    setSopaWarning(`El tablero se ajustó automáticamente a ${required} × ${required} para acomodar la palabra más larga (${longest} letras).`);
+  } else {
+    // si no hay ajuste, limpiamos aviso
+    setSopaWarning("");
+  }
+}, [configSopaLetras.palabras]);
 
   const loadGameSpecificData = (tipoDetectado, game) => {
     console.log("🎯 Cargando configuración específica para tipo:", tipoDetectado);
@@ -398,12 +420,14 @@ const actualizarPreguntaSopa = (index, valor) => {
 };
 
 const actualizarRespuestaSopa = (index, valor) => {
-  setConfigSopaLetras((prev) => ({
+  // Normaliza: sin espacios internos y en mayúsculas (ajústalo si no quieres forzar mayúsculas)
+  const limpio = String(valor).toUpperCase().replace(/\s+/g, "");
+  setConfigSopaLetras(prev => ({
     ...prev,
-    palabras: prev.palabras.map((p, i) => (i === index ? valor : p))
+    palabras: prev.palabras.map((p, i) => (i === index ? limpio : p))
   }));
-};
 
+};
   // Funciones para Trivia
   const agregarPreguntaTrivia = () => {
     const nuevaId = Math.max(...configTrivia.preguntas.map(p => p.id)) + 1;
@@ -713,30 +737,59 @@ const actualizarRespuestaSopa = (index, valor) => {
           <label>Tamaño del tablero</label>
           <div className="size-inputs">
             <input
-              type="number"
-              min={10}
-              max={25}
-              value={configSopaLetras.tamaño_tablero.filas}
-              onChange={(e) =>
-                setConfigSopaLetras({
-                  ...configSopaLetras,
-                  tamaño_tablero: { ...configSopaLetras.tamaño_tablero, filas: Number(e.target.value) }
-                })
-              }
-            />
-            <span>×</span>
-            <input
-              type="number"
-              min={10}
-              max={25}
-              value={configSopaLetras.tamaño_tablero.columnas}
-              onChange={(e) =>
-                setConfigSopaLetras({
-                  ...configSopaLetras,
-                  tamaño_tablero: { ...configSopaLetras.tamaño_tablero, columnas: Number(e.target.value) }
-                })
-              }
-            />
+  type="number"
+  min={Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras))}
+  max={SOPA_MAX}
+  value={configSopaLetras.tamaño_tablero.filas}
+  onChange={(e) => {
+    const val = Number(e.target.value) || 0;
+    const required = Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras));
+    const clamped = Math.max(required, Math.min(SOPA_MAX, val));
+    if (clamped !== val) {
+      setSopaWarning(`No puedes bajar de ${required} porque existe una palabra de ${required} letras.`);
+    } else {
+      setSopaWarning("");
+    }
+    setConfigSopaLetras(prev => ({
+      ...prev,
+      tamaño_tablero: { ...prev.tamaño_tablero, filas: clamped }
+    }));
+  }}
+/>
+<span>×</span>
+<input
+  type="number"
+  min={Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras))}
+  max={SOPA_MAX}
+  value={configSopaLetras.tamaño_tablero.columnas}
+  onChange={(e) => {
+    const val = Number(e.target.value) || 0;
+    const required = Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras));
+    const clamped = Math.max(required, Math.min(SOPA_MAX, val));
+    if (clamped !== val) {
+      setSopaWarning(`No puedes bajar de ${required} porque existe una palabra de ${required} letras.`);
+    } else {
+      setSopaWarning("");
+    }
+    setConfigSopaLetras(prev => ({
+      ...prev,
+      tamaño_tablero: { ...prev.tamaño_tablero, columnas: clamped }
+    }));
+  }}
+/>
+{sopaWarning && (
+  <div style={{
+    marginTop: 8,
+    padding: '8px 12px',
+    borderRadius: 8,
+    border: '1px solid #facc15',
+    background: '#fef9c3',
+    color: '#854d0e',
+    fontSize: 12
+  }}>
+    {sopaWarning}
+  </div>
+)}
           </div>
         </div>
 
