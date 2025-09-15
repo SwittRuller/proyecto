@@ -186,7 +186,7 @@ const Header = () => {
 
           {user && (
             <>
-              {inCourse && (
+              {/* {inCourse && (
                 <SafeNavLink
                   to={`/curso/${currentCodigoCurso}/agendar-examen`}
                   onClick={handleLinkClick}
@@ -195,7 +195,7 @@ const Header = () => {
                   <span className="pill-label">Agendar Examen</span>
                   <span className="pill-underline" />
                 </SafeNavLink>
-              )}
+              )} */}
 
               {inCourse && (
                 <SafeNavLink
