@@ -2,8 +2,8 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useFuncion } from '../context/FuncionContext';
-import { Clock, ChevronLeft, ChevronRight, Send, CheckCircle2, ArrowUp, ArrowDown, RotateCcw } from 'lucide-react';
-
+import { Clock, ChevronLeft, ChevronRight, Send, CheckCircle2 } from 'lucide-react';
+import PreguntaExamTestRenderer from './tareas/renderers/PreguntaExamTestRenderer';
 
 // ↓↓↓ pon esto debajo de los imports
 const ensureJSON = (v, def = {}) => {
@@ -16,13 +16,10 @@ const ensureJSON = (v, def = {}) => {
 
 // Adapta diferentes shapes a lo que espera NivelTest
 const toStudentQ = (raw = {}) => ({
-  id: String(raw.id ?? raw.pregunta_id ?? raw.uid ?? Math.random().toString(36).slice(2)),
+  id: String(raw.uid ?? raw.id ?? raw.pregunta_id ?? raw.uid ?? Math.random().toString(36).slice(2)),
   enunciado: raw.enunciado ?? raw.pregunta ?? raw.texto ?? '',
   tipo: (raw.tipo ?? raw.tipo_pregunta ?? raw.kind ?? '').toLowerCase(),
-  opciones: ensureJSON(
-    raw.opciones,
-    ensureJSON(raw.options, ensureJSON(raw.config, {}))
-  ),
+  opciones: ensureJSON(raw.opciones, ensureJSON(raw.options, ensureJSON(raw.config, {}))),
   puntos: Number(raw.puntos ?? 1),
 });
 
@@ -52,12 +49,13 @@ const NivelTest = () => {
   const [preguntas, setPreguntas] = useState([]); // [{ id, enunciado, tipo, opciones: {...} }]
   const [index, setIndex] = useState(0);
   const finishingRef = useRef(false);
+  const lastSavedRef = useRef('');
 
   const [coinInfo, setCoinInfo] = useState({ ready: false, eligible: false, premio: 0 });
 
   // respuestas[qId] =
   //   seleccion_multiple: string[]
-  //   verdadero_falso:   'verdadero'|'falso'
+  //   verdadero_falso:   string (id opción)
   //   respuesta_corta:   string
   //   completar:         string[]
   //   ordenamiento:      string[] (ids)
@@ -70,9 +68,16 @@ const NivelTest = () => {
   const [secondsLeft, setSecondsLeft] = useState(null);
   const timerRef = useRef(null);
 
+  const respuestasRef = useRef(respuestas);
+  const preguntasRef = useRef(preguntas);
+  const indexRef = useRef(index);
+
+  useEffect(() => { respuestasRef.current = respuestas; }, [respuestas]);
+  useEffect(() => { preguntasRef.current = preguntas; }, [preguntas]);
+  useEffect(() => { indexRef.current = index; }, [index]);
+
   const total = preguntas.length;
   const current = preguntas[index];
-
 
   const answeredCount = useMemo(() => {
     return preguntas.reduce((acc, q) => {
@@ -105,17 +110,30 @@ const NivelTest = () => {
     };
   };
 
-
-
   // ====== Carga de preguntas ======
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const data = await getPresentationQuestions(presentacionId);
-      console.log(data)
       setMeta(data.presentacion);
 
-      // --- UTMCoins (igual que antes) ---
+      // --- Tiempo desde servidor (NO reiniciar el contador)
+      const dl = data.presentacion?.deadlineAt || data.presentacion?.fecha_limite;
+      const nowSrv = data.presentacion?.serverNow;
+
+      if (dl) {
+        const serverNow = nowSrv ? new Date(nowSrv) : new Date();
+        const rem = Math.max(0, Math.floor((new Date(dl) - serverNow) / 1000));
+        setSecondsLeft(rem);
+      } else if (Number.isFinite(data.presentacion?.secondsLeft)) {
+        setSecondsLeft(Number(data.presentacion.secondsLeft));
+      } else if (Number.isFinite(data.presentacion?.tiempoRestanteSeg)) {
+        setSecondsLeft(Number(data.presentacion.tiempoRestanteSeg));
+      } else if (data.presentacion?.tiempoLimiteMin) {
+        setSecondsLeft(Number(data.presentacion.tiempoLimiteMin) * 60);
+      }
+
+      // --- UTMCoins ---
       const prem = Number(
         data.presentacion?.premioUTM ??
         data.presentacion?.utmcoinsPremio ?? 0
@@ -138,14 +156,14 @@ const NivelTest = () => {
         setCoinInfo({ ready: false, eligible: false, premio: prem || 0 });
       }
 
-      // --- Lista final de preguntas (custom + pools resueltos si el backend ya los manda)
+      // --- Lista final de preguntas
       const resolvedList = mergeResolvedQuestions(data);
       const finalQs = resolvedList.length
         ? resolvedList
         : (Array.isArray(data.preguntas) ? data.preguntas.map(toStudentQ) : []);
       setPreguntas(finalQs);
 
-      // --- Restaurar respuestas/índice desde servidor (solo server)
+      // --- Restaurar respuestas/índice
       const rp = data.presentacion?.respuestasParciales || {};
       const restored = (rp && typeof rp === 'object' && 'draft' in rp)
         ? (rp.draft || {})
@@ -155,7 +173,6 @@ const NivelTest = () => {
       );
       setRespuestas(normalized);
 
-      // Índice persistido seguro
       const idxFromDraft = Number(rp?.index);
       if (Number.isFinite(idxFromDraft)) {
         const safe = Math.min(Math.max(0, idxFromDraft), Math.max(0, finalQs.length - 1));
@@ -176,18 +193,11 @@ const NivelTest = () => {
     }
   }, [presentacionId, getPresentationQuestions, getLevelTestStatus, navigate, codigoCurso]);
 
-  useEffect(() => {
-    if (meta?.tiempoLimiteMin) {
-      setSecondsLeft(Number(meta.tiempoLimiteMin) * 60);
-    }
-  }, [meta?.tiempoLimiteMin]);
-
   useEffect(() => { fetchData(); }, [fetchData]);
 
   const handleFinish = async (auto = false) => {
     if (finishingRef.current) return;
     finishingRef.current = true;
-    clearTimeout(autosaveTimerRef.current);
 
     if (!preguntas.length) { finishingRef.current = false; return; }
     if (!auto) {
@@ -198,7 +208,6 @@ const NivelTest = () => {
     try {
       const payload = preguntas.map(q => {
         const v = sanitizeForSchema(q, respuestas[q.id]);
-        // Si no hay respuesta, omite "respuesta" para pasar el oneOf
         return v === null
           ? { preguntaId: String(q.id) }
           : { preguntaId: String(q.id), respuesta: v };
@@ -207,8 +216,6 @@ const NivelTest = () => {
       const res = await finishPresentation(presentacionId, payload);
       const norm = normalizeResult(res);
 
-      // Fallback: si aprobó y el server no reporta pago pero sabemos que este intento era elegible,
-      // refleja en UI la elegibilidad y el premio esperado.
       let merged = { ...norm };
       if (
         norm.aprobado &&
@@ -244,7 +251,7 @@ const NivelTest = () => {
     }
     timerRef.current = setTimeout(() => setSecondsLeft(s => s - 1), 1000);
     return () => clearTimeout(timerRef.current);
-  }, [secondsLeft, handleFinish, submitting]); // ← añade 'submitting'
+  }, [secondsLeft, handleFinish, submitting]);
 
   const formatTime = s => {
     const mm = Math.floor(s / 60);
@@ -252,16 +259,68 @@ const NivelTest = () => {
     return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
   };
 
+  const doAutosave = useCallback(async (forcedIndex = null) => {
+    const preguntasNow = preguntasRef.current;
+    if (!preguntasNow.length) return;
+
+    const idxToSave = Number.isInteger(forcedIndex) ? forcedIndex : indexRef.current;
+    const respuestasNow = respuestasRef.current;
+
+    const draft = preguntasNow.reduce((acc, q) => {
+      const v = sanitizeForSchema(q, respuestasNow[q.id]);
+      acc[String(q.id)] = (v === null ? null : v);
+      return acc;
+    }, {});
+
+    const fingerprint = JSON.stringify({ draft, index: idxToSave });
+    if (fingerprint === lastSavedRef.current) return;
+
+    try {
+      const payloadArray = Object.entries(draft).map(([preguntaId, v]) =>
+        v == null
+          ? { preguntaId: String(preguntaId) }
+          : { preguntaId: String(preguntaId), respuesta: v }
+      );
+      await savePresentationProgress(presentacionId, payloadArray, idxToSave);
+      lastSavedRef.current = fingerprint;
+    } catch (e) {
+      console.error('Autosave error:', e?.message || e);
+    }
+  }, [presentacionId, savePresentationProgress]);
+
   // ====== Navegación ======
-  const handlePrev = () => setIndex(i => Math.max(i - 1, 0));
-  const handleNext = () => setIndex(i => Math.min(i + 1, total - 1));
-  const goTo = (i) => setIndex(i);
+  const handlePrev = async () => {
+    const next = Math.max(index - 1, 0);
+    await doAutosave(next);
+    setIndex(next);
+  };
+
+  const handleNext = async () => {
+    const next = Math.min(index + 1, total - 1);
+    await doAutosave(next);
+    setIndex(next);
+  };
+
+  const goTo = async (i) => {
+    const next = Math.min(Math.max(0, i), Math.max(0, total - 1));
+    await doAutosave(next);
+    setIndex(next);
+  };
+
+  useEffect(() => {
+    return () => { doAutosave(); }; // solo al desmontar
+  }, []); // eslint-disable-line
+
+  useEffect(() => {
+    const onBeforeUnload = () => { doAutosave(); };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [doAutosave]);
 
   // ====== Responder (sin feedback) ======
   const setAnswer = (qId, value) => {
     setRespuestas(prev => ({ ...prev, [qId]: value }));
   };
-
 
   // ====== Sanitizador de payload ======
   const sanitizeForSchema = (q, raw) => {
@@ -276,7 +335,7 @@ const NivelTest = () => {
     }
 
     if (t === 'verdadero_falso') {
-      const s = String(raw).trim(); // esperamos "1" o "2" (IDs)
+      const s = String(raw).trim();
       return s || null;
     }
 
@@ -309,48 +368,6 @@ const NivelTest = () => {
     const s = String(raw).trim();
     return s || null;
   };
-
-
-  // === AUTOSAVE (debounce a BD) ===
-  const lastSavedRef = React.useRef('');
-  const autosaveTimerRef = React.useRef(null);
-
-  const doAutosave = React.useCallback(async () => {
-    if (!preguntas.length) return;
-
-    // Mapa { preguntaId: valor|null }
-    const draft = preguntas.reduce((acc, q) => {
-      const v = sanitizeForSchema(q, respuestas[q.id]);
-      acc[String(q.id)] = (v === null ? null : v);
-      return acc;
-    }, {});
-    const payload = { draft, index };
-    const fingerprint = JSON.stringify(payload);
-    if (fingerprint === lastSavedRef.current) return;
-
-    try {
-      const payloadArray = Object.entries(draft).map(([preguntaId, v]) => {
-        if (v == null) return { preguntaId: String(preguntaId) };
-        return { preguntaId: String(preguntaId), respuesta: v };
-      });
-
-      // Llama igual que antes:
-      await savePresentationProgress(presentacionId, payloadArray, index);
-      lastSavedRef.current = fingerprint;
-    } catch (e) {
-      console.error('Autosave error:', e?.message || e);
-    }
-  }, [preguntas, respuestas, index, presentacionId, savePresentationProgress]);
-
-  useEffect(() => {
-    if (!preguntas.length) return;
-    if (submitting || finishingRef.current) return; // ⬅️ evita programar durante finish
-    clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = setTimeout(() => { doAutosave(); }, 1200);
-    return () => clearTimeout(autosaveTimerRef.current);
-  }, [respuestas, index, preguntas.length, doAutosave, submitting]);
-  // ====== Finalizar =====
-
 
   // ====== UI ======
   if (loading) {
@@ -464,7 +481,8 @@ const NivelTest = () => {
             <span className="q-type">{labelTipo(current.tipo)}</span>
           </div>
           <h3 className="q-title">{current.enunciado}</h3>
-          <ExamQuestion
+
+          <PreguntaExamTestRenderer
             key={current.id}
             question={current}
             value={respuestas[current.id]}
@@ -498,258 +516,7 @@ const NivelTest = () => {
   );
 };
 
-/* ===============================
- *  RENDERERS MODO EXAMEN (sin feedback)
- * =============================== */
-
-function ExamQuestion({ question, value, onChange }) {
-  const t = (question?.tipo || '').toLowerCase();
-
-  if (t === 'seleccion_multiple') {
-    const ops = readOptions(question);
-    const selected = Array.isArray(value) ? value : [];
-    const choose = (id) => {
-      const sid = String(id);
-      if (unique) {
-        onChange([sid]);       // ← siempre exactamente 1
-      } else {
-        const has = selected.includes(sid);
-        const next = has ? selected.filter(x => x !== sid) : [...selected, sid];
-        onChange(next);
-      }
-    };
-    const unique = Number(question?.opciones?.max_seleccion ?? 0) === 1;
-
-    return (
-      <div className="options">
-        {ops.map(op => {
-          const sid = String(op.id);
-          const checked = selected.includes(sid);
-          return (
-            <label key={sid} className="option">
-              <input
-                type={unique ? 'radio' : 'checkbox'}
-                name={`sel_${question.id}`}
-                value={sid}
-                checked={checked}
-                onChange={() => choose(sid)}
-              />
-              <span>{op.texto}</span>
-            </label>
-          );
-        })}
-      </div>
-    );
-  }
-
-  if (t === 'verdadero_falso') {
-    const ops = readOptions(question); // [{id,texto},{id,texto}]
-    const curr = typeof value === 'string' ? value : '';
-    return (
-      <div className="options">
-        {ops.map(op => {
-          const sid = String(op.id);
-          return (
-            <label key={sid} className="option">
-              <input
-                type="radio"
-                name={`vf_${question.id}`}
-                checked={curr === sid}
-                onChange={() => onChange(sid)}
-              />
-              <span>{op.texto}</span>
-            </label>
-          );
-        })}
-      </div>
-    );
-  }
-
-  if (t === 'respuesta_corta') {
-    const curr = typeof value === 'string' ? value : '';
-    return (
-      <input
-        className="open-input"
-        placeholder="Escribe tu respuesta…"
-        value={curr}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    );
-  }
-
-  if (t === 'completar') {
-    return (
-      <CompletarField question={question} value={value} onChange={onChange} />
-    );
-  }
-
-  if (t === 'ordenamiento') {
-    return (
-      <OrdenamientoField question={question} value={value} onChange={onChange} />
-    );
-  }
-
-  if (t === 'emparejamiento') {
-    return (
-      <EmparejamientoField question={question} value={value} onChange={onChange} />
-    );
-  }
-
-  // Fallback
-  return <div className="muted">Tipo no soportado: <code>{question?.tipo}</code></div>;
-}
-
-/* -------- Subcomponentes con hooks internos (evitan hooks condicionales) -------- */
-
-function CompletarField({ question, value, onChange }) {
-  // DB: opciones = { espacios: [{id,posicion}, ...] }
-  const espacios = Array.isArray(question?.opciones?.espacios)
-    ? question.opciones.espacios
-    : [];
-
-  const n = Math.max(1, espacios.length);
-  const curr = Array.isArray(value) ? value : Array.from({ length: n }, () => '');
-
-  const set = (i, v) => {
-    const next = curr.map((x, idx) => (idx === i ? v : x));
-    onChange(next);
-  };
-
-  React.useEffect(() => {
-    if (!Array.isArray(value) || value.length !== n) {
-      onChange(Array.from({ length: n }, () => ''));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [n, question?.id]);
-
-  return (
-    <div style={{ display: 'grid', gap: 8 }}>
-      {Array.from({ length: n }).map((_, i) => (
-        <input
-          key={i}
-          type="text"
-          value={curr[i] || ''}
-          onChange={(e) => set(i, e.target.value)}
-          style={{ minWidth: 120, padding: "6px 10px", borderRadius: 8, border: "1px solid #e5e7eb" }}
-          placeholder={`Espacio #${i + 1}`}
-        />
-      ))}
-    </div>
-  );
-}
-
-function OrdenamientoField({ question, value, onChange }) {
-  const opciones = (question?.opciones?.opciones || []).map((o, idx) => ({
-    id: String(o?.id ?? idx + 1),
-    texto: o?.texto ?? o?.label ?? String(o?.value ?? ''),
-  }));
-
-  const curr = Array.isArray(value) && value.length === opciones.length
-    ? value
-    : opciones.map(o => o.id);
-
-  useEffect(() => {
-    if (!Array.isArray(value) || value.length !== opciones.length) {
-      onChange(opciones.map(o => o.id));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [question?.id]);
-
-  const move = (idx, dir) => {
-    const ni = idx + dir;
-    if (ni < 0 || ni >= curr.length) return;
-    const copy = [...curr];
-    const [el] = copy.splice(idx, 1);
-    copy.splice(ni, 0, el);
-    onChange(copy);
-  };
-
-  const reset = () => onChange(opciones.map(o => o.id));
-
-  return (
-    <>
-      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-        <button onClick={reset} type="button" className="btn ghost"><RotateCcw size={16} /> Reiniciar</button>
-      </div>
-      <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-        {curr.map((id, idx) => {
-          const it = opciones.find(o => o.id === id);
-          return (
-            <li key={id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <div style={{ background: "#eef2ff", color: "#3730a3", padding: "4px 8px", borderRadius: 6, fontSize: 12, minWidth: 28, textAlign: "center" }}>#{idx + 1}</div>
-              <div style={{ flex: 1, border: "1px solid #e5e7eb", borderRadius: 8, padding: 10, background: "white" }}>{it?.texto}</div>
-              <div style={{ display: "flex", gap: 6 }}>
-                <button type="button" onClick={() => move(idx, -1)} className="btn ghost"><ArrowUp size={16} /></button>
-                <button type="button" onClick={() => move(idx, +1)} className="btn ghost"><ArrowDown size={16} /></button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </>
-  );
-}
-
-function EmparejamientoField({ question, value, onChange }) {
-  const colA = (question?.opciones?.columna_a || []).map((o, i) => ({ id: String(o?.id ?? `A${i + 1}`), texto: o?.texto ?? String(o?.value ?? '') }));
-  const colB = (question?.opciones?.columna_b || []).map((o, i) => ({ id: String(o?.id ?? `B${i + 1}`), texto: o?.texto ?? String(o?.value ?? '') }));
-
-  // valor como ["aId|bId", ...]
-  const curr = Array.isArray(value) ? value : [];
-  const mapAtoB = useMemo(() => {
-    const m = new Map();
-    curr.forEach(pair => {
-      const [a, b] = String(pair).split('|');
-      if (a) m.set(a, b || '');
-    });
-    return m;
-  }, [curr]);
-
-  useEffect(() => {
-    if (!Array.isArray(value)) {
-      const init = colA.map(a => `${a.id}|`);
-      onChange(init);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [question?.id]);
-
-  const setPair = (aId, bId) => {
-    const next = colA.map(a => {
-      if (a.id === aId) return `${a.id}|${bId || ''}`;
-      const existing = mapAtoB.get(a.id) || '';
-      return `${a.id}|${existing}`;
-    });
-    onChange(next);
-  };
-
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "start" }}>
-      <div style={{ fontWeight: 600, color: "#374151" }}>Columna A</div>
-      <div style={{ fontWeight: 600, color: "#374151" }}>Columna B</div>
-
-      {colA.map((a) => (
-        <React.Fragment key={a.id}>
-          <div style={{ padding: 10, border: "1px solid #e5e7eb", borderRadius: 8, background: "#f8fafc" }}>{a.texto}</div>
-          <div>
-            <select
-              value={mapAtoB.get(a.id) || ''}
-              onChange={(e) => setPair(a.id, e.target.value)}
-              style={{ width: "100%", padding: 10, borderRadius: 8, border: "1px solid #e5e7eb", background: "white" }}
-            >
-              <option value="">Selecciona…</option>
-              {colB.map((b) => (
-                <option key={b.id} value={b.id}>{b.texto}</option>
-              ))}
-            </select>
-          </div>
-        </React.Fragment>
-      ))}
-    </div>
-  );
-}
-
 /* ----------------- Helpers ----------------- */
-
 const labelTipo = (t) => {
   switch ((t || '').toLowerCase()) {
     case 'seleccion_multiple': return 'Selección múltiple';
@@ -760,21 +527,6 @@ const labelTipo = (t) => {
     case 'emparejamiento': return 'Emparejamiento';
     default: return t || 'Pregunta';
   }
-};
-
-const readOptions = (q) => {
-  const ops = q?.opciones;
-  if (!ops) return [];
-  if (Array.isArray(ops)) {
-    return ops.map((o, i) => ({ id: String(o?.id ?? i + 1), texto: o?.texto ?? o?.label ?? String(o?.value ?? '') }));
-  }
-  if (Array.isArray(ops?.opciones)) {
-    return ops.opciones.map((o, i) => ({ id: String(o?.id ?? i + 1), texto: o?.texto ?? o?.label ?? String(o?.value ?? '') }));
-  }
-  if (Array.isArray(ops?.items)) {
-    return ops.items.map((o, i) => ({ id: String(o?.id ?? i + 1), texto: o?.texto ?? o?.label ?? String(o?.value ?? '') }));
-  }
-  return [];
 };
 
 const css = `
@@ -819,7 +571,7 @@ const css = `
 .btn:hover{ transform: translateY(-1px); box-shadow:0 10px 24px rgba(0,0,0,.06); }
 .btn.ghost{ background:#fff; }
 .btn.primary{ background:#2563eb; color:#fff; border-color:#2563eb; }
-.btn.primary.send{ background:#0f766e; border-color:#0f766e; } /* verde al enviar */
+.btn.primary.send{ background:#0f766e; border-color:#0f766e; }
 .btn:disabled{ opacity:.6; cursor:not-allowed; }
 
 .result-card{ text-align:center; background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding: 28px; max-width:560px; margin: 40px auto; box-shadow:0 10px 30px rgba(0,0,0,.08); }
