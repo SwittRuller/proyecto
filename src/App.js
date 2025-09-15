@@ -1,8 +1,8 @@
 // src/App.jsx
-import React from 'react';
-import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter as Router, Route, Routes, useParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
-import { FuncionProvider } from './context/FuncionContext';
+import { FuncionProvider, useFuncion } from './context/FuncionContext';
 import { CourseStructureProvider } from './context/CourseStructureContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminRoute from './components/AdminRoute';
@@ -35,6 +35,77 @@ import NivelTest from './pages/NivelTest';
 
 import './App.css';
 
+function ExamGate() {
+  const { codigoCurso } = useParams();
+  const { resolveStudentCourseByCode, fetchMyExamBookings } = useFuncion();
+
+  const [loading, setLoading] = useState(true);
+  const [isAgendado, setIsAgendado] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        setLoading(true); setErr("");
+
+        // 1) Resolver curso por código
+        const course = await resolveStudentCourseByCode?.(codigoCurso);
+        console.log("Course resolved:", course); // 🔍 Debug
+
+        const courseId = Number(course?.id);
+        if (!courseId) {
+          if (alive) { setIsAgendado(false); setLoading(false); }
+          return;
+        }
+
+        // 2) Buscar mis agendamientos próximos para este curso
+        console.log("Fetching bookings for courseId:", courseId); // 🔍 Debug
+        const res = await fetchMyExamBookings?.({ curso_id: courseId, upcoming: true });
+        console.log("Bookings response:", res); // 🔍 Debug
+
+        const bookings = Array.isArray(res?.bookings) ? res.bookings : (res?.items || []);
+        const hasBooking = bookings && bookings.length > 0;
+
+        if (alive) {
+          setIsAgendado(!!hasBooking);
+          setLoading(false);
+        }
+      } catch (e) {
+        console.error("❌ Error in ExamGate:", e); // 🔍 Debug detallado
+        if (alive) {
+          setErr(e?.message || "No se pudo determinar tu agendamiento.");
+          setIsAgendado(false);
+          setLoading(false);
+        }
+      }
+    })();
+    return () => { alive = false; };
+  }, [codigoCurso, resolveStudentCourseByCode, fetchMyExamBookings]);
+
+  // 🔍 Mostrar el error si existe
+  if (err) {
+    return (
+      <div style={{ padding: 24, textAlign: "center", color: "#ef4444" }}>
+        <h3>Error:</h3>
+        <p>{err}</p>
+        <button onClick={() => window.location.reload()}>
+          Recargar página
+        </button>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>
+        Verificando tu agendamiento…
+      </div>
+    );
+  }
+
+  return isAgendado ? <Examen /> : <AgendarExamen />;
+}
 const App = () => {
   return (
     <Router>
@@ -53,9 +124,9 @@ const App = () => {
 
                 {/* VER PERFIL*/}
                 <Route
-                path="/perfil"
-                element={<ProtectedRoute><ProfileView /></ProtectedRoute>}
-              />
+                  path="/perfil"
+                  element={<ProtectedRoute><ProfileView /></ProtectedRoute>}
+                />
 
                 {/* Ayuda global */}
                 <Route
@@ -83,7 +154,7 @@ const App = () => {
                 {/* ✅ Examen solo dentro de un curso */}
                 <Route
                   path="/curso/:codigoCurso/examen"
-                  element={<ProtectedRoute><Examen /></ProtectedRoute>}
+                  element={<ProtectedRoute><ExamGate /></ProtectedRoute>}
                 />
 
                 {/* ✅ Agendar examen solo dentro de un curso */}
