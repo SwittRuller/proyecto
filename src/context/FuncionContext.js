@@ -1,11 +1,16 @@
 // src/context/FuncionContext.jsx
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { funcionService } from '../services/FuncionService';
+import { useAuth } from './AuthContext';
+
+
 
 
 const FuncionContext = createContext();
 
 export const FuncionProvider = ({ children }) => {
+
+  const { user } = useAuth();
 
   const [allowedContentTypes, setAllowedContentTypes] = useState([]);
   const [allStructureTypes, setAllStructureTypes] = useState([]);
@@ -751,7 +756,15 @@ export const FuncionProvider = ({ children }) => {
 
   const getMyEligibleCourses = async () => funcionService.getMyEligibleCourses();
   const fetchCourseExamSchedules = async (cursoId, opts) => funcionService.fetchCourseExamSchedules(cursoId, opts);
-  const fetchMyExamBookings = async (params) => funcionService.fetchMyExamBookings(params);
+  const fetchMyExamBookings = async (params) => {
+    // Incluir automáticamente el user_id del usuario logueado
+    const paramsWithUserId = {
+      ...params,
+      user_id: user?.id // Agregar el ID del usuario autenticado
+    };
+
+    return funcionService.fetchMyExamBookings(paramsWithUserId);
+  };
   const cancelMyExamBooking = async (bookingId) => funcionService.cancelMyExamBooking(bookingId);
   const setStudentExamEnabled = async (examId, studentId, habilitado) => {
     return await funcionService.setStudentExamEnabled(examId, studentId, habilitado);
@@ -809,7 +822,7 @@ export const FuncionProvider = ({ children }) => {
 
   //============ Ver perfil=========
   const getMyProfileOverview = async (include = "") =>
-  await funcionService.getMyProfileOverview(include);
+    await funcionService.getMyProfileOverview(include);
 
   const getMyProfile = getMyProfileOverview; // alias
   // =========== EXAMS ===========
