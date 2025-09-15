@@ -11,11 +11,15 @@ export default function ManageQuestionsModal({ exam, onClose }) {
     cloneExamQuestion,
     deleteExamQuestion,
     updateExamQuestion,
+    createExamQuestionPool,
+    // 👇 agrega en tu FuncionContext/Service este método (ver nota más abajo)
+    deleteExamRef,
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState(null);
   const [questions, setQuestions] = useState([]);
+  const [excludeIds, setExcludeIds] = useState([]);
   const [tab, setTab] = useState("list");
 
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
@@ -23,15 +27,65 @@ export default function ManageQuestionsModal({ exam, onClose }) {
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
+  const normalizeQuestions = (resp) => {
+    // Si el backend aún devuelve array old-style, lo devolvemos tal cual
+    if (Array.isArray(resp)) return resp.map(q => ({ ...q, __kind: 'custom' }));
+    // Nuevo formato: { custom: [...], refs: [...] }
+    const out = [];
+    const custom = Array.isArray(resp?.custom) ? resp.custom : [];
+    const refs = Array.isArray(resp?.refs) ? resp.refs : [];
+    // custom/materializadas (igual que antes)
+    for (const q of custom) out.push({ ...q, __kind: 'custom' });
+    // refs: las mostramos como filas informativas
+    for (const r of refs) {
+      const isPool = r.modo === 'pool';
+      out.push({
+        id: `ref-${r.id}`,    // id sintético para la tabla
+        ref_id: r.id,         // id real de la referencia (para borrar)
+        __kind: 'ref',
+        // Texto para la celda de "Pregunta"
+        pregunta: isPool
+          ? `POOL: ${r.cantidad} desde ${r.fuente} ${r.estructura_id ? `(estructura_id=${r.estructura_id})` : ''}`
+          : `REF: ${r.fuente}#${r.fuente_id}`,
+        // Campos para que la tabla no quede vacía
+        tipo_pregunta: isPool ? 'pool' : 'single',
+        nivel_dificultad: '—',
+        puntos: isPool ? r.cantidad : '—',
+        fuente: 'referencia',
+        orden: r.orden ?? null,
+        __raw: r,
+      });
+    }
+    // orden: primero por orden (si lo hay), luego por id
+    out.sort((a, b) => (a.orden ?? 1e9) - (b.orden ?? 1e9) || String(a.id).localeCompare(String(b.id)));
+    return out;
+  };
+
   const load = useCallback(async () => {
     try {
       setLoading(true);
       setErr(null);
-      const list = await fetchExamQuestions(exam.id);
-      setQuestions(list || []);
+      const resp = await fetchExamQuestions(exam.id);
+      // normaliza al array mixto (custom + refs) como antes te pasé
+      const normalized = normalizeQuestions(resp);
+      setQuestions(normalized);
+      // construir set de ids ya usados (estructura_preguntas)
+      const exIds = [];
+      if (Array.isArray(resp?.custom)) {
+        resp.custom.forEach(q => {
+          if (q.fuente === 'estructura_preguntas' && q.fuente_id) exIds.push(Number(q.fuente_id));
+        });
+      }
+      if (Array.isArray(resp?.refs)) {
+        resp.refs.forEach(r => {
+          if (r.modo === 'single' && r.fuente === 'estructura_preguntas' && r.fuente_id) exIds.push(Number(r.fuente_id));
+        });
+      }
+      setExcludeIds([...new Set(exIds)]);
     } catch (e) {
       setErr(e?.message || "No se pudieron cargar las preguntas");
       setQuestions([]);
+      setExcludeIds([]);
     } finally {
       setLoading(false);
     }
@@ -66,27 +120,43 @@ export default function ManageQuestionsModal({ exam, onClose }) {
     setTab("list");
   };
 
-  const remove = async (qid) => {
-    if (!window.confirm("¿Eliminar esta pregunta del examen?")) return;
-    await deleteExamQuestion(exam.id, qid);
+  const remove = async (row) => {
+    if (row.__kind === 'custom') {
+      if (!window.confirm("¿Eliminar esta pregunta del examen?")) return;
+      await deleteExamQuestion(exam.id, row.id);
+    } else {
+      if (!window.confirm("¿Eliminar esta referencia del examen?")) return;
+      // requiere deleteExamRef en tu service/context
+      await deleteExamRef(exam.id, row.ref_id);
+    }
     await load();
   };
 
   // Abrir builder en modo edición (precarga la pregunta)
   const onEdit = (q) => {
-    setSelectedQuestion({
-      ...q,
-      nombre: q.pregunta, // el builder usa nombre || '', así no tienes que tocar el builder
-    });
+    if (q.__kind !== 'custom') return; // no se edita referencias
+    setSelectedQuestion({ ...q, nombre: q.pregunta });
     setIsBuilderOpen(true);
   };
 
   // Clonación por selección múltiple desde el picker
-  const handlePickerConfirm = async ({ fuente, ids }) => {
+  const handlePickerConfirm = async (payload) => {
     try {
-      await Promise.all(
-        ids.map((id) => cloneExamQuestion(exam.id, { fuente, fuente_id: id }))
-      );
+      if (payload?.mode === 'pool') {
+        const { fuente, estructura_id, include_subtree, cantidad, criterios } = payload;
+        await createExamQuestionPool(exam.id, {
+          fuente,
+          estructura_id,
+          include_subtree,
+          cantidad,
+          criterios,
+        });
+      } else {
+        const { fuente, ids } = payload;
+        await Promise.all(ids.map((id) =>
+          cloneExamQuestion(exam.id, { fuente, fuente_id: id })
+        ));
+      }
       await load();
       setIsPickerOpen(false);
       setTab("list");
@@ -144,21 +214,37 @@ export default function ManageQuestionsModal({ exam, onClose }) {
                       <td style={{ padding: 10, textAlign: "center" }}>{q.tipo_pregunta}</td>
                       <td style={{ padding: 10, textAlign: "center" }}>{q.nivel_dificultad}</td>
                       <td style={{ padding: 10, textAlign: "center" }}>{q.puntos}</td>
-                      <td style={{ padding: 10, textAlign: "center" }}>{q.fuente || "custom"}</td>
+                      <td style={{ padding: 10, textAlign: "center" }}>
+                        {q.__kind === 'custom' ? (q.fuente || "custom") : "referencia"}
+                      </td>
                       <td style={{ padding: 10, textAlign: "center" }}>
                         <div style={{ display: "inline-flex", gap: 8 }}>
-                          <button
-                            onClick={() => onEdit(q)}
-                            style={{ border: "1px solid #0ea5e9", color: "#0ea5e9", background: "#e0f2fe", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                          >
-                            Editar
-                          </button>
-                          <button
-                            onClick={() => remove(q.id)}
-                            style={{ border: "1px solid #f44336", color: "#f44336", background: "#FFEBEE", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                          >
-                            Eliminar
-                          </button>
+                          {q.__kind === 'custom' ? (
+                            <>
+                              <button
+                                onClick={() => onEdit(q)}
+                                style={{ border: "1px solid #0ea5e9", color: "#0ea5e9", background: "#e0f2fe", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                              >
+                                Editar
+                              </button>
+                              <button
+                                onClick={() => remove(q)}
+                                style={{ border: "1px solid #f44336", color: "#f44336", background: "#FFEBEE", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                              >
+                                Eliminar
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                title="Eliminar referencia"
+                                onClick={() => remove(q)}
+                                style={{ border: "1px solid #f59e0b", color: "#b45309", background: "#FEF3C7", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                              >
+                                Quitar ref
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -224,6 +310,8 @@ export default function ManageQuestionsModal({ exam, onClose }) {
         isOpen={isPickerOpen}
         onClose={() => setIsPickerOpen(false)}
         onConfirm={handlePickerConfirm}
+        excludeIds={excludeIds}   // ⬅️ NUEVO: oculta duplicadas
+        examId={exam.id}
       />
     </div>
   );

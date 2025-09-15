@@ -4,6 +4,38 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useFuncion } from '../context/FuncionContext';
 import { Clock, ChevronLeft, ChevronRight, Send, CheckCircle2, ArrowUp, ArrowDown, RotateCcw } from 'lucide-react';
 
+
+// ↓↓↓ pon esto debajo de los imports
+const ensureJSON = (v, def = {}) => {
+  if (v == null) return def;
+  if (typeof v === 'string') {
+    try { return JSON.parse(v); } catch { return def; }
+  }
+  return (typeof v === 'object') ? v : def;
+};
+
+// Adapta diferentes shapes a lo que espera NivelTest
+const toStudentQ = (raw = {}) => ({
+  id: String(raw.id ?? raw.pregunta_id ?? raw.uid ?? Math.random().toString(36).slice(2)),
+  enunciado: raw.enunciado ?? raw.pregunta ?? raw.texto ?? '',
+  tipo: (raw.tipo ?? raw.tipo_pregunta ?? raw.kind ?? '').toLowerCase(),
+  opciones: ensureJSON(
+    raw.opciones,
+    ensureJSON(raw.options, ensureJSON(raw.config, {}))
+  ),
+  puntos: Number(raw.puntos ?? 1),
+});
+
+// Intenta obtener la lista *ya resuelta* tal como hace Examen
+const mergeResolvedQuestions = (data = {}) => {
+  const candidates =
+    [data.questionsResolved, data.resolvedQuestions, data.resueltas, data.resultado,
+    data.questions, data.preguntasResueltas, data.resolved, data.preguntas]
+      .find(Array.isArray) || [];
+  return candidates.map(toStudentQ);
+};
+
+
 /**
  * Tipos soportados (enum):
  * 'seleccion_multiple' | 'emparejamiento' | 'ordenamiento'
@@ -80,25 +112,23 @@ const NivelTest = () => {
     setLoading(true);
     try {
       const data = await getPresentationQuestions(presentacionId);
+      console.log(data)
       setMeta(data.presentacion);
 
-      // --- Resolver elegibilidad SOLO si está en progreso ---
+      // --- UTMCoins (igual que antes) ---
       const prem = Number(
         data.presentacion?.premioUTM ??
         data.presentacion?.utmcoinsPremio ?? 0
       );
 
-      console.log(data);
       if (typeof data.presentacion?.eligibleCoins === 'boolean') {
         setCoinInfo({ ready: true, eligible: !!data.presentacion.eligibleCoins, premio: prem });
       } else if (data.presentacion?.nivelId) {
-        console.log("Entra");
         try {
           const st = await getLevelTestStatus(data.presentacion.nivelId);
-          console.log(st);
           setCoinInfo({
             ready: true,
-            eligible: !!st?.eligibleCoins, // elegible para ESTE intento (antes de pagar)
+            eligible: !!st?.eligibleCoins,
             premio: Number(st?.premioUTM ?? prem)
           });
         } catch {
@@ -108,28 +138,33 @@ const NivelTest = () => {
         setCoinInfo({ ready: false, eligible: false, premio: prem || 0 });
       }
 
-      const qs = Array.isArray(data.preguntas) ? data.preguntas : [];
-      const norm = qs.map(q => ({ ...q, id: String(q.id) }));
-      setPreguntas(norm);
-      // Restaurar únicamente desde servidor
-      // Restaurar respuestas e índice desde el wrapper { draft, index }
+      // --- Lista final de preguntas (custom + pools resueltos si el backend ya los manda)
+      const resolvedList = mergeResolvedQuestions(data);
+      const finalQs = resolvedList.length
+        ? resolvedList
+        : (Array.isArray(data.preguntas) ? data.preguntas.map(toStudentQ) : []);
+      setPreguntas(finalQs);
+
+      // --- Restaurar respuestas/índice desde servidor (solo server)
       const rp = data.presentacion?.respuestasParciales || {};
       const restored = (rp && typeof rp === 'object' && 'draft' in rp)
         ? (rp.draft || {})
         : rp || {};
-      // normaliza claves a string por si vienen numéricas
       const normalized = Object.fromEntries(
         Object.entries(restored).map(([k, v]) => [String(k), v])
       );
       setRespuestas(normalized);
 
-      // Prioriza el índice persistido
+      // Índice persistido seguro
       const idxFromDraft = Number(rp?.index);
       if (Number.isFinite(idxFromDraft)) {
-        const safe = Math.min(Math.max(0, idxFromDraft), Math.max(0, norm.length - 1));
+        const safe = Math.min(Math.max(0, idxFromDraft), Math.max(0, finalQs.length - 1));
         setIndex(safe);
       } else if (Number.isInteger(data.presentacion?.posicionActual)) {
-        const idx = Math.min(Math.max(0, data.presentacion.posicionActual), Math.max(0, norm.length - 1));
+        const idx = Math.min(
+          Math.max(0, data.presentacion.posicionActual),
+          Math.max(0, finalQs.length - 1)
+        );
         setIndex(idx);
       }
     } catch (e) {

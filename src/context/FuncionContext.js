@@ -809,7 +809,7 @@ export const FuncionProvider = ({ children }) => {
 
   //============ Ver perfil=========
   const getMyProfileOverview = async (include = "") =>
-  await funcionService.getMyProfileOverview(include);
+    await funcionService.getMyProfileOverview(include);
 
   const getMyProfile = getMyProfileOverview; // alias
   // =========== EXAMS ===========
@@ -835,8 +835,8 @@ export const FuncionProvider = ({ children }) => {
     await funcionService.adminCreateLevelTest(payload);
 
 
-  const fetchLevelTestQuestions = async (testId) =>
-    await funcionService.fetchLevelTestQuestions(testId);
+  const fetchLevelTestQuestions = async (testId, options) =>
+    await funcionService.fetchLevelTestQuestions(testId, options);
 
   const addCustomLevelTestQuestion = async (testId, question) =>
     await funcionService.addCustomLevelTestQuestion(testId, question);
@@ -856,11 +856,28 @@ export const FuncionProvider = ({ children }) => {
   const adminGetLevelTest = async (id) =>
     await funcionService.adminGetLevelTest(id);
 
+  const deleteExamRef = async (examId, refId) =>
+    await funcionService.deleteExamRef(examId, refId);
 
+  const createExamQuestionPool = async (examId, payload) =>
+    await funcionService.createExamQuestionPool(examId, payload);
+
+  const fetchExamSchedulesByCourse = async (cursoId, options = {}) =>
+    await funcionService.fetchExamSchedulesByCourse(cursoId, options);
+
+  const createLevelTestRef = async (testId, payload) =>
+    await funcionService.createLevelTestRef(testId, payload);
+
+  const deleteLevelTestRef = async (testId, refId) =>
+    await funcionService.deleteLevelTestRef(testId, refId);
 
   return (
     <FuncionContext.Provider value={{
-
+      deleteLevelTestRef,
+      createLevelTestRef,
+      fetchExamSchedulesByCourse,
+      createExamQuestionPool,
+      deleteExamRef,
       adminUpdateLevelTest,
       adminGetLevelTest,
 

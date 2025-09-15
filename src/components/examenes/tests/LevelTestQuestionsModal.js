@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useFuncion } from "../../../context/FuncionContext";
 import ActivityQuestionsModal from "../../ActivityQuestionsModal";
 import CloneQuestionPicker from "../exams/CloneQuestionPicker";
+
 
 export default function LevelTestQuestionsModal({ test, onClose }) {
     const {
@@ -10,6 +11,9 @@ export default function LevelTestQuestionsModal({ test, onClose }) {
         cloneLevelTestQuestion,
         deleteLevelTestQuestion,
         updateLevelTestQuestion,
+        // ⬇️ NUEVO: crear referencia tipo POOL para tests de nivel
+        createLevelTestRef,
+        deleteLevelTestRef,
     } = useFuncion();
 
     const [loading, setLoading] = useState(true);
@@ -22,11 +26,45 @@ export default function LevelTestQuestionsModal({ test, onClose }) {
 
     const [isPickerOpen, setIsPickerOpen] = useState(false);
 
+    const normalize = (resp) => {
+        // Legacy: si viene un array simple, lo marcamos como 'custom'
+        if (Array.isArray(resp)) return resp.map(q => ({ ...q, __kind: 'custom' }));
+        const custom = Array.isArray(resp?.questions) ? resp.questions : (resp?.items || []);
+        const refs = Array.isArray(resp?.refs) ? resp.refs : [];
+
+        const out = [];
+        // preguntas materializadas
+        for (const q of custom) out.push({ ...q, __kind: 'custom' });
+        // referencias/pools como filas “sintéticas”
+        for (const r of refs) {
+            const isPool = r.modo === 'pool';
+            out.push({
+                id: `ref-${r.id}`,       // id sintético para la tabla
+                ref_id: r.id,            // id real de la referencia (para borrar)
+                __kind: 'ref',
+                pregunta: isPool
+                    ? `POOL: ${r.cantidad} desde ${r.fuente}${r.estructura_id ? ` (estructura_id=${r.estructura_id})` : ''}`
+                    : `REF: ${r.fuente}#${r.fuente_id}`,
+                tipo_pregunta: isPool ? 'pool' : 'single',
+                nivel_dificultad: '—',
+                puntos: isPool ? r.cantidad : '—',
+                fuente: 'referencia',
+                orden: r.orden ?? null,
+                __raw: r,
+            });
+        }
+        // ordena por 'orden' si existe, luego por id
+        out.sort((a, b) => (a.orden ?? 1e9) - (b.orden ?? 1e9) || String(a.id).localeCompare(String(b.id)));
+        return out;
+    };
+
     const load = useCallback(async () => {
         try {
             setLoading(true);
             setErr(null);
-            const list = await fetchLevelTestQuestions(test.id);
+
+            const resp = await fetchLevelTestQuestions(test.id, { withRefs: true });
+            const list = normalize(resp);
             setQuestions(list || []);
         } catch (e) {
             setErr(e?.message || "No se pudieron cargar las preguntas");
@@ -62,9 +100,18 @@ export default function LevelTestQuestionsModal({ test, onClose }) {
         setTab("list");
     };
 
-    const remove = async (qid) => {
-        if (!window.confirm("¿Eliminar esta pregunta del test?")) return;
-        await deleteLevelTestQuestion(test.id, qid);
+    const remove = async (row) => {
+        if (row.__kind === 'custom') {
+            if (!window.confirm("¿Eliminar esta pregunta del test?")) return;
+            await deleteLevelTestQuestion(test.id, row.id);
+        } else {
+            if (!deleteLevelTestRef) {
+                alert("Falta implementar deleteLevelTestRef en FuncionContext/Service.");
+                return;
+            }
+            if (!window.confirm("¿Eliminar esta referencia del test?")) return;
+            await deleteLevelTestRef(test.id, row.ref_id);
+        }
         await load();
     };
 
@@ -73,14 +120,52 @@ export default function LevelTestQuestionsModal({ test, onClose }) {
         setIsBuilderOpen(true);
     };
 
-    const handlePickerConfirm = async ({ fuente, ids }) => {
+    // ⬇️ Si el backend devuelve trazabilidad (fuente/fuente_id), evita mostrar en el picker
+    // preguntas que ya fueron agregadas desde estructura_preguntas
+    const excludeIds = useMemo(() => {
         try {
+            return (questions || [])
+                .filter(q => q.__kind === 'custom' && q?.fuente === "estructura_preguntas" && q?.fuente_id != null)
+                .map(q => Number(q.fuente_id));
+        } catch {
+            return [];
+        }
+    }, [questions]);
+
+    // ⬇️ AHORA acepta también payloads con { mode:'pool', ... }
+    const handlePickerConfirm = async (payload) => {
+        try {
+            // Modo POOL: crea una referencia dinámica para el test
+            if (payload?.mode === "pool") {
+                if (!createLevelTestRef) {
+                    alert("Falta implementar createLevelTestRef en FuncionContext/funcionService.");
+                    return;
+                }
+                const { fuente, estructura_id, include_subtree, cantidad, criterios } = payload;
+                await createLevelTestRef(test.id, {
+                    fuente,
+                    modo: "pool",
+                    estructura_id,
+                    include_subtree,
+                    cantidad,
+                    criterios,
+                });
+
+                // ⬅️ AHORA SÍ recargamos, porque queremos ver la fila "ref/pool" en el listado
+                await load();
+                setIsPickerOpen(false);
+                setTab("list");
+                return;
+            }
+
+            // Modo individual (clonado de IDs concretos)
+            const { fuente, ids } = payload;
             await Promise.all(ids.map((id) => cloneLevelTestQuestion(test.id, { fuente, fuente_id: id })));
             await load();
             setIsPickerOpen(false);
             setTab("list");
         } catch (e) {
-            alert(e?.message || "No se pudieron clonar las preguntas seleccionadas");
+            alert(e?.message || "No se pudieron procesar las preguntas seleccionadas");
         }
     };
 
@@ -115,6 +200,7 @@ export default function LevelTestQuestionsModal({ test, onClose }) {
                                         <th style={{ padding: 10, textAlign: "center" }}>Tipo</th>
                                         <th style={{ padding: 10, textAlign: "center" }}>Dificultad</th>
                                         <th style={{ padding: 10, textAlign: "center" }}>Puntos</th>
+                                        <th style={{ padding: 10, textAlign: "center" }}>Origen</th>
                                         <th style={{ padding: 10, textAlign: "center" }}>Acciones</th>
                                     </tr>
                                 </thead>
@@ -129,13 +215,24 @@ export default function LevelTestQuestionsModal({ test, onClose }) {
                                             <td style={{ padding: 10, textAlign: "center" }}>{q.nivel_dificultad}</td>
                                             <td style={{ padding: 10, textAlign: "center" }}>{q.puntos}</td>
                                             <td style={{ padding: 10, textAlign: "center" }}>
+                                                {q.__kind === 'custom' ? (q.fuente || "custom") : "referencia"}
+                                            </td>
+                                            <td style={{ padding: 10, textAlign: "center" }}>
                                                 <div style={{ display: "inline-flex", gap: 8 }}>
-                                                    <button onClick={() => onEdit(q)} style={{ border: "1px solid #0ea5e9", color: "#0ea5e9", background: "#e0f2fe", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-                                                        Editar
-                                                    </button>
-                                                    <button onClick={() => remove(q.id)} style={{ border: "1px solid #f44336", color: "#f44336", background: "#FFEBEE", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-                                                        Eliminar
-                                                    </button>
+                                                    {q.__kind === 'custom' ? (
+                                                        <>
+                                                            <button onClick={() => onEdit(q)} style={{ border: "1px solid #0ea5e9", color: "#0ea5e9", background: "#e0f2fe", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                                                                Editar
+                                                            </button>
+                                                            <button onClick={() => remove(q)} style={{ border: "1px solid #f44336", color: "#f44336", background: "#FFEBEE", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                                                                Eliminar
+                                                            </button>
+                                                        </>
+                                                    ) : (
+                                                        <button title="Eliminar referencia" onClick={() => remove(q)} style={{ border: "1px solid #f59e0b", color: "#b45309", background: "#FEF3C7", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                                                            Quitar ref
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </td>
                                         </tr>
@@ -166,12 +263,14 @@ export default function LevelTestQuestionsModal({ test, onClose }) {
 
                         <div style={{ border: "1px solid #eef1f4", borderRadius: 12, padding: 16 }}>
                             <h4 style={{ marginTop: 0 }}>Elegir preguntas existentes</h4>
-                            <p style={{ color: "#6b7280", marginTop: 4 }}>Busca en el banco y selecciona varias preguntas.</p>
+                            <p style={{ color: "#6b7280", marginTop: 4 }}>
+                                Busca en el banco y selecciona varias preguntas, o crea un <b>pool</b> aleatorio por módulo/componente.
+                            </p>
                             <button
                                 onClick={() => setIsPickerOpen(true)}
                                 style={{ background: "linear-gradient(135deg,#2196F3,#1976D2)", color: "#fff", border: "none", padding: "10px 14px", borderRadius: 8, fontWeight: 700, cursor: "pointer" }}
                             >
-                                Elegir existentes
+                                Elegir / Pool
                             </button>
                         </div>
                     </div>
@@ -194,6 +293,9 @@ export default function LevelTestQuestionsModal({ test, onClose }) {
                 forceSource="estructura_preguntas"    // solo banco de preguntas
                 lockLevelId={test.nivelId || test.estructura_id} // fija el nivel
                 noImagesOnly={true}                   // excluye multimedia (opciones.media)
+                // ⬇️ oculta del listado las preguntas ya agregadas (si hay trazabilidad)
+                excludeIds={excludeIds}
+            // examId no aplica aquí
             />
         </div>
     );

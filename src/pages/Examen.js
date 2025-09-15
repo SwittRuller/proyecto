@@ -56,6 +56,7 @@ export default function Examen() {
   const askConfirm = (title, message, onConfirm) => setConfirm({ open: true, title, message, onConfirm });
   const closeConfirm = () => setConfirm((c) => ({ ...c, open: false, onConfirm: null }));
 
+
   // --------------------- Cargar curso + mi horario ---------------------
   useEffect(() => {
     let alive = true;
@@ -175,37 +176,67 @@ export default function Examen() {
     if (!examen) return null;
     let puntosTotal = 0, puntosGanados = 0, autoGradables = 0;
     const detalle = [];
+
     (examen.preguntas || []).forEach((p) => {
+      const tipo = normalizeTipo(p.tipo_pregunta);
       const puntos = p.puntos ?? 1;
       const ans = answers[p.id];
       let correcto = null;
       let comentario = "";
-      const hasKey = typeof p.respuesta_correcta !== "undefined" && p.respuesta_correcta !== null;
+
+      const keyRaw = parseJSON(p.respuesta_correcta, undefined);
+      const hasKey = typeof keyRaw !== "undefined" && keyRaw !== null;
+
       if (hasKey) { puntosTotal += puntos; autoGradables++; }
 
-      switch (p.tipo_pregunta) {
-        case "opcion_multiple": if (hasKey) correcto = ans && ans === p.respuesta_correcta; break;
-        case "multi_seleccion":
-        case "seleccion_multiple":
-          if (hasKey) {
-            const esperado = new Set(Array.isArray(p.respuesta_correcta) ? p.respuesta_correcta : p.respuesta_correcta?.correctas || []);
-            const dado = new Set(ans || []);
-            correcto = esperado.size === dado.size && [...esperado].every((x) => dado.has(x));
+      switch (tipo) {
+        case "seleccion_multiple": {
+          if (!hasKey) break;
+          const key = keyRaw;
+          if (Array.isArray(key)) {
+            // múltiple: comparar conjuntos numéricos
+            const esperado = new Set(key.map(Number));
+            const dado = new Set((Array.isArray(ans) ? ans : []).map(Number));
+            correcto = esperado.size === dado.size && [...esperado].every(x => dado.has(x));
+          } else {
+            // única: comparar id numérico
+            correcto = Number(ans) === Number(key);
           }
           break;
-        case "verdadero_falso": if (hasKey) correcto = typeof ans === "boolean" && ans === p.respuesta_correcta; break;
+        }
+
+        case "verdadero_falso": {
+          if (!hasKey) break;
+          correcto = typeof ans === "boolean" && ans === keyRaw;
+          break;
+        }
+
         case "completar":
-        case "respuesta_corta":
-          if (hasKey) {
-            const norm = (s) => (s || "").toString().normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
-            const esperados = Array.isArray(p.respuesta_correcta) ? p.respuesta_correcta.map(norm) : [];
-            correcto = ans ? esperados.includes(norm(ans)) : false;
-          }
+        case "respuesta_corta": {
+          if (!hasKey) break;
+          const norm = (s) => (s || "")
+            .toString()
+            .normalize("NFD").replace(/\p{Diacritic}/gu, "")
+            .trim().toLowerCase();
+          const esperados = Array.isArray(keyRaw) ? keyRaw.map(norm) : [norm(keyRaw)];
+          correcto = ans ? esperados.includes(norm(ans)) : false;
           break;
-        default: correcto = null; comentario = "Calificación automática no disponible.";
+        }
+
+        default:
+          correcto = null;
+          comentario = "Calificación automática no disponible.";
       }
+
       if (correcto === true) puntosGanados += puntos;
-      detalle.push({ preguntaId: p.id, puntos: hasKey ? puntos : 0, respuesta: ans ?? null, correcto, explicacion: p.explicacion || comentario });
+
+      detalle.push({
+        preguntaId: p.id,
+        puntos: hasKey ? puntos : 0,
+        respuesta: ans ?? null,
+        correcto,
+        explicacion: p.explicacion || comentario,
+      });
     });
 
     const porcentaje = puntosTotal > 0 ? Math.round((puntosGanados / puntosTotal) * 10000) / 100 : null;
@@ -336,6 +367,7 @@ export default function Examen() {
       }
 
       const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: false });
+      console.log(data)
       if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen");
       const examMerged = { ...(data.exam || {}), preguntas: data.questions || [] };
       setExamen(examMerged);
@@ -734,26 +766,58 @@ export default function Examen() {
   );
 }
 
+const parseJSON = (v, def = null) => {
+  try { return typeof v === "string" ? JSON.parse(v) : (v ?? def); } catch { return def; }
+};
+
+// ¿Es selección múltiple (checkboxes) o única (radio)?
+// Regla: si respuesta_correcta es array -> múltiple; si trae flags en opciones (multiple: true) -> múltiple; si no -> única.
+const isMultiSelect = (pregunta) => {
+  if ((pregunta?.tipo_pregunta || "") !== "seleccion_multiple") return false;
+  const key = parseJSON(pregunta?.respuesta_correcta, null);
+  if (Array.isArray(key)) return true;
+  const op = parseJSON(pregunta?.opciones, {});
+  return !!(op && (op.multiple === true || op?.type === "multiple" || op?.allowMultiple === true));
+};
+
+// Mapea tipos legacy a los del enum actual por seguridad
+const normalizeTipo = (t) => {
+  if (t === "opcion_multiple") return "seleccion_multiple";       // radio
+  if (t === "multi_seleccion") return "seleccion_multiple";       // checkboxes
+  return t;
+};
+
+// Normaliza opciones a [{id, texto}]
+const getOpciones = (pregunta) => {
+  const raw = parseJSON(pregunta?.opciones, {});
+  const arr = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.opciones)
+      ? raw.opciones
+      : Array.isArray(raw?.options)
+        ? raw.options
+        : Array.isArray(raw?.items)
+          ? raw.items
+          : [];
+  return arr.map((it, idx) => {
+    if (it && typeof it === "object") {
+      return {
+        id: Number(it.id ?? idx + 1),
+        texto: String(it.texto ?? it.label ?? it.value ?? `Opción ${idx + 1}`),
+      };
+    }
+    return { id: idx + 1, texto: String(it ?? `Opción ${idx + 1}`) };
+  });
+};
+
+
 /* ----------------------------- Pregunta actual ----------------------------- */
 function PreguntaActual({ pregunta, valor, readOnly, setAnswer, onNext, onRequestSubmit, isLast }) {
   if (!pregunta) return null;
 
-  const parseOpciones = () => {
-    let op = pregunta.opciones;
-    if (typeof op === "string") { try { op = JSON.parse(op); } catch { } }
-    const norm = (it, idx) => {
-      if (it && typeof it === "object") return { id: Number(it.id ?? idx + 1), texto: it.texto ?? it.label ?? String(it.value ?? "") };
-      return { id: idx + 1, texto: String(it ?? "") };
-    };
-    if (Array.isArray(op)) return op.map(norm);
-    if (Array.isArray(op?.opciones)) return op.opciones.map(norm);
-    if (Array.isArray(op?.options)) return op.options.map(norm);
-    if (Array.isArray(op?.items)) return op.items.map(norm);
-    return [];
-  };
-
-  const opciones = parseOpciones();
-  const tipo = pregunta.tipo_pregunta;
+  const opciones = getOpciones(pregunta);
+  const tipo = normalizeTipo(pregunta.tipo_pregunta);
+  const multiple = tipo === "seleccion_multiple" && isMultiSelect(pregunta);
 
   return (
     <div style={{ padding: 18, border: "1px solid #e5e7eb", borderRadius: 12, marginBottom: 12, background: "#fff" }}>
@@ -762,44 +826,44 @@ function PreguntaActual({ pregunta, valor, readOnly, setAnswer, onNext, onReques
         <div style={{ color: "#6b7280", fontSize: 12 }}>{pregunta.puntos ?? 1} punto(s)</div>
       </div>
 
-      {tipo === "opcion_multiple" && (
+      {/* Selección (radio o checkboxes) */}
+      {tipo === "seleccion_multiple" && (
         opciones.length ? (
           <div style={{ display: "grid", gap: 8 }}>
             {opciones.map((op, idx) => {
               const id = Number(op.id ?? idx + 1);
-              const checked = Number(valor) === id;
-              return (
-                <label key={id} style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, border: `1px solid ${checked ? "#2563eb" : "#e5e7eb"}`, background: checked ? "#eff6ff" : "#fff" }}>
-                  <input type="radio" name={`p_${pregunta.id}`} disabled={readOnly} checked={checked} onChange={() => setAnswer(pregunta.id, id)} />
-                  <span>{op.texto}</span>
-                </label>
-              );
-            })}
-          </div>
-        ) : <div style={{ color: "#6b7280" }}>Esta pregunta no tiene opciones.</div>
-      )}
-
-      {(tipo === "multi_seleccion" || tipo === "seleccion_multiple") && (
-        opciones.length ? (
-          <div style={{ display: "grid", gap: 8 }}>
-            {opciones.map((op, idx) => {
-              const id = Number(op.id ?? idx + 1);
-              const checked = Array.isArray(valor) ? valor.includes(id) : false;
-              return (
-                <label key={id} style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, border: `1px solid ${checked ? "#2563eb" : "#e5e7eb"}`, background: checked ? "#eff6ff" : "#fff" }}>
-                  <input
-                    type="checkbox"
-                    disabled={readOnly}
-                    checked={checked}
-                    onChange={() => {
-                      const current = Array.isArray(valor) ? valor : [];
-                      const newValue = checked ? current.filter(v => v !== id) : [...current, id];
-                      setAnswer(pregunta.id, newValue);
-                    }}
-                  />
-                  <span>{op.texto}</span>
-                </label>
-              );
+              if (multiple) {
+                const checked = Array.isArray(valor) ? valor.includes(id) : false;
+                return (
+                  <label key={id} style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, border: `1px solid ${checked ? "#2563eb" : "#e5e7eb"}`, background: checked ? "#eff6ff" : "#fff" }}>
+                    <input
+                      type="checkbox"
+                      disabled={readOnly}
+                      checked={checked}
+                      onChange={() => {
+                        const current = Array.isArray(valor) ? valor : [];
+                        const next = checked ? current.filter(v => v !== id) : [...current, id];
+                        setAnswer(pregunta.id, next);
+                      }}
+                    />
+                    <span>{op.texto}</span>
+                  </label>
+                );
+              } else {
+                const checked = Number(valor) === id;
+                return (
+                  <label key={id} style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, border: `1px solid ${checked ? "#2563eb" : "#e5e7eb"}`, background: checked ? "#eff6ff" : "#fff" }}>
+                    <input
+                      type="radio"
+                      name={`p_${pregunta.id}`}
+                      disabled={readOnly}
+                      checked={checked}
+                      onChange={() => setAnswer(pregunta.id, id)}
+                    />
+                    <span>{op.texto}</span>
+                  </label>
+                );
+              }
             })}
           </div>
         ) : <div style={{ color: "#6b7280" }}>Esta pregunta no tiene opciones.</div>
@@ -831,7 +895,7 @@ function PreguntaActual({ pregunta, valor, readOnly, setAnswer, onNext, onReques
         </div>
       )}
 
-      {!["opcion_multiple", "multi_seleccion", "seleccion_multiple", "verdadero_falso", "completar", "respuesta_corta"].includes(tipo) && (
+      {!["seleccion_multiple", "verdadero_falso", "completar", "respuesta_corta"].includes(tipo) && (
         <div style={{ color: "#6b7280", fontStyle: "italic" }}>
           Tipo de pregunta no soportado: {tipo}
         </div>
@@ -863,14 +927,14 @@ function QuestionNavigator({ preguntas, answers, currentIndex, onGo, disabled })
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 6 }}>
       {preguntas.map((p, idx) => {
+        const key = `${String(p.id)}|${p.orden ?? idx}`; // ← única y estable dentro del render
         const isCurrent = idx === currentIndex;
         const has = answered(p.id);
         const bg = isCurrent ? "#dbeafe" : has ? "#dcfce7" : "#f3f4f6";
         const border = isCurrent ? "#3b82f6" : has ? "#22c55e" : "#e5e7eb";
         const color = isCurrent ? "#1e3a8a" : has ? "#065f46" : "#374151";
         return (
-          <button
-            key={p.id}
+          <button key={key}
             onClick={() => onGo(idx)}
             disabled={disabled}
             title={has ? "Respondida" : "Sin responder"}

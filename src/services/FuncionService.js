@@ -931,6 +931,26 @@ export const funcionService = {
     });
   },
 
+  async deleteExamRef(examId, refId) {
+    console.log(examId);
+    console.log(refId);
+    return authenticatedRequest(`/api/exams/${examId}/question-refs/${refId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async fetchExamSchedulesByCourse(cursoId, { soloActivos = true } = {}) {
+    return authenticatedRequest(`/api/exams/schedules?curso_id=${cursoId}&solo_activos=${soloActivos}`);
+  },
+
+  async createExamQuestionPool(examId, payload) {
+    // payload: { fuente, estructura_id, include_subtree, cantidad, criterios }
+    return authenticatedRequest(`/api/exams/${examId}/question-pools`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   async updateExamQuestion(examId, questionId, payload) {
     return authenticatedRequest(`/api/exams/${examId}/questions/${questionId}`, {
       method: 'PUT',
@@ -1086,14 +1106,18 @@ export const funcionService = {
     return authenticatedRequest(`/api/exams/course/${courseId}/exams`);
   },
 
-  async getExamWithQuestions(examId, { shuffle = false, limit, revealAnswers = false, strictTime = true } = {}) {
-    const params = new URLSearchParams({
-      shuffle: String(!!shuffle),
-      revealAnswers: String(!!revealAnswers),
-      strictTime: String(!!strictTime),
-    });
-    if (Number(limit)) params.set('limit', String(Number(limit)));
-    return authenticatedRequest(`/api/exams/${examId}/with-questions?${params.toString()}`);
+  async getExamWithQuestions(examId, opts = {}) {
+    const { shuffle = false, limit, revealAnswers = false, strictTime = true } = opts;
+    const qs = new URLSearchParams();
+    if (shuffle) qs.set('shuffle', 'true');
+    if (revealAnswers) qs.set('revealAnswers', 'true');
+    if (strictTime === false) qs.set('strictTime', 'false');
+    if (limit) qs.set('limit', String(limit));
+    // includeOrigin por defecto true en el server; si quisieras false:
+    // qs.set('includeOrigin', 'false');
+
+    const url = `/api/exams/${examId}/with-questions${qs.toString() ? `?${qs.toString()}` : ''}`;
+    return authenticatedRequest(url);
   },
 
   async startExam(examId, { horario_examen_id, horario_id, codigo, strictTime = true, qa } = {}) {
@@ -1205,10 +1229,30 @@ export const funcionService = {
     return res.json();
   },
 
-  async fetchLevelTestQuestions(testId) {
-    const r = await authService.authenticatedRequest(`/api/admin/tests/${testId}/questions`);
-    if (!r.ok) throw new Error('No se pudieron cargar las preguntas');
-    return r.json();
+  async fetchLevelTestQuestions(testId, options = {}) {
+    const withRefs = options.withRefs ? true : false;
+    const r = await authService.authenticatedRequest(
+      `/api/admin/tests/${testId}/questions?withRefs=${withRefs}`
+    );
+    if (!r.ok) throw new Error("No se pudieron cargar las preguntas");
+    const data = await r.json();
+
+    // Compatibilidad:
+    // - Antes: devolvía un array simple de preguntas.
+    // - Ahora (opcional): { questions:[...], refs:[...] }
+    if (options.withRefs) {
+      return {
+        questions: Array.isArray(data) ? data : (data.questions || data.items || []),
+        refs: Array.isArray(data) ? [] : (data.refs || []),
+      };
+    }
+    // Modo legacy
+    return Array.isArray(data) ? data : (data.questions || data.items || []);
+  },
+  async deleteLevelTestRef(testId, refId) {
+    return authService.authenticatedRequest(`/api/admin/tests/${testId}/refs/${refId}`, {
+      method: 'DELETE',
+    });
   },
 
   async addCustomLevelTestQuestion(testId, question) {
@@ -1239,6 +1283,29 @@ export const funcionService = {
     });
   },
 
+  async createLevelTestRef(testId, {
+    fuente,                 // 'estructura_preguntas' (recomendado para tests de nivel)
+    modo = 'pool',          // por ahora sólo soportamos 'pool'
+    estructura_id = null,   // módulo/componente (opcional si usas solo criterios)
+    include_subtree = true, // considerar descendencia
+    cantidad,               // N aleatorias (requerido)
+    criterios = null,       // { tipo:[], nivel:[], sin_multimedia:true } (opcional)
+    orden = null,           // opcional
+  }) {
+    return authenticatedRequest(`/api/admin/tests/${testId}/refs`, {
+      method: 'POST',
+      body: JSON.stringify({
+        fuente,
+        modo,
+        estructura_id,
+        include_subtree,
+        cantidad,
+        criterios,
+        orden,
+      }),
+    });
+  },
+
   async adminUpdateLevelTest(id, payload) {
     const url = `/api/admin/level-tests/${id}`;
     return authenticatedRequest(url, {
@@ -1254,9 +1321,9 @@ export const funcionService = {
 
   // ----- VER PERFIL ----
 
-  async  getMyProfileOverview(include = "") {
-  const qs = include ? `?include=${encodeURIComponent(include)}` : "";
-  return authenticatedRequest(`/api/users/profile/overview${qs}`);
-},
+  async getMyProfileOverview(include = "") {
+    const qs = include ? `?include=${encodeURIComponent(include)}` : "";
+    return authenticatedRequest(`/api/users/profile/overview${qs}`);
+  },
 
 };
