@@ -127,7 +127,7 @@ export default function AgendarExamen() {
         100, 100);
 
     return Boolean(course?.completado) || progress >= min;
-  }, [qaBypass, course, getCourseProgress]);
+  }, [qaBypass, course, getCourseProgress, toNum]);
 
   // 2) Cargar horarios y mis agendamientos cuando ya tengo el curso
   const loadData = useCallback(async (cursoId) => {
@@ -161,7 +161,6 @@ export default function AgendarExamen() {
       );
 
       setSchedules(items);
-      console.log(user)
       // Obtener mis reservas
       const mine = await fetchMyExamBookings?.({
         curso_id: Number(cursoId),
@@ -178,13 +177,12 @@ export default function AgendarExamen() {
     } finally {
       setLoadingSchedules(false);
     }
-  }, [fetchCourseExamSchedules, fetchMyExamBookings]);
+  }, [fetchCourseExamSchedules, fetchMyExamBookings, user]);
 
 
   useEffect(() => { if (course?.id) loadData(course.id); }, [course?.id, loadData]);
 
   const alreadyBooked = useMemo(() => (myBookings?.length || 0) > 0, [myBookings]);
-  const myBooking = useMemo(() => myBookings?.[0] || null, [myBookings]);
 
   const handleBook = async (schedule) => {
     if (!schedule?.id || busy) return;

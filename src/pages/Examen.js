@@ -140,8 +140,12 @@ export default function Examen() {
 
   // Confirm modal
   const [confirm, setConfirm] = useState({ open: false, title: "", message: "", onConfirm: null });
-  const askConfirm = (title, message, onConfirm) => setConfirm({ open: true, title, message, onConfirm });
-  const closeConfirm = () => setConfirm((c) => ({ ...c, open: false, onConfirm: null }));
+  const askConfirm = useCallback((title, message, onConfirm) => {
+    setConfirm({ open: true, title, message, onConfirm });
+  }, []);
+  const closeConfirm = useCallback(() => {
+    setConfirm((c) => ({ ...c, open: false, onConfirm: null }));
+  }, []);
 
   const refreshMySchedule = useCallback(async () => {
     if (!course?.id) return;
@@ -169,6 +173,227 @@ export default function Examen() {
       });
     } catch { }
   }, [course?.id, user?.id, fetchMyExamBookings]);
+  const calificar = useCallback(() => {
+    if (!examen) return null;
+    let puntosTotal = 0, puntosGanados = 0, autoGradables = 0;
+    const detalle = [];
+
+    (examen.preguntas || []).forEach((p) => {
+      const tipo = String(p.tipo_pregunta || p.tipo || "").toLowerCase();
+      const puntos = Number(p.puntos ?? 1) || 1;
+      const ansRaw = answers[p.id];
+      const keyRaw = ensureJSON(p.respuesta_correcta, p.respuesta_correcta ?? null);
+      const hasKey = typeof keyRaw !== "undefined" && keyRaw !== null;
+
+      if (hasKey) { puntosTotal += puntos; autoGradables++; }
+
+      let correcto = null;
+      let comentario = "";
+
+      if (tipo === "seleccion_multiple") {
+        if (!hasKey) { comentario = "Sin clave publicada."; }
+        else {
+          const selected = Array.isArray(ansRaw) ? ansRaw.map(String) : [];
+          const correctIds = Array.isArray(keyRaw?.correctas) ? keyRaw.correctas.map(String) :
+            Array.isArray(keyRaw) ? keyRaw.map(String) :
+              (keyRaw?.id ? [String(keyRaw.id)] : []);
+          const a = [...selected].sort();
+          const b = [...correctIds].sort();
+          correcto = JSON.stringify(a) === JSON.stringify(b);
+        }
+      } else if (tipo === "verdadero_falso") {
+        if (!hasKey) { comentario = "Sin clave publicada."; }
+        else {
+          const expected = String(keyRaw?.respuesta ?? keyRaw).toLowerCase();
+          const given = String(ansRaw ?? "").toLowerCase();
+          correcto = expected && given ? norm(expected) === norm(given) : false;
+        }
+      } else if (tipo === "respuesta_corta") {
+        if (!hasKey) { comentario = "Sin clave publicada."; }
+        else {
+          const expected = String(keyRaw?.respuesta ?? keyRaw);
+          correcto = norm(ansRaw) === norm(expected);
+        }
+      } else if (tipo === "completar") {
+        if (!hasKey) { comentario = "Sin clave publicada."; }
+        else {
+          const expected = Array.isArray(keyRaw?.respuestas) ? keyRaw.respuestas : (Array.isArray(keyRaw) ? keyRaw : []);
+          const given = Array.isArray(ansRaw) ? ansRaw : [];
+          correcto = expected.length === given.length && expected.every((x, i) => norm(x) === norm(given[i]));
+        }
+      } else if (tipo === "ordenamiento") {
+        if (!hasKey) { comentario = "Sin clave publicada."; }
+        else {
+          const expected = Array.isArray(keyRaw?.orden_correcto) ? keyRaw.orden_correcto.map(String) :
+            Array.isArray(keyRaw) ? keyRaw.map(String) : [];
+          const given = Array.isArray(ansRaw) ? ansRaw.map(String) : [];
+          correcto = expected.length > 0 && JSON.stringify(expected) === JSON.stringify(given);
+        }
+      } else if (tipo === "emparejamiento") {
+        if (!hasKey) { comentario = "Sin clave publicada."; }
+        else {
+          const expectedPairs = Array.isArray(keyRaw?.pares_correctos) ? keyRaw.pares_correctos : [];
+          const expectedSet = new Set(expectedPairs.map(p => `${p.a}|${p.b}`));
+          const given = Array.isArray(ansRaw) ? ansRaw : [];
+          const givenSet = new Set(given.map(String));
+          correcto = expectedSet.size > 0 && expectedSet.size === givenSet.size && [...expectedSet].every(x => givenSet.has(x));
+        }
+      } else {
+        correcto = null;
+        comentario = "Calificación automática no disponible.";
+      }
+
+      if (correcto === true) puntosGanados += puntos;
+
+      detalle.push({
+        preguntaId: p.id,
+        puntos: hasKey ? puntos : 0,
+        respuesta: ansRaw ?? null,
+        correcto,
+        explicacion: p.explicacion || comentario,
+      });
+    });
+
+    const porcentaje = puntosTotal > 0 ? Math.round((puntosGanados / puntosTotal) * 10000) / 100 : null;
+    const aprobado = porcentaje !== null ? porcentaje >= (examen.porcentaje_aprobacion || 70) : null;
+    return { puntosGanados, puntosTotal, porcentaje, aprobado, autoGradables, detalle };
+  }, [examen, answers]);
+
+
+  // --------------------- Autosave (mismo shape que NivelTest) ---------------------
+  const buildDraftAndPayload = useCallback(() => {
+    if (!examen?.preguntas?.length) return { draft: {}, index: currentIndex };
+
+    const draft = (examen.preguntas || []).reduce((acc, q) => {
+      const v = sanitizeForSchema(q, answers[q.id]);
+      acc[String(q.id)] = (v === null ? null : v);
+      return acc;
+    }, {});
+
+    return { draft, index: currentIndex };
+  }, [examen?.preguntas, answers, currentIndex]);
+
+  // --------------------- Finalizar (servidor + cliente) ---------------------
+  const finalizeAttempt = useCallback(async (r, auto = false) => {
+    try {
+      if (presentacion?.presentacion_id) {
+        const { draft, index } = buildDraftAndPayload();
+
+        let resp;
+        try {
+          resp = await finishExam(presentacion.presentacion_id, {
+            answers: draft,
+            currentIndex: index,
+            porcentaje_obtenido: r?.porcentaje ?? null,
+            aprobado: r?.aprobado ?? null,
+            motivo: auto ? "timeout" : "envio",
+          });
+        } catch (e) {
+          console.error("❌ ERROR en finishExam:", e);
+
+          const code = e?.code || e?.response?.data?.code;
+          const status = e?.status || e?.response?.status;
+
+          if (!(status === 409 && (code === 'NOT_IN_PROGRESS'))) {
+            throw e;
+          }
+        }
+
+        setPresentacion(prev => {
+          const newState = prev ? ({
+            ...prev,
+            estado: resp?.data?.estado || 'completado',
+            finished: true,
+            fecha_finalizacion: resp?.data?.fecha_finalizacion || new Date().toISOString()
+          }) : prev;
+          return newState;
+        });
+
+        setResumeOffer(null);
+        setWaitingAfterTimeout(false);
+
+        localStorage.setItem(`exam_final:${presentacion.presentacion_id}`, "1");
+        localStorage.removeItem(`exam_prog:${presentacion.presentacion_id}`);
+
+        await refreshMySchedule();
+      }
+    } catch (error) {
+      console.error("💥 ERROR GENERAL en finalizeAttempt:", error);
+
+      if (presentacion?.presentacion_id) {
+        localStorage.setItem(`exam_final:${presentacion.presentacion_id}`, "1");
+      }
+    }
+  }, [presentacion?.presentacion_id, buildDraftAndPayload, finishExam, refreshMySchedule]);
+
+  const flushSave = useCallback(async (force = false) => {
+    try {
+      if (!presentacion?.presentacion_id) return;
+      const { draft, index } = buildDraftAndPayload();
+
+      const fingerprint = JSON.stringify({ draft, index });
+      if (!force && fingerprint === lastSavedRef.current) return;
+
+      await saveExamProgress?.(presentacion.presentacion_id, draft, index);
+      lastSavedRef.current = fingerprint;
+
+      localStorage.setItem(
+        `exam_prog:${presentacion.presentacion_id}`,
+        JSON.stringify({ draft, index, ts: Date.now() })
+      );
+    } catch (e) {
+      const code = e?.code || e?.response?.data?.error || e?.response?.data?.code;
+      const status = e?.status || e?.response?.status;
+      if (status === 403 && (code === 'OUT_OF_TIME')) {
+        setWaitingAfterTimeout(true);
+        if (presentacion?.presentacion_id) {
+          setError("No se pudo finalizar en el servidor. Intenta nuevamente.");
+        }
+        return;
+      }
+      try {
+        const { draft, index } = buildDraftAndPayload();
+        localStorage.setItem(
+          `exam_prog:${presentacion.presentacion_id}`,
+          JSON.stringify({ draft, index, ts: Date.now(), pending: true })
+        );
+      } catch { }
+    }
+  }, [presentacion?.presentacion_id, buildDraftAndPayload, saveExamProgress, setWaitingAfterTimeout, setError]);
+
+
+  const doSubmit = useCallback(async (auto = false) => {
+    if (enviado) {
+      return;
+    }
+
+    const r = calificar();
+
+    if (auto) {
+      await finalizeAttempt(r, true);
+    } else {
+      await flushSave(true);
+      await finalizeAttempt(r, false);
+    }
+
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    setResultado(r);
+    setEnviado(true);
+    clearInterval(timerRef.current);
+
+    if (!auto) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [enviado, calificar, finalizeAttempt, flushSave]);
+
+  const handleSubmit = useCallback((auto = false) => {
+    if (auto) return void doSubmit(true);
+    askConfirm(
+      "Enviar examen",
+      "¿Estás seguro de que deseas enviar ahora tus respuestas? Luego no podrás modificarlas.",
+      () => { closeConfirm(); doSubmit(false); }
+    );
+  }, [doSubmit, askConfirm, closeConfirm]);
 
 
   // --------------------- Cargar curso + mi horario ---------------------
@@ -284,17 +509,22 @@ export default function Examen() {
     return () => { alive = false; };
   }, [course?.id, mySchedule?.horario_id, examId, resumeRunningExamAttempt, finishExam]);
 
+
   // --------------------- Timer de cuenta regresiva ---------------------
   useEffect(() => {
     if (!accesoConcedido || enviado) return;
     timerRef.current = setInterval(() => {
       setTimeLeft(t => {
-        if (t <= 1) { clearInterval(timerRef.current); handleSubmit(true); return 0; }
+        if (t <= 1) {
+          clearInterval(timerRef.current);
+          handleSubmit(true);
+          return 0;
+        }
         return t - 1;
       });
     }, 1000);
     return () => clearInterval(timerRef.current);
-  }, [accesoConcedido, enviado]);
+  }, [accesoConcedido, enviado, handleSubmit]);
 
   const minutosSegundos = useMemo(() => {
     const m = String(Math.floor(timeLeft / 60)).padStart(2, "0");
@@ -304,143 +534,6 @@ export default function Examen() {
 
   // --------------------- Calificación local (adaptada a nuevos tipos) ---------------------
   const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-  const calificar = () => {
-    if (!examen) return null;
-    let puntosTotal = 0, puntosGanados = 0, autoGradables = 0;
-    const detalle = [];
-
-    (examen.preguntas || []).forEach((p) => {
-      const tipo = String(p.tipo_pregunta || p.tipo || "").toLowerCase();
-      const puntos = Number(p.puntos ?? 1) || 1;
-      const ansRaw = answers[p.id];
-      const keyRaw = ensureJSON(p.respuesta_correcta, p.respuesta_correcta ?? null);
-      const hasKey = typeof keyRaw !== "undefined" && keyRaw !== null;
-
-      if (hasKey) { puntosTotal += puntos; autoGradables++; }
-
-      let correcto = null;
-      let comentario = "";
-
-      if (tipo === "seleccion_multiple") {
-        if (!hasKey) { comentario = "Sin clave publicada."; }
-        else {
-          const selected = Array.isArray(ansRaw) ? ansRaw.map(String) : [];
-          const correctIds = Array.isArray(keyRaw?.correctas) ? keyRaw.correctas.map(String) :
-            Array.isArray(keyRaw) ? keyRaw.map(String) :
-              (keyRaw?.id ? [String(keyRaw.id)] : []);
-          const a = [...selected].sort();
-          const b = [...correctIds].sort();
-          correcto = JSON.stringify(a) === JSON.stringify(b);
-        }
-      } else if (tipo === "verdadero_falso") {
-        if (!hasKey) { comentario = "Sin clave publicada."; }
-        else {
-          const expected = String(keyRaw?.respuesta ?? keyRaw).toLowerCase();
-          const given = String(ansRaw ?? "").toLowerCase();
-          correcto = expected && given ? norm(expected) === norm(given) : false;
-        }
-      } else if (tipo === "respuesta_corta") {
-        if (!hasKey) { comentario = "Sin clave publicada."; }
-        else {
-          const expected = String(keyRaw?.respuesta ?? keyRaw);
-          correcto = norm(ansRaw) === norm(expected);
-        }
-      } else if (tipo === "completar") {
-        if (!hasKey) { comentario = "Sin clave publicada."; }
-        else {
-          const expected = Array.isArray(keyRaw?.respuestas) ? keyRaw.respuestas : (Array.isArray(keyRaw) ? keyRaw : []);
-          const given = Array.isArray(ansRaw) ? ansRaw : [];
-          correcto = expected.length === given.length && expected.every((x, i) => norm(x) === norm(given[i]));
-        }
-      } else if (tipo === "ordenamiento") {
-        if (!hasKey) { comentario = "Sin clave publicada."; }
-        else {
-          const expected = Array.isArray(keyRaw?.orden_correcto) ? keyRaw.orden_correcto.map(String) :
-            Array.isArray(keyRaw) ? keyRaw.map(String) : [];
-          const given = Array.isArray(ansRaw) ? ansRaw.map(String) : [];
-          correcto = expected.length > 0 && JSON.stringify(expected) === JSON.stringify(given);
-        }
-      } else if (tipo === "emparejamiento") {
-        if (!hasKey) { comentario = "Sin clave publicada."; }
-        else {
-          const expectedPairs = Array.isArray(keyRaw?.pares_correctos) ? keyRaw.pares_correctos : [];
-          const expectedSet = new Set(expectedPairs.map(p => `${p.a}|${p.b}`));
-          const given = Array.isArray(ansRaw) ? ansRaw : [];
-          const givenSet = new Set(given.map(String));
-          correcto = expectedSet.size > 0 && expectedSet.size === givenSet.size && [...expectedSet].every(x => givenSet.has(x));
-        }
-      } else {
-        correcto = null;
-        comentario = "Calificación automática no disponible.";
-      }
-
-      if (correcto === true) puntosGanados += puntos;
-
-      detalle.push({
-        preguntaId: p.id,
-        puntos: hasKey ? puntos : 0,
-        respuesta: ansRaw ?? null,
-        correcto,
-        explicacion: p.explicacion || comentario,
-      });
-    });
-
-    const porcentaje = puntosTotal > 0 ? Math.round((puntosGanados / puntosTotal) * 10000) / 100 : null;
-    const aprobado = porcentaje !== null ? porcentaje >= (examen.porcentaje_aprobacion || 70) : null;
-    return { puntosGanados, puntosTotal, porcentaje, aprobado, autoGradables, detalle };
-  };
-
-  // --------------------- Autosave (mismo shape que NivelTest) ---------------------
-  const buildDraftAndPayload = useCallback(() => {
-    if (!examen?.preguntas?.length) return { draft: {}, index: currentIndex };
-
-    const draft = (examen.preguntas || []).reduce((acc, q) => {
-      const v = sanitizeForSchema(q, answers[q.id]);
-      acc[String(q.id)] = (v === null ? null : v);
-      return acc;
-    }, {});
-
-    return { draft, index: currentIndex };
-  }, [examen?.preguntas, answers, currentIndex]);
-
-  const flushSave = async (force = false) => {
-    try {
-      if (!presentacion?.presentacion_id) return;
-      const { draft, index } = buildDraftAndPayload();
-
-      // Evita saves redundantes
-      const fingerprint = JSON.stringify({ draft, index });
-      if (!force && fingerprint === lastSavedRef.current) return;
-
-      // API conforme a backend
-      await saveExamProgress?.(presentacion.presentacion_id, draft, index);
-      lastSavedRef.current = fingerprint;
-
-      localStorage.setItem(
-        `exam_prog:${presentacion.presentacion_id}`,
-        JSON.stringify({ draft, index, ts: Date.now() })
-      );
-    } catch (e) {
-      // Si el backend ya marcó OUT_OF_TIME, no sigas insistiendo
-      const code = e?.code || e?.response?.data?.error || e?.response?.data?.code;
-      const status = e?.status || e?.response?.status;
-      if (status === 403 && (code === 'OUT_OF_TIME')) {
-        setWaitingAfterTimeout(true);
-        if (presentacion?.presentacion_id) {
-          setError("No se pudo finalizar en el servidor. Intenta nuevamente.");
-        }
-        return; // Importante: salimos
-      }
-      // Fallback local si fue otro error
-      try {
-        const { draft, index } = buildDraftAndPayload();
-        localStorage.setItem(
-          `exam_prog:${presentacion.presentacion_id}`,
-          JSON.stringify({ draft, index, ts: Date.now(), pending: true })
-        );
-      } catch { }
-    }
-  };
 
   const queueSave = () => {
     if (!accesoConcedido || enviado || timeLeft <= 0) return;
@@ -474,108 +567,12 @@ export default function Examen() {
   const nextQuestion = () => goTo(currentIndex + 1);
   const prevQuestion = () => goTo(currentIndex - 1);
 
-  // --------------------- Finalizar (servidor + cliente) ---------------------
-  const finalizeAttempt = async (r, auto = false) => {
-
-    try {
-      if (presentacion?.presentacion_id) {
-
-        const { draft, index } = buildDraftAndPayload();
-
-        let resp;
-        try {
-
-          resp = await finishExam(presentacion.presentacion_id, {
-            answers: draft,
-            currentIndex: index,
-            porcentaje_obtenido: r?.porcentaje ?? null,
-            aprobado: r?.aprobado ?? null,
-            motivo: auto ? "timeout" : "envio",
-          });
-
-
-        } catch (e) {
-          console.error("❌ ERROR en finishExam:", e);
-
-          const code = e?.code || e?.response?.data?.code;
-          const status = e?.status || e?.response?.status;
-
-          if (!(status === 409 && (code === 'NOT_IN_PROGRESS'))) {
-            throw e;
-          } else {
-          }
-        }
-
-        // Forzar estado local a "completado" y limpiar UI relacionada
-        setPresentacion(prev => {
-          const newState = prev ? ({
-            ...prev,
-            estado: resp?.data?.estado || 'completado',
-            finished: true,
-            fecha_finalizacion: resp?.data?.fecha_finalizacion || new Date().toISOString()
-          }) : prev;
-          return newState;
-        });
-
-        setResumeOffer(null);
-        setWaitingAfterTimeout(false);
-
-        localStorage.setItem(`exam_final:${presentacion.presentacion_id}`, "1");
-        localStorage.removeItem(`exam_prog:${presentacion.presentacion_id}`);
-
-        // refrescar tarjeta del horario para que deje de mostrar "en progreso"
-        await refreshMySchedule();
-
-
-      } else {
-      }
-    } catch (error) {
-      console.error("💥 ERROR GENERAL en finalizeAttempt:", error);
-
-      if (presentacion?.presentacion_id) {
-        localStorage.setItem(`exam_final:${presentacion.presentacion_id}`, "1");
-      }
-    }
-  };
-
 
 
   // --------------------- Enviar ---------------------
-  const doSubmit = async (auto = false) => {
-
-    if (enviado) {
-      return;
-    }
-
-    const r = calificar();
 
 
-    if (auto) {
-      await finalizeAttempt(r, true);
-    } else {
-      await flushSave(true);
-      await finalizeAttempt(r, false);
-    }
 
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    setResultado(r);
-    setEnviado(true);
-    clearInterval(timerRef.current);
-
-    if (!auto) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-  };
-
-  const handleSubmit = (auto = false) => {
-    if (auto) return void doSubmit(true);
-    askConfirm(
-      "Enviar examen",
-      "¿Estás seguro de que deseas enviar ahora tus respuestas? Luego no podrás modificarlas.",
-      () => { closeConfirm(); doSubmit(false); }
-    );
-  };
 
   // --------------------- Cerrar pestaña -> save rápido ---------------------
   useEffect(() => {
@@ -811,7 +808,7 @@ export default function Examen() {
     const parseYmd = (s) => {
       const iso = String(s).match(/(\d{4})-(\d{2})-(\d{2})/);
       if (iso) return { y: +iso[1], m: +iso[2], d: +iso[3] };
-      const dmy = String(s).match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
+      const dmy = String(s).match(/(\d{2})[/-](\d{2})[/-](\d{4})/);
       if (dmy) return { y: +dmy[3], m: +dmy[2], d: +dmy[1] };
       return null;
     };
@@ -851,7 +848,7 @@ export default function Examen() {
     };
   }, [accesoConcedido, examen, waitingAfterTimeout, enviado]);
 
-  
+
   // --------------------- UI ---------------------
   const timePct = totalSeconds > 0 ? Math.max(0, Math.min(100, Math.round((timeLeft / totalSeconds) * 100))) : 0;
   const totalQuestions = examen?.preguntas?.length || 0;

@@ -421,7 +421,7 @@ export const FuncionProvider = ({ children }) => {
       console.error('Error obteniendo estructura:', error);
       throw error;
     }
-  }, []);
+  }, [computeAggregateCourseProgress]);
 
 
   useEffect(() => {
@@ -434,7 +434,9 @@ export const FuncionProvider = ({ children }) => {
     });
   }, [studentProgress, courseStructureCache, computeAggregateCourseProgress]);
 
-  const getCourseProgress = (courseId) => courseProgressMap?.[courseId] ?? 0;
+  const getCourseProgress = useCallback((courseId) => {
+    return courseProgressMap?.[courseId] ?? 0;
+  }, [courseProgressMap]);
 
   const resolveStudentCourseByCode = useCallback(async (codigo) => {
     // 1) base desde el service (lista de cursos del estudiante)
@@ -473,7 +475,7 @@ export const FuncionProvider = ({ children }) => {
       progreso_global: toNum(progress, 0),
       completado
     };
-  }, [funcionService, getCourseStructureStudent, getCourseProgress]);
+  }, [getCourseStructureStudent, getCourseProgress]);
 
   const refreshCourseProgress = async (courseId) => {
     const struct = courseStructureCache[courseId];
