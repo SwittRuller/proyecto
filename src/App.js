@@ -113,7 +113,7 @@ const App = () => {
         <FuncionProvider>
           <CourseStructureProvider>
             <div className="app">
-              <Header />
+              <div id="chrome-header"><Header /></div>      {/* <-- agregar envoltorio */}
               <Routes>
                 <Route path="/login" element={<Login />} />
 
@@ -236,8 +236,7 @@ const App = () => {
                   }
                 />
               </Routes>
-
-              <Footer />
+              <div id="chrome-footer"><Footer /></div>      {/* <-- agregar envoltorio */}
               <SessionExpiryModal />
             </div>
           </CourseStructureProvider>

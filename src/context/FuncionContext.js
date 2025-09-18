@@ -20,9 +20,34 @@ export const FuncionProvider = ({ children }) => {
   const [studentStreak, setStudentStreak] = useState(null);
   const [progressLoading, setProgressLoading] = useState(false);
   const [taskSubmissions, setTaskSubmissions] = useState({});
-  const resolveStudentCourseByCode = (codigo) => funcionService.resolveStudentCourseByCode(codigo);
+  const [courseStructureCache, setCourseStructureCache] = useState({});   // { [courseId]: structure[] }
+  const [courseProgressMap, setCourseProgressMap] = useState({});
+
 
   // === FUNCIONES EXISTENTES ===
+
+
+  const toNum = (v, d = 0) => {
+    const n = typeof v === 'string' ? parseFloat(v) : Number(v);
+    return Number.isFinite(n) ? n : d;
+  };
+
+  // Calcula y guarda el % global del curso (promedio de los niveles)
+  const computeAggregateCourseProgress = useCallback((courseId, structure, progressArrOrMap) => {
+    const progressMap = Array.isArray(progressArrOrMap)
+      ? progressArrOrMap.reduce((acc, p) => { acc[p.estructura_id] = p; return acc; }, {})
+      : (progressArrOrMap || {});
+    const levels = Array.isArray(structure) ? structure : [];
+    if (!levels.length) {
+      setCourseProgressMap(prev => ({ ...prev, [courseId]: 0 }));
+      return 0;
+    }
+    const sum = levels.reduce((acc, lvl) => acc + toNum(progressMap[lvl.id]?.porcentaje_completado || 0, 0), 0);
+    const avg = sum / levels.length;
+    const value = Math.round(toNum(avg, 0));
+    setCourseProgressMap(prev => ({ ...prev, [courseId]: value }));
+    return value;
+  }, []);
 
   // Admin: todos los cursos
   const fetchCourses = useCallback(async (params) => {
@@ -377,23 +402,92 @@ export const FuncionProvider = ({ children }) => {
   const getCourseStructureStudent = useCallback(async (courseId, includeProgress = true) => {
     try {
       const result = await funcionService.getCourseStructureStudent(courseId);
-      // Actualizar estado local de progreso si viene
+
+      // Cachear estructura para futuros recálculos
+      setCourseStructureCache(prev => ({ ...prev, [courseId]: result.structure || [] }));
+
+      // Actualizar progreso por elemento (mapa local)
       if (includeProgress && result.progress) {
         const progressMap = {};
-        result.progress.forEach(p => {
-          progressMap[p.estructura_id] = p;
-        });
-        setStudentProgress(prev => ({
-          ...prev,
-          [courseId]: progressMap
-        }));
+        result.progress.forEach(p => { progressMap[p.estructura_id] = p; });
+        setStudentProgress(prev => ({ ...prev, [courseId]: progressMap }));
+
+        // Calcular y guardar progreso GLOBAL del curso
+        computeAggregateCourseProgress(courseId, result.structure || [], result.progress);
       }
+
       return result;
     } catch (error) {
       console.error('Error obteniendo estructura:', error);
       throw error;
     }
   }, []);
+
+
+  useEffect(() => {
+    // Recalcula el % global de cada curso cuando cambia cualquier progreso o estructura cacheada
+    Object.keys(courseStructureCache).forEach(courseId => {
+      const struct = courseStructureCache[courseId];
+      const map = studentProgress[courseId] || {};
+      // map es { [estructura_id]: {...} }, lo convertimos a array para el helper:
+      computeAggregateCourseProgress(courseId, struct, Object.values(map));
+    });
+  }, [studentProgress, courseStructureCache, computeAggregateCourseProgress]);
+
+  const getCourseProgress = (courseId) => courseProgressMap?.[courseId] ?? 0;
+
+  const resolveStudentCourseByCode = useCallback(async (codigo) => {
+    // 1) base desde el service (lista de cursos del estudiante)
+    const base = await funcionService.resolveStudentCourseByCode(codigo);
+    if (!base) return null;
+
+    // 2) detalles del curso para obtener el umbral (varía de nombre en tu BD)
+    let details = {};
+    try { details = await funcionService.getCourse(base.id); } catch { }
+
+    const thresholdRaw =
+      details?.porcentaje_minimo_examen ??
+      details?.porcentaje_minimo_aprobacion ??
+      details?.minimo_aprobacion ??
+      null;
+
+    const threshold = Number.isFinite(Number(thresholdRaw)) ? Number(thresholdRaw) : 100;
+
+    // 3) progreso global actual (si no lo tenemos, intenta hidratarlo)
+    let progress = getCourseProgress ? getCourseProgress(base.id) : 0;
+
+    // Si aún no hay progreso cacheado para este curso, hidrátalo rápido
+    if (!progress || progress === 0) {
+      try { await getCourseStructureStudent(base.id, true); } catch { }
+      progress = getCourseProgress ? getCourseProgress(base.id) : progress;
+    }
+
+    // 4) regla de completitud: ya aprobado en backend O cumple umbral de progreso
+    const meets = toNum(progress, 0) >= toNum(threshold, 100);
+    const completado = base.completado === true || meets;
+
+    // 5) devuelve objeto enriquecido
+    return {
+      ...base,
+      porcentaje_minimo_examen: threshold,
+      progreso_global: toNum(progress, 0),
+      completado
+    };
+  }, [funcionService, getCourseStructureStudent, getCourseProgress]);
+
+  const refreshCourseProgress = async (courseId) => {
+    const struct = courseStructureCache[courseId];
+    if (!struct) return 0;
+    const map = studentProgress[courseId] || {};
+    return computeAggregateCourseProgress(courseId, struct, Object.values(map));
+  };
+
+  // (opcional) promedio global entre todos los cursos con cache
+  const getOverallProgress = () => {
+    const vals = Object.values(courseProgressMap || {});
+    if (!vals.length) return 0;
+    return Math.round(vals.reduce((a, b) => a + toNum(b, 0), 0) / vals.length);
+  };
 
   // === EFECTO PARA CARGAR DATOS INICIALES ===
   useEffect(() => {
@@ -511,9 +605,13 @@ export const FuncionProvider = ({ children }) => {
       // Limpiar progreso local para este curso
       if (result.success) {
         setStudentProgress(prev => {
-          const updated = { ...prev };
-          delete updated[courseId];
-          return updated;
+          const updated = { ...prev }; delete updated[courseId]; return updated;
+        });
+        setCourseProgressMap(prev => {
+          const updated = { ...prev }; delete updated[courseId]; return updated;
+        });
+        setCourseStructureCache(prev => {
+          const updated = { ...prev }; delete updated[courseId]; return updated;
         });
       }
 
@@ -701,8 +799,9 @@ export const FuncionProvider = ({ children }) => {
     setStudentProgress({});
     setUTMCoins(null);
     setStudentStreak(null);
+    setCourseProgressMap({});
+    setCourseStructureCache({});
   };
-
   // Inicializar datos del estudiante (al hacer login)
   const initializeStudentData = useCallback(async () => {
     try {
@@ -886,6 +985,11 @@ export const FuncionProvider = ({ children }) => {
 
   return (
     <FuncionContext.Provider value={{
+      toNum,
+      courseProgressMap,
+      getCourseProgress,
+      refreshCourseProgress,
+      getOverallProgress,
       deleteLevelTestRef,
       createLevelTestRef,
       fetchExamSchedulesByCourse,

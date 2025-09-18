@@ -94,14 +94,13 @@ const NivelTest = () => {
   const progressPct = total ? Math.round((answeredCount / total) * 100) : 0;
 
   const normalizeResult = (res = {}) => {
-    const porcentaje = Number(
-      res.porcentaje_obtenido ?? res.puntaje ?? res.porcentaje ?? 0
-    );
+    const porcentaje = Number(res.porcentaje_obtenido ?? res.puntaje ?? res.porcentaje ?? 0);
     return {
       porcentaje,
       aprobado: !!res.aprobado,
       puntuacion_obtenida: Number(res.puntuacion_obtenida ?? 0),
       puntuacion_maxima: Number(res.puntuacion_maxima ?? 0),
+      respuestas_correctas: Number(res.respuestas_correctas ?? NaN), // 👈 nuevo
       tiempo_empleado_segundos: Number(res.tiempo_empleado_segundos ?? 0),
       intento_ordinal: Number(res.intento_ordinal ?? 1),
       eligible_coins: !!(res.eligible_coins ?? false),
@@ -117,6 +116,29 @@ const NivelTest = () => {
       const data = await getPresentationQuestions(presentacionId);
       setMeta(data.presentacion);
 
+
+      // ▶️ Si el intento ya terminó, mostrar directamente el resultado y salir
+      if (data.presentacion?.estado && data.presentacion.estado !== 'en_progreso') {
+        const resultFromMeta = normalizeResult({
+          // el normalizador que ya tienes espera snake_case, así que mapeamos:
+          porcentaje_obtenido: data.presentacion.porcentajeObtenido,
+          puntuacion_obtenida: data.presentacion.puntuacionObtenida,
+          puntuacion_maxima: data.presentacion.puntuacionMaxima,
+          aprobado: data.presentacion.aprobado,
+          tiempo_empleado_segundos: data.presentacion.tiempoEmpleadoSeg,
+          intento_ordinal: data.presentacion.intentoOrdinal,
+          // opcionales (si algún día los incluye tu backend en este GET):
+          eligible_coins: data.presentacion.eligibleCoins ?? false,
+          utmcoins_awarded: data.presentacion.utmcoinsAwarded ?? 0,
+          premio_utm: data.presentacion.premioUTM ?? data.presentacion.utmcoinsPremio ?? 0,
+        });
+
+        setResultado(resultFromMeta);
+        setPreguntas([]);     // no hay preguntas que mostrar
+        setRespuestas({});    // limpia cualquier draft
+        setSecondsLeft(null); // evita que corra el countdown / auto-finish
+        return;               // el finally de abajo hará setLoading(false)
+      }
       // --- Tiempo desde servidor (NO reiniciar el contador)
       const dl = data.presentacion?.deadlineAt || data.presentacion?.fecha_limite;
       const nowSrv = data.presentacion?.serverNow;
@@ -365,6 +387,16 @@ const NivelTest = () => {
       return clean.length ? clean : null;
     }
 
+    if (t === 'seleccion_simple' || t === 'single_choice' || t === 'multiple_choice') {
+      // si el renderer guardó array (por usar el mismo componente), toma el primero
+      if (Array.isArray(raw)) {
+        const s = (raw[0] ?? '').toString().trim();
+        return s || null;
+      }
+      const s = String(raw).trim();
+      return s || null;
+    }
+
     const s = String(raw).trim();
     return s || null;
   };
@@ -397,11 +429,6 @@ const NivelTest = () => {
             <div><b>{Math.floor((resultado.tiempo_empleado_segundos || 0) / 60)}m {Math.floor((resultado.tiempo_empleado_segundos || 0) % 60)}s</b><span>Tiempo</span></div>
             <div><b className={resultado.aprobado ? "ok" : "fail"}>{resultado.aprobado ? "Aprobado" : "No aprobado"}</b><span>Estado</span></div>
             <div><b>{resultado.intento_ordinal}</b><span>Intento</span></div>
-            <div>
-              <b>{(resultado.eligible_coins || (resultado.utmcoins_awarded > 0)) ? 'Sí' : 'No'}</b>
-              <span>Elegible UTMCoins</span>
-            </div>
-            <div><b>{resultado.utmcoins_awarded}</b><span>UTMCoins ganadas</span></div>
           </div>
           <button className="btn" onClick={() => navigate(`/curso/${codigoCurso}`)}>Volver al curso</button>
         </div>

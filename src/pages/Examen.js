@@ -5,7 +5,15 @@ import { useFuncion } from "../context/FuncionContext";
 import { useAuth } from "../context/AuthContext";
 import PreguntaExamTestRenderer from "./tareas/renderers/PreguntaExamTestRenderer";
 
-const fmtDate = (d) => { try { const [y, m, da] = String(d).split("-"); return `${da}/${m}/${y}`; } catch { return d; } };
+const fmtDate = (d) => {
+  try {
+    const onlyDate = String(d).slice(0, 10); // <-- evita "T00:00:00Z"
+    const [y, m, da] = onlyDate.split("-");
+    return `${da}/${m}/${y}`;
+  } catch {
+    return String(d);
+  }
+};
 const fmtTime = (t) => String(t).slice(0, 5);
 
 // ===== Helpers de shape/normalización (idénticos a NivelTest donde aplica)
@@ -26,9 +34,8 @@ const sanitizeForSchema = (q, raw) => {
   }
 
   if (t === "verdadero_falso") {
-    const s = String(raw).trim(); // esperamos ids string, ej "verdadero"/"falso" o id de opción
+    const s = String(raw).trim();
     return s || null;
-    // si tu backend espera booleanos, adapta aquí (p.ej. return s === "verdadero")
   }
 
   if (t === "respuesta_corta") {
@@ -58,7 +65,32 @@ const sanitizeForSchema = (q, raw) => {
   return s || null;
 };
 
-const parseJSON = (v, def = null) => { try { return typeof v === "string" ? JSON.parse(v) : (v ?? def); } catch { return def; } };
+
+/// ===== Clave canónica para dedupe =====
+const canonicalKey = (q) => {
+  // 1) Si vienen fuente+fuente_id desde el backend (includeOrigin=true), usar eso SIEMPRE
+  if (q?.fuente && q?.fuente_id != null) return `${q.fuente}:${q.fuente_id}`;
+
+  // 2) Si el id es "sp:123:1" o "jip:45:2", recortar el sufijo ":algo"
+  const sid = String(q?.id ?? "");
+  const m = sid.match(/^([a-z]+:\d+)(?::\d+)?$/i);
+  if (m) return m[1];
+
+  // 3) Fallback: usar el id tal cual (string)
+  return sid || "";
+};
+
+const dedupeByCanonicalKey = (arr) => {
+  const seen = new Set();
+  const out = [];
+  for (const q of (arr || [])) {
+    const key = canonicalKey(q);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.push(q);
+  }
+  return out;
+};
 
 // ======================== Componente principal ========================
 export default function Examen() {
@@ -104,11 +136,40 @@ export default function Examen() {
   const timerRef = useRef(null);
   const saveTimer = useRef(null);
   const lastSavedRef = useRef(""); // fingerprint para evitar saves redundantes
+  const [waitingAfterTimeout, setWaitingAfterTimeout] = useState(false);
 
   // Confirm modal
   const [confirm, setConfirm] = useState({ open: false, title: "", message: "", onConfirm: null });
   const askConfirm = (title, message, onConfirm) => setConfirm({ open: true, title, message, onConfirm });
   const closeConfirm = () => setConfirm((c) => ({ ...c, open: false, onConfirm: null }));
+
+  const refreshMySchedule = useCallback(async () => {
+    if (!course?.id) return;
+    try {
+      const mine = await fetchMyExamBookings?.({ curso_id: Number(course.id), upcoming: true, user_id: user?.id });
+      const list = Array.isArray(mine?.bookings) ? mine.bookings : (mine?.items || []);
+      const b = list[0] || null;
+      if (!b) return;
+
+      setMySchedule({
+        horario_id: b.horario_id ?? b.horario_examen_id ?? b.horario_id,
+        fecha_examen: b.fecha_examen,
+        hora_inicio: b.hora_inicio,
+        hora_fin: b.hora_fin,
+        presentacion: {
+          id: b.presentacion_id ?? null,
+          estado: b.presentacion_estado ?? null,
+          examen_id: b.presentacion_examen_id ?? null,
+          porcentaje: b.porcentaje_obtenido ?? null,
+          aprobado: b.aprobado ?? null,
+          fecha_finalizacion: b.presentacion_fecha_finalizacion ?? null,
+          remaining_seconds: b.presentacion_remaining_seconds ?? null,
+          completada: !!b.presentacion_completada
+        }
+      });
+    } catch { }
+  }, [course?.id, user?.id, fetchMyExamBookings]);
+
 
   // --------------------- Cargar curso + mi horario ---------------------
   useEffect(() => {
@@ -185,9 +246,29 @@ export default function Examen() {
         );
         if (!alive) return;
         if (running && running.presentacion_id) {
-          const isFinishedServer = (String(running.estado || "").toLowerCase() === "completado" || String(running.estado || "").toLowerCase() === "abandonado") || running.finished === true;
+          const isFinishedServer =
+            (String(running.estado || "").toLowerCase() === "completado" ||
+              String(running.estado || "").toLowerCase() === "abandonado") ||
+            running.finished === true;
+
           const noTimeLeft = Number(running.remaining_seconds || 0) <= 0;
           const finishedLocal = !!localStorage.getItem(`exam_final:${running.presentacion_id}`);
+
+          if (noTimeLeft && !isFinishedServer && !finishedLocal) {
+            // Mostrar tarjeta de "enviado y en revisión"
+            setWaitingAfterTimeout(true);
+            setPresentacion(running);
+            setResumeOffer(null);
+
+            // Intento silencioso de cierre en backend (no romper si falla)
+            try {
+              await finishExam?.(running.presentacion_id, { answers: {}, currentIndex: 0, motivo: "timeout" });
+              localStorage.setItem(`exam_final:${running.presentacion_id}`, "1");
+            } catch { }
+
+            return; // no ofrezcas reanudar ni nada más
+          }
+
           if (!isFinishedServer && !noTimeLeft && !finishedLocal) {
             setResumeOffer(running);
           } else {
@@ -201,7 +282,7 @@ export default function Examen() {
       }
     })();
     return () => { alive = false; };
-  }, [course?.id, mySchedule?.horario_id, examId, resumeRunningExamAttempt]);
+  }, [course?.id, mySchedule?.horario_id, examId, resumeRunningExamAttempt, finishExam]);
 
   // --------------------- Timer de cuenta regresiva ---------------------
   useEffect(() => {
@@ -232,7 +313,7 @@ export default function Examen() {
       const tipo = String(p.tipo_pregunta || p.tipo || "").toLowerCase();
       const puntos = Number(p.puntos ?? 1) || 1;
       const ansRaw = answers[p.id];
-      const keyRaw = ensureJSON(p.respuesta_correcta, p.respuesta_correcta ?? null); // puede venir como objeto o JSON
+      const keyRaw = ensureJSON(p.respuesta_correcta, p.respuesta_correcta ?? null);
       const hasKey = typeof keyRaw !== "undefined" && keyRaw !== null;
 
       if (hasKey) { puntosTotal += puntos; autoGradables++; }
@@ -311,42 +392,58 @@ export default function Examen() {
 
   // --------------------- Autosave (mismo shape que NivelTest) ---------------------
   const buildDraftAndPayload = useCallback(() => {
-    if (!examen?.preguntas?.length) return { draft: {}, payloadArray: [], index: currentIndex };
+    if (!examen?.preguntas?.length) return { draft: {}, index: currentIndex };
+
     const draft = (examen.preguntas || []).reduce((acc, q) => {
       const v = sanitizeForSchema(q, answers[q.id]);
       acc[String(q.id)] = (v === null ? null : v);
       return acc;
     }, {});
-    const payloadArray = Object.entries(draft).map(([preguntaId, v]) =>
-      v == null ? { preguntaId: String(preguntaId) } : { preguntaId: String(preguntaId), respuesta: v }
-    );
-    return { draft, payloadArray, index: currentIndex };
+
+    return { draft, index: currentIndex };
   }, [examen?.preguntas, answers, currentIndex]);
 
   const flushSave = async (force = false) => {
     try {
       if (!presentacion?.presentacion_id) return;
-      const { draft, payloadArray, index } = buildDraftAndPayload();
+      const { draft, index } = buildDraftAndPayload();
+
+      // Evita saves redundantes
       const fingerprint = JSON.stringify({ draft, index });
       if (!force && fingerprint === lastSavedRef.current) return;
 
-      // intentamos API con shape array + índice (como NivelTest). Los args extra se ignoran si no aplica.
-      await saveExamProgress?.(presentacion.presentacion_id, payloadArray, index);
+      // API conforme a backend
+      await saveExamProgress?.(presentacion.presentacion_id, draft, index);
       lastSavedRef.current = fingerprint;
 
-      // guarda copia local (y compat con formato antiguo)
-      localStorage.setItem(`exam_prog:${presentacion.presentacion_id}`, JSON.stringify({ draft, index, ts: Date.now() }));
+      localStorage.setItem(
+        `exam_prog:${presentacion.presentacion_id}`,
+        JSON.stringify({ draft, index, ts: Date.now() })
+      );
     } catch (e) {
-      // fallback local
+      // Si el backend ya marcó OUT_OF_TIME, no sigas insistiendo
+      const code = e?.code || e?.response?.data?.error || e?.response?.data?.code;
+      const status = e?.status || e?.response?.status;
+      if (status === 403 && (code === 'OUT_OF_TIME')) {
+        setWaitingAfterTimeout(true);
+        if (presentacion?.presentacion_id) {
+          setError("No se pudo finalizar en el servidor. Intenta nuevamente.");
+        }
+        return; // Importante: salimos
+      }
+      // Fallback local si fue otro error
       try {
         const { draft, index } = buildDraftAndPayload();
-        localStorage.setItem(`exam_prog:${presentacion.presentacion_id}`, JSON.stringify({ draft, index, ts: Date.now(), pending: true }));
+        localStorage.setItem(
+          `exam_prog:${presentacion.presentacion_id}`,
+          JSON.stringify({ draft, index, ts: Date.now(), pending: true })
+        );
       } catch { }
     }
   };
 
   const queueSave = () => {
-    if (!accesoConcedido || enviado) return;
+    if (!accesoConcedido || enviado || timeLeft <= 0) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => flushSave(false), 600);
   };
@@ -379,40 +476,96 @@ export default function Examen() {
 
   // --------------------- Finalizar (servidor + cliente) ---------------------
   const finalizeAttempt = async (r, auto = false) => {
+
     try {
       if (presentacion?.presentacion_id) {
-        const { payloadArray, index } = buildDraftAndPayload();
-        if (typeof finishExam === "function") {
-          await finishExam(presentacion.presentacion_id, {
-            respuestas: payloadArray, // <-- shape alineado con NivelTest
-            index,
+
+        const { draft, index } = buildDraftAndPayload();
+
+        let resp;
+        try {
+
+          resp = await finishExam(presentacion.presentacion_id, {
+            answers: draft,
+            currentIndex: index,
             porcentaje_obtenido: r?.porcentaje ?? null,
             aprobado: r?.aprobado ?? null,
-            motivo: auto ? "timeout" : "envio"
+            motivo: auto ? "timeout" : "envio",
           });
-        } else {
-          await saveExamProgress?.(presentacion.presentacion_id, payloadArray, index);
+
+
+        } catch (e) {
+          console.error("❌ ERROR en finishExam:", e);
+
+          const code = e?.code || e?.response?.data?.code;
+          const status = e?.status || e?.response?.status;
+
+          if (!(status === 409 && (code === 'NOT_IN_PROGRESS'))) {
+            throw e;
+          } else {
+          }
         }
+
+        // Forzar estado local a "completado" y limpiar UI relacionada
+        setPresentacion(prev => {
+          const newState = prev ? ({
+            ...prev,
+            estado: resp?.data?.estado || 'completado',
+            finished: true,
+            fecha_finalizacion: resp?.data?.fecha_finalizacion || new Date().toISOString()
+          }) : prev;
+          return newState;
+        });
+
+        setResumeOffer(null);
+        setWaitingAfterTimeout(false);
+
         localStorage.setItem(`exam_final:${presentacion.presentacion_id}`, "1");
         localStorage.removeItem(`exam_prog:${presentacion.presentacion_id}`);
+
+        // refrescar tarjeta del horario para que deje de mostrar "en progreso"
+        await refreshMySchedule();
+
+
+      } else {
       }
-    } catch {
+    } catch (error) {
+      console.error("💥 ERROR GENERAL en finalizeAttempt:", error);
+
       if (presentacion?.presentacion_id) {
         localStorage.setItem(`exam_final:${presentacion.presentacion_id}`, "1");
       }
     }
   };
 
+
+
   // --------------------- Enviar ---------------------
   const doSubmit = async (auto = false) => {
-    if (enviado) return;
-    const r = calificar(); // cálculo local antes de cerrar
-    await flushSave(true);
-    await finalizeAttempt(r, auto);
+
+    if (enviado) {
+      return;
+    }
+
+    const r = calificar();
+
+
+    if (auto) {
+      await finalizeAttempt(r, true);
+    } else {
+      await flushSave(true);
+      await finalizeAttempt(r, false);
+    }
+
+    if (saveTimer.current) clearTimeout(saveTimer.current);
     setResultado(r);
     setEnviado(true);
     clearInterval(timerRef.current);
-    if (!auto) window.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (!auto) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
   };
 
   const handleSubmit = (auto = false) => {
@@ -429,17 +582,23 @@ export default function Examen() {
     const onUnload = () => {
       if (!presentacion?.presentacion_id || enviado) return;
       try {
-        const { payloadArray, index } = buildDraftAndPayload();
-        navigator.sendBeacon?.(
-          `/api/exams/presentations/${presentacion.presentacion_id}/save-progress`,
-          new Blob([JSON.stringify({ respuestas: payloadArray, index })], { type: "application/json" })
-        );
+        const { draft, index } = buildDraftAndPayload();
+        const body = JSON.stringify({ answers: draft, currentIndex: index });
+        const url = `/api/exams/presentations/${presentacion.presentacion_id}/save-progress`;
+
+        let sent = false;
+        if (navigator.sendBeacon) {
+          sent = navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
+        }
+        // Fallback: intenta vía tu función (puede no completar por el cierre, pero mejor que nada)
+        if (!sent) {
+          try { saveExamProgress?.(presentacion.presentacion_id, draft, index); } catch { }
+        }
       } catch { }
     };
     window.addEventListener("beforeunload", onUnload);
     return () => window.removeEventListener("beforeunload", onUnload);
-  }, [presentacion?.presentacion_id, enviado, buildDraftAndPayload]);
-
+  }, [presentacion?.presentacion_id, enviado, buildDraftAndPayload, saveExamProgress]);
   // --------------------- Reanudar ---------------------
   const handleAcceptResume = async () => {
     if (!resumeOffer?.presentacion_id) return;
@@ -454,7 +613,12 @@ export default function Examen() {
 
       const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: false });
       if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen");
-      const examMerged = { ...(data.exam || {}), preguntas: data.questions || [] };
+      const rawQs = data.questions || [];
+      const uniqQs = dedupeByCanonicalKey(rawQs);
+      if (uniqQs.length !== rawQs.length) {
+        console.debug(`[Examen] dedupe: ${rawQs.length - uniqQs.length} pregunta(s) duplicada(s) removida(s).`);
+      }
+      const examMerged = { ...(data.exam || {}), preguntas: uniqQs };
       setExamen(examMerged);
 
       // restaurar respuestas: soporta progreso del server y el local viejo
@@ -468,13 +632,24 @@ export default function Examen() {
           if (Number.isInteger(local.index)) restoredIndex = local.index;
         } else if (progress.answers) {
           // compat antiguo: convertir answers plano a draft
-          restoredDraft = Object.fromEntries(Object.entries(progress.answers).map(([k,v]) => [String(k), v]));
+          restoredDraft = Object.fromEntries(Object.entries(progress.answers).map(([k, v]) => [String(k), v]));
         }
-      } catch {}
+      } catch { }
 
-      // convertir draft al estado answers (mismo shape)
-      setAnswers(restoredDraft);
-      setCurrentIndex(restoredIndex);
+      // convertir draft al estado answers (mismo shape) + podar huérfanas
+      try {
+        const allowedIds = new Set(
+          uniqQs.map(q => String(q?.id ?? q?.pregunta_id ?? q?.source_question_id ?? q?.question_id))
+        );
+        const prunedDraft = Object.fromEntries(
+          Object.entries(restoredDraft || {}).filter(([k]) => allowedIds.has(String(k)))
+        );
+        setAnswers(prunedDraft);
+      } catch {
+        setAnswers(restoredDraft);
+      }
+      const safeIndex = Math.min(Math.max(0, restoredIndex || 0), Math.max(0, uniqQs.length - 1));
+      setCurrentIndex(safeIndex);
 
       setPresentacion(resumeOffer);
       setEnviado(false); setResultado(null);
@@ -493,6 +668,17 @@ export default function Examen() {
     }
   };
 
+  useEffect(() => {
+    if (!examen?.preguntas) return;
+    const freq = {};
+    for (const q of examen.preguntas) {
+      const k = canonicalKey(q);
+      freq[k] = (freq[k] || 0) + 1;
+    }
+    const dups = Object.entries(freq).filter(([, n]) => n > 1);
+    if (dups.length) console.warn("Aún hay duplicadas por clave:", dups);
+  }, [examen?.preguntas]);
+
   const handleDiscardResume = () => {
     if (resumeOffer?.presentacion_id) {
       localStorage.removeItem(`exam_prog:${resumeOffer.presentacion_id}`);
@@ -510,10 +696,14 @@ export default function Examen() {
     try {
       setLoading(true); setError("");
       const codeToSend = (qaMode && !codigo?.trim()) ? "QA-BYPASS" : String(codigo).trim();
+      if (!qaMode && !isWithinSchedule) {
+        setError(`Fuera de horario. Tu ventana es ${fmtDate(mySchedule.fecha_examen)} ${fmtTime(mySchedule.hora_inicio)}–${fmtTime(mySchedule.hora_fin)}.`);
+        return;
+      }
       const started = await startExam(Number(examId), {
         horario_id: Number(mySchedule.horario_id),
         codigo: codeToSend,
-        strictTime: false,
+        strictTime: !qaMode, // ⬅️ true en producción; false solo en QA
         qa: qaMode,
       });
 
@@ -523,9 +713,14 @@ export default function Examen() {
 
       setPresentacion(pres);
 
-      const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: false });
+      const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: true });
       if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen");
-      const examMerged = { ...(data.exam || {}), preguntas: data.questions || [] };
+      const rawQs = data.questions || [];
+      const uniqQs = dedupeByCanonicalKey(rawQs);
+      if (uniqQs.length !== rawQs.length) {
+        console.debug(`[Examen] dedupe (resume): ${rawQs.length - uniqQs.length} duplicada(s) removida(s).`);
+      }
+      const examMerged = { ...(data.exam || {}), preguntas: uniqQs };
       setExamen(examMerged);
 
       const rem = Math.max(0, Number(started?.remaining_seconds ?? (examMerged.tiempo_limite_minutos || 10) * 60));
@@ -546,7 +741,7 @@ export default function Examen() {
       if (qaMode && (code === "INVALID_CODE" || emsg?.includes("INVALID_CODE") || err?.status === 400)) {
         try {
           setPresentacion({ presentacion_id: -1, estado: "en_progreso", fecha_inicio: new Date().toISOString(), qa_bypass: true });
-          const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: false });
+          const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: true });
           if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen");
           setExamen({ ...(data.exam || {}), preguntas: data.questions || [] });
           const secs = (data.exam?.tiempo_limite_minutos || 10) * 60;
@@ -559,6 +754,26 @@ export default function Examen() {
         } catch (inner) {
           msg = inner?.message || "No se pudo cargar el examen en modo QA.";
         }
+      } else if (
+        code === "OUT_OF_TIME" ||
+        emsg?.includes?.("OUT_OF_TIME") ||
+        emsg?.toLowerCase?.().includes?.("out_of_time")
+      ) {
+        // No mostrar error; mostrar tarjeta "enviado/pendiente"
+        setWaitingAfterTimeout(true);
+        setResumeOffer(null);
+
+        // Si conocemos el id de presentación desde mi horario, intentamos cerrarlo
+        try {
+          const pid = mySchedule?.presentacion?.id || mySchedule?.presentacion?.presentacion_id;
+          if (pid) {
+            await finishExam?.(pid, { answers: {}, currentIndex: 0, motivo: "timeout" });
+            localStorage.setItem(`exam_final:${pid}`, "1");
+          }
+        } catch { }
+
+        setError(""); // no mostrar error
+        return;
       } else if (code === "OUT_OF_WINDOW" || emsg?.includes("OUT_OF_WINDOW")) {
         msg = "Fuera del horario del examen. Verifica la fecha y hora.";
       } else if (code === "ALREADY_FINISHED" || emsg?.includes("ALREADY_FINISHED")) {
@@ -586,6 +801,57 @@ export default function Examen() {
     }
   };
 
+  const isWithinSchedule = useMemo(() => {
+    const D = mySchedule?.fecha_examen;
+    const T1 = mySchedule?.hora_inicio;
+    const T2 = mySchedule?.hora_fin;
+    if (!D || !T1 || !T2) return false;
+
+    // Parseadores robustos para varias formas: "YYYY-MM-DD", "YYYY-MM-DDTHH:mm:ssZ", "DD/MM/YYYY", etc.
+    const parseYmd = (s) => {
+      const iso = String(s).match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (iso) return { y: +iso[1], m: +iso[2], d: +iso[3] };
+      const dmy = String(s).match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
+      if (dmy) return { y: +dmy[3], m: +dmy[2], d: +dmy[1] };
+      return null;
+    };
+    const parseHms = (s) => {
+      const m = String(s).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      if (!m) return null;
+      return { h: +m[1], mi: +m[2], s: +(m[3] ?? 0) };
+    };
+    const makeLocalDate = (dateStr, timeStr) => {
+      const d = parseYmd(dateStr);
+      const t = parseHms(timeStr);
+      if (!d || !t) return null;
+      return new Date(d.y, d.m - 1, d.d, t.h, t.mi, t.s); // <- hora local, sin problemas de tz
+    };
+
+    const start = makeLocalDate(D, T1);
+    const end0 = makeLocalDate(D, T2);
+    if (!start || !end0 || isNaN(start) || isNaN(end0)) return false;
+
+    // Si el fin es menor que el inicio, asumimos ventana que cruza medianoche
+    const end = (end0 <= start) ? new Date(end0.getTime() + 24 * 60 * 60 * 1000) : end0;
+
+    const now = new Date();
+
+    // Debug opcional para verificar qué se está comparando
+    // console.debug('[schedule]', { D, T1, T2, start: start.toString(), end: end.toString(), now: now.toString() });
+
+    return now >= start && now <= end;
+  }, [mySchedule?.fecha_examen, mySchedule?.hora_inicio, mySchedule?.hora_fin]);
+
+  useEffect(() => {
+    const shouldFocus = accesoConcedido && examen && !waitingAfterTimeout && !enviado;
+    document.body.classList.toggle('exam-focus', !!shouldFocus);
+    return () => {
+      // Limpieza por si el usuario navega fuera del examen
+      document.body.classList.remove('exam-focus');
+    };
+  }, [accesoConcedido, examen, waitingAfterTimeout, enviado]);
+
+  
   // --------------------- UI ---------------------
   const timePct = totalSeconds > 0 ? Math.max(0, Math.min(100, Math.round((timeLeft / totalSeconds) * 100))) : 0;
   const totalQuestions = examen?.preguntas?.length || 0;
@@ -599,7 +865,7 @@ export default function Examen() {
     }, 0);
   }, [examen, answers]);
 
-  if (loading && !accesoConcedido && !resumeOffer) {
+  if (loading && !accesoConcedido && !resumeOffer && !waitingAfterTimeout) {
     return <div style={{ padding: 32, textAlign: "center" }}>Cargando…</div>;
   }
 
@@ -609,12 +875,25 @@ export default function Examen() {
       <div style={{ padding: "18px 20px", borderRadius: 14, background: "linear-gradient(135deg, rgba(37,99,235,0.12), rgba(16,185,129,0.12))", border: "1px solid #e5e7eb", marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 22 }}>📝 Examen — {codigoCurso}</h1>
         <p style={{ margin: "4px 0 0 0", color: "#6b7280", fontSize: 14 }}>
-          {resumeOffer ? "Se encontró un intento de examen en curso." : "Se asignará un examen aleatorio disponible en este curso."}
+          {waitingAfterTimeout
+            ? "Tiempo agotado: tu examen fue enviado y está pendiente de calificación."
+            : (resumeOffer ? "Se encontró un intento de examen en curso." : "Se asignará un examen aleatorio disponible en este curso.")}
         </p>
       </div>
 
+      {/* Tarjeta de TIEMPO AGOTADO → ENVIADO/PENDIENTE */}
+      {waitingAfterTimeout && !accesoConcedido && (
+        <div style={{ border: "1px solid #e5e7eb", background: "#f9fafb", borderRadius: 12, padding: 16, marginBottom: 16 }}>
+          <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 4 }}>⏱️ Tiempo agotado</div>
+          <div>Tu examen fue enviado automáticamente y está <strong>pendiente de calificación</strong>.</div>
+          {mySchedule?.presentacion?.id && (
+            <div style={{ color: "#6b7280", marginTop: 6 }}>Presentación #{mySchedule.presentacion.id}</div>
+          )}
+        </div>
+      )}
+
       {/* Tarjeta de CONTINUAR si hay intento en curso */}
-      {resumeOffer && !accesoConcedido && (
+      {resumeOffer && !accesoConcedido && !waitingAfterTimeout && (
         <div style={{ border: "1px solid #a7f3d0", background: "#ecfdf5", borderRadius: 12, padding: 16, marginBottom: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: 6 }}>Tienes un examen en curso</div>
           <div style={{ color: "#065f46" }}>
@@ -633,7 +912,7 @@ export default function Examen() {
       )}
 
       {/* Panel de acceso (si no hay acceso) */}
-      {!accesoConcedido && !resumeOffer && (
+      {!accesoConcedido && !resumeOffer && !waitingAfterTimeout && (
         <form onSubmit={handleAcceso} style={{ border: "1px solid #e5e7eb", borderRadius: 14, padding: 20, background: "#fff", marginBottom: 16 }}>
           <div style={{ marginBottom: 10 }}>
             <div style={{ fontWeight: 700, fontSize: 18 }}>Tu horario de examen</div>
@@ -677,6 +956,11 @@ export default function Examen() {
             ) : (
               <strong>No tienes un horario de examen agendado para este curso.</strong>
             )}
+            {!qaMode && mySchedule && !isWithinSchedule && (
+              <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 10, background: "#fff7ed", border: "1px solid #fdba74", color: "#9a3412" }}>
+                Aún no estás dentro del horario para iniciar el examen. Ventana: {fmtDate(mySchedule.fecha_examen)} {fmtTime(mySchedule.hora_inicio)}–{fmtTime(mySchedule.hora_fin)}.
+              </div>
+            )}
           </div>
 
           {qaMode && (
@@ -707,7 +991,8 @@ export default function Examen() {
                     loading ||
                     !mySchedule?.horario_id ||
                     !examId ||
-                    mySchedule?.presentacion?.completada === true
+                    mySchedule?.presentacion?.completada === true ||
+                    (!qaMode && !isWithinSchedule)   // ⬅️ clave
                   }
                   style={{
                     padding: "10px 16px",
@@ -740,7 +1025,7 @@ export default function Examen() {
       )}
 
       {/* Ejecución */}
-      {accesoConcedido && examen && (
+      {accesoConcedido && examen && !waitingAfterTimeout && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 280px", gap: 16 }}>
           {/* Columna principal */}
           <div>
@@ -860,7 +1145,7 @@ export default function Examen() {
         </div>
       )}
 
-      {error && !accesoConcedido && <p style={{ marginTop: 12, color: "crimson", fontWeight: 600 }}>{error}</p>}
+      {error && !accesoConcedido && !waitingAfterTimeout && <p style={{ marginTop: 12, color: "crimson", fontWeight: 600 }}>{error}</p>}
 
       {/* Confirm dialog */}
       <ConfirmDialog
@@ -881,6 +1166,7 @@ function QuestionNavigator({ preguntas, answers, currentIndex, onGo, disabled })
     if (v == null) return false;
     if (Array.isArray(v)) return v.length > 0;
     return String(v).trim() !== "";
+    // Nota: si admites objetos en el futuro, adapta aquí.
   };
 
   return (

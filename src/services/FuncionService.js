@@ -585,7 +585,7 @@ export const funcionService = {
       String(c.codigo_curso || c.codigo || c.code || '').toLowerCase() === String(codigoCurso).toLowerCase()
     );
     if (!found) return null;
-
+    console.log(found)
     return {
       id: found.id ?? found.curso_id ?? found.courseId,
       codigo_curso: found.codigo_curso ?? found.codigo ?? found.code ?? String(codigoCurso).toUpperCase(),
@@ -1124,7 +1124,7 @@ export const funcionService = {
     const payload = {
       horario_id: Number(horario_id ?? horario_examen_id),
       codigo: String(codigo || '').trim(),
-      strictTime: !!strictTime,
+      strictTime: qa ? false : true, // ⬅️ fuerza ventana salvo QA
     };
     const qs = qa ? '?qa=1' : '';
     return authenticatedRequest(`/api/exams/${Number(examId)}/start${qs}`, {
@@ -1166,7 +1166,7 @@ export const funcionService = {
   },
 
   async saveExamProgress(presentacionId, { answers, lockedIds, currentIndex }) {
-    return authenticatedRequest(`/api/exams/presentations/${Number(presentacionId)}/save-progress`, {
+    return authenticatedRequest(`/api/exams/presentations/${presentacionId}/save-progress`, {
       method: 'POST',
       body: JSON.stringify({ answers, lockedIds, currentIndex }),
     });
@@ -1187,8 +1187,11 @@ export const funcionService = {
     return authenticatedRequest(`/api/exams/tests/presentations/${presentacionId}/questions`);
   },
 
-  async finishPresentation(presentacionId, respuestasPayloadArray) {
-    const body = { respuestas: respuestasPayloadArray };
+  async finishPresentation(presentacionId, respuestasPayloadArray, regrade = false) {
+    const body = {
+      respuestas: respuestasPayloadArray,
+      regrade: regrade  // 👈 nuevo parámetro opcional
+    };
     return authenticatedRequest(`/api/exams/tests/presentations/${presentacionId}/finish`, {
       method: 'POST',
       body: JSON.stringify(body),

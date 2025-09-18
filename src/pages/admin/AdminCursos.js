@@ -16,6 +16,8 @@ const AdminCursos = () => {
   const [currentPage, setCurrentPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [showParaTodosConfirm, setShowParaTodosConfirm] = useState(false)
+  const [nextParaTodosValue, setNextParaTodosValue] = useState(false)
 
   // Estados para los datos
   const [allCourses, setAllCourses] = useState([]) // Todos los cursos del backend
@@ -36,6 +38,7 @@ const AdminCursos = () => {
     descripcion: "",
     porcentaje_minimo_examen: 70,
     activo: true,
+    para_todos: false,
   })
   const [formErrors, setFormErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
@@ -190,7 +193,6 @@ const AdminCursos = () => {
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!validateForm()) return
-
     setSubmitting(true)
     try {
       if (selectedCourse) {
@@ -219,6 +221,8 @@ const AdminCursos = () => {
       nombre: "",
       descripcion: "",
       porcentaje_minimo_examen: 70,
+      activo: true,
+      para_todos: false,
     })
     setFormErrors({})
     setSelectedCourse(null)
@@ -232,6 +236,7 @@ const AdminCursos = () => {
       descripcion: course.descripcion || "",
       porcentaje_minimo_examen: course.porcentaje_minimo_examen || 70,
       activo: course.activo || false,
+      para_todos: Boolean(course.para_todos),
     })
     setShowEditModal(true)
   }
@@ -616,18 +621,36 @@ const AdminCursos = () => {
                     }}
                   >
                     <div style={{ fontSize: "2rem" }}>📚</div>
-                    <span
-                      style={{
-                        background: `${getStatusColor(curso.activo)}`,
-                        padding: "4px 12px",
-                        borderRadius: "20px",
-                        fontSize: "12px",
-                        fontWeight: "600",
-                        textTransform: "capitalize",
-                      }}
-                    >
-                      {getStatusText(curso.activo)}
-                    </span>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <span
+                        style={{
+                          background: `${getStatusColor(curso.activo)}`,
+                          padding: "4px 12px",
+                          borderRadius: "20px",
+                          fontSize: "12px",
+                          fontWeight: "600",
+                          textTransform: "capitalize",
+                        }}
+                      >
+                        {getStatusText(curso.activo)}
+                      </span>
+                      {curso.para_todos && (
+                        <span
+                          title="Se auto-inscribe a todos los estudiantes (existentes y nuevos)"
+                          style={{
+                            background: "#1976D2",
+                            color: "white",
+                            padding: "4px 12px",
+                            borderRadius: "20px",
+                            fontSize: "12px",
+                            fontWeight: "700",
+                            textTransform: "none",
+                          }}
+                        >
+                          Para todos
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <h3
                     style={{
@@ -970,6 +993,31 @@ const AdminCursos = () => {
                 </label>
                 <small className="form-hint">Los cursos inactivos no serán visibles para estudiantes</small>
               </div>
+              <div className="form-group checkbox-group" style={{ marginTop: 8 }}>
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={formData.para_todos}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      // Solo pedimos confirmación cuando se intenta activar (false -> true)
+                      if (checked && !formData.para_todos) {
+                        setNextParaTodosValue(true)
+                        setShowParaTodosConfirm(true)
+                      } else {
+                        handleFormChange("para_todos", checked)
+                      }
+                    }}
+                  />
+                  <span className="checkbox-text">Curso para todos</span>
+                </label>
+                <small className="form-hint">
+                  Si está activo, cualquier estudiante nuevo quedará inscrito automáticamente.
+                  Al activarlo en un curso existente, se inscriben todos los estudiantes actuales (gracias al trigger).
+                </small>
+              </div>
+
+
               <div className="form-actions">
                 <button
                   type="button"
@@ -1122,6 +1170,127 @@ const AdminCursos = () => {
                 }}
               >
                 Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showParaTodosConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => { setShowParaTodosConfirm(false); setNextParaTodosValue(false) }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.5)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1100,
+            padding: 20,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "white",
+              width: "100%",
+              maxWidth: 640,
+              borderRadius: 16,
+              boxShadow: "0 20px 60px rgba(0,0,0,0.2)",
+              overflow: "hidden",
+            }}
+          >
+            {/* Header */}
+            <div
+              style={{
+                background: "linear-gradient(135deg, #1976D2, #0D47A1)",
+                color: "white",
+                padding: "20px 24px",
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+              }}
+            >
+              <div style={{ fontSize: "1.8rem" }}>⚠️</div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "1.25rem" }}>¿Activar “Curso para todos”?</h3>
+                <div style={{ opacity: 0.9, fontSize: 14 }}>
+                  Esta acción inscribirá automáticamente a <b>todos los estudiantes</b> actuales y a los que se creen en el futuro.
+                </div>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: 24 }}>
+              <ul style={{ margin: "0 0 16px 0", paddingLeft: 20, color: "#374151", lineHeight: 1.5 }}>
+                <li>Se crearán inscripciones para todos los usuarios con rol <b>estudiante</b> activos.</li>
+                <li>No se duplicarán inscripciones existentes.</li>
+                <li>Si luego lo desactivas, no se desinscribirá automáticamente a nadie (se conserva el historial).</li>
+              </ul>
+
+              <div
+                style={{
+                  background: "#E3F2FD",
+                  border: "1px solid #90CAF9",
+                  color: "#0D47A1",
+                  borderRadius: 8,
+                  padding: "12px 14px",
+                  fontSize: 14,
+                }}
+              >
+                Consejo: puedes identificar estos cursos con la etiqueta <b>“Para todos”</b> en la tarjeta del curso.
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div
+              style={{
+                padding: 16,
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 12,
+                borderTop: "1px solid #F1F3F4",
+              }}
+            >
+              <button
+                onClick={() => {
+                  setShowParaTodosConfirm(false)
+                  setNextParaTodosValue(false)
+                }}
+                style={{
+                  padding: "10px 16px",
+                  border: "2px solid #e9ecef",
+                  background: "white",
+                  color: "#6c757d",
+                  borderRadius: 10,
+                  cursor: "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                Cancelar
+              </button>
+
+              <button
+                onClick={() => {
+                  // Confirmado: aplicamos el cambio al formulario
+                  handleFormChange("para_todos", true)
+                  setShowParaTodosConfirm(false)
+                  setNextParaTodosValue(false)
+                }}
+                style={{
+                  padding: "10px 18px",
+                  background: "linear-gradient(135deg, #1976D2, #0D47A1)",
+                  color: "white",
+                  border: "none",
+                  borderRadius: 10,
+                  cursor: "pointer",
+                  fontWeight: 700,
+                }}
+              >
+                Sí, activar ahora
               </button>
             </div>
           </div>

@@ -24,9 +24,10 @@ const CursoDetalle = () => {
     isElementCompleted,
     isElementUnlocked,
     getElementProgress,
-    initializeStudentData
+    initializeStudentData,
+    getCourseProgress,
   } = useFuncion()
-  
+
 
   const [curso, setCurso] = useState(null)
   const [estructura, setEstructura] = useState([])
@@ -122,13 +123,7 @@ const CursoDetalle = () => {
   }
 
   // ===== Aggregate progress =====
-  const courseProgress = useMemo(() => {
-    const levels = Array.isArray(estructura) ? estructura : [];
-    if (!levels.length) return 0;
-    const total = levels.reduce((acc, niv) => acc + calculateRealProgress(niv), 0);
-    const avg = total / levels.length;
-    return Math.round(toNumber(avg, 0));
-  }, [estructura]);
+  const courseProgress = curso ? getCourseProgress(curso.id) : 0;
 
   // ===== UI Bits =====
   const LinearProgress = ({ value, color, height = 10, label }) => (
@@ -224,8 +219,6 @@ const CursoDetalle = () => {
 
     const compsAll = (mod.children || []).filter(c => c.tipo === "componente")
     const comps = filterComponents(compsAll)
-    const totalComps = compsAll.length
-    const doneComps = compsAll.filter(isCompletedItem).length
 
     return (
       <section key={mod.id} className="module-section" style={{ background: t.bg }}>

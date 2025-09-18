@@ -28,6 +28,8 @@ export default function AgendarExamen() {
     selfScheduleExam,                  // ← agendar en un horario
     fetchMyExamBookings,                // ← mis agendamientos por curso
     fetchExamTermsCurrent,
+    getCourseProgress,
+    toNum,
   } = useFuncion();
 
   // Datos del curso
@@ -61,6 +63,7 @@ export default function AgendarExamen() {
       setSchedulesErr(e?.message || "No se pudieron cargar los Términos y Condiciones.");
     }
   };
+
 
   const closeTermsModal = () => {
     setTermsOpen(false);
@@ -112,8 +115,19 @@ export default function AgendarExamen() {
     })();
     return () => { alive = false; };
   }, [codigoCurso, resolveStudentCourseByCode]);
+  console.log(course)
+  const courseCompleted = useMemo(() => {
+    if (qaBypass) return true;
+    if (!course) return false;
 
-  const courseCompleted = useMemo(() => (course?.completado === true) || qaBypass, [course, qaBypass]);
+    const progress = getCourseProgress(course.id) || 0;
+    const min =
+      toNum(course?.porcentaje_minimo_examen ??
+        course?.porcentaje_minimo_aprobacion ??
+        100, 100);
+
+    return Boolean(course?.completado) || progress >= min;
+  }, [qaBypass, course, getCourseProgress]);
 
   // 2) Cargar horarios y mis agendamientos cuando ya tengo el curso
   const loadData = useCallback(async (cursoId) => {
@@ -238,6 +252,7 @@ export default function AgendarExamen() {
               <div style={{ color: "#6b7280" }}>Código: {course.codigo_curso}</div>
             </div>
             <div>
+              {console.log(courseCompleted)}
               <span style={{ padding: "6px 12px", borderRadius: 999, background: courseCompleted ? "#ecfdf5" : "#fee2e2", color: courseCompleted ? "#065f46" : "#991b1b", fontWeight: 700 }}>
                 {courseCompleted ? "Curso completado" : "Curso incompleto"}
                 {qaBypass && !course?.completado && " (bypass)"}

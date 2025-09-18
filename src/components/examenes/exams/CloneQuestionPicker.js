@@ -7,52 +7,54 @@ export default function CloneQuestionPicker({
   isOpen,
   onClose,
   onConfirm,
-  forceSource,        // "estructura_preguntas"
+  forceSource,        // compat
   lockLevelId,        // id del nivel
-  noImagesOnly,       // 👈 ya no se usa para filtrar; se ignora a petición
-  excludeIds = [],    // IDs de estructura_preguntas ya elegidos (para ocultarlos)
+  noImagesOnly,       // ignorado
+  excludeIds = [],
   examId,
 }) {
-  const { browseStructureQuestions, browseGameItemQuestions, browseStructureMeta } = useFuncion();
+  const { browseStructureQuestions, browseStructureMeta } = useFuncion();
   const { toAbsoluteUrl } = useCourseStructure();
 
-  const [fuente, setFuente] = useState(forceSource || "estructura_preguntas");
+  const FUENTE = "estructura_preguntas";
+
+  // ===== Estado de filtros comunes =====
   const [search, setSearch] = useState("");
   const [tipo, setTipo] = useState("");
   const [dificultad, setDificultad] = useState("");
 
+  // Meta estructura
   const [niveles, setNiveles] = useState([]);
   const [modulos, setModulos] = useState([]);
   const [componentes, setComponentes] = useState([]);
+
+  // Selección de navegación
   const [levelId, setLevelId] = useState(lockLevelId ? String(lockLevelId) : "");
   const [moduleId, setModuleId] = useState("");
   const [componentId, setComponentId] = useState("");
 
-  const [gameId] = useState("");
-
+  // Paginación y listado
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
-
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState(null);
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
 
+  // Selección y modo
   const [selected, setSelected] = useState(new Set());
   const [mode, setMode] = useState("individual"); // 'individual' | 'pool'
-  const [scopeType, setScopeType] = useState("modulo"); // 'modulo' | 'componente'
   const [cantidad, setCantidad] = useState(10);
-  const [includeSubtree, setIncludeSubtree] = useState(true);
 
+  // Preview
   const [previewId, setPreviewId] = useState(null);
 
-  // Ordenamiento cliente
+  // Orden
   const [sortBy, setSortBy] = useState("id");
   const [sortDir, setSortDir] = useState("asc");
   const totalPages = useMemo(() => Math.max(1, Math.ceil(total / limit)), [total, limit]);
 
-  // Mantener debounce de búsqueda (opcional)
-  const searchDraftRef = useRef("");
+  // Debounce búsqueda
   const [searchDraft, setSearchDraft] = useState("");
   useEffect(() => {
     if (!isOpen) return;
@@ -60,97 +62,106 @@ export default function CloneQuestionPicker({
     return () => clearTimeout(t);
   }, [searchDraft, isOpen]);
 
-  useEffect(() => {
-    if (isOpen && forceSource && fuente !== forceSource) {
-      setFuente(forceSource);
-      setPage(1);
-    }
-  }, [isOpen, forceSource, fuente]);
-
+  // Bloqueo de nivel
   useEffect(() => {
     if (isOpen && lockLevelId) {
       setLevelId(String(lockLevelId));
+      setModuleId("");
       setComponentId("");
       setPage(1);
     }
   }, [isOpen, lockLevelId]);
 
+  // Cargar meta (niveles, módulos, componentes)
   useEffect(() => {
-    if (!isOpen || (fuente !== "estructura_preguntas")) return;
+    if (!isOpen) return;
     (async () => {
       try {
         const meta = await browseStructureMeta();
         setNiveles(meta.niveles || []);
         setModulos(meta.modulos || []);
-        setComponentes(meta.componentes || []);
+        setComponentes(meta.componentes || []); // <- asegúrate de implementar en backend (ver más abajo)
       } catch { /* noop */ }
     })();
-  }, [isOpen, fuente, browseStructureMeta]);
+  }, [isOpen, browseStructureMeta]);
 
+  // ===== Getters tolerantes para IDs =====
+  const getNivelId   = (o) => o == null ? "" : String(o.nivel_id  ?? o.nivelId  ?? o.level_id ?? o.levelId ?? "");
+  const getModuloId  = (o) => o == null ? "" : String(o.modulo_id ?? o.moduloId ?? o.parent_id ?? o.parentId ?? "");
+
+  // ===== Derivados por selección =====
   const modulosFiltrados = useMemo(
-    () => modulos.filter(m => !levelId || String(m.nivel_id) === String(levelId)),
+    () => modulos.filter(m => !levelId || getNivelId(m) === String(levelId)),
     [modulos, levelId]
   );
+
   const componentesFiltrados = useMemo(
     () => componentes.filter(c => {
-      if (levelId && String(c.nivel_id) !== String(levelId)) return false;
-      if (moduleId && String(c.parent_id || c.modulo_id) !== String(moduleId)) return false;
-      return true;
+      const nivOk = !levelId || getNivelId(c) === String(levelId);
+      const modOk = !moduleId || getModuloId(c) === String(moduleId);
+      return nivOk && modOk;
     }),
     [componentes, levelId, moduleId]
   );
 
+  // ===== UX específicas por modo =====
+  useEffect(() => {
+    if (mode === "pool") { setSearchDraft(""); setSearch(""); }
+  }, [mode]);
+
+  // Reset al cambiar nivel
   useEffect(() => {
     setModuleId("");
     setComponentId("");
     setPage(1);
   }, [levelId]);
 
-  // Helpers
+  // Reset al cambiar módulo
+  useEffect(() => {
+    setComponentId("");
+    setPage(1);
+  }, [moduleId]);
+
+  // Autoseleccionar componente si hay exactamente uno (mejor UX)
+  useEffect(() => {
+    if (!!moduleId && componentesFiltrados.length === 1) {
+      setComponentId(String(componentesFiltrados[0].id));
+    }
+  }, [moduleId, componentesFiltrados]);
+
+  // ===== Helpers =====
   const ensureObj = (v) => {
     if (!v) return null;
     if (typeof v === "string") { try { return JSON.parse(v); } catch { return null; } }
     return (typeof v === "object") ? v : null;
   };
-
   const exclSet = useMemo(() => new Set((excludeIds || []).map(Number)), [excludeIds]);
 
-  // Carga de resultados
+  // ===== Carga de resultados =====
   useEffect(() => {
     if (!isOpen) return;
     (async () => {
       try {
         setLoading(true); setErr(null);
 
-        const useFuente = forceSource || fuente;
-        if (useFuente === "estructura_preguntas") {
-          const params = {
-            page, limit, search, tipo,
-            nivel: dificultad,
-            ...(lockLevelId ? { levelId: lockLevelId } : (levelId ? { levelId } : {})),
-            ...(moduleId ? { moduleId } : {}),
-          };
+        const params = {
+          page,
+          limit,
+          search,
+          tipo,
+          nivel: dificultad,
+          ...(lockLevelId ? { levelId: lockLevelId } : (levelId ? { levelId } : {})),
+          ...(moduleId ? { moduleId } : {}),
+          ...(componentId ? { componentId } : {}),
+        };
 
-          const res = await browseStructureQuestions(params);
-          let items = res.items || res.data || [];
+        const res = await browseStructureQuestions(params);
+        let items = res.items || res.data || [];
 
-          // No filtramos multimedia: mostramos como venga la pregunta
-          if (exclSet.size) items = items.filter(q => !exclSet.has(Number(q.id)));
+        if (exclSet.size) items = items.filter(q => !exclSet.has(Number(q.id)));
 
-          setRows(items);
-          setTotal(res.total || res.count || items.length || 0);
-        } else {
-          // En “modo test de nivel” no permitimos juegos
-          if (lockLevelId || forceSource) {
-            setRows([]); setTotal(0);
-          } else {
-            const params = { page, limit, search, tipo, nivel: dificultad, /* juegoId: gameId */ };
-            const res = await browseGameItemQuestions(params);
-            const items = res.items || res.data || [];
-            setRows(items);
-            setTotal(res.total || res.count || items.length || 0);
-          }
-        }
+        setRows(items);
+        setTotal(res.total || res.count || items.length || 0);
       } catch (e) {
         setErr(e?.message || "No se pudo cargar");
         setRows([]); setTotal(0);
@@ -160,13 +171,12 @@ export default function CloneQuestionPicker({
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    isOpen, fuente, page, limit, search, tipo, dificultad,
-    levelId, moduleId,
-    browseStructureQuestions, browseGameItemQuestions,
-    forceSource, lockLevelId, excludeIds
+    isOpen, page, limit, search, tipo, dificultad,
+    levelId, moduleId, componentId,
+    browseStructureQuestions, lockLevelId, excludeIds
   ]);
 
-  // Ordenamiento cliente
+  // ===== Ordenamiento cliente =====
   const sortedRows = useMemo(() => {
     const c = [...rows];
     const dir = (sortDir === "asc") ? 1 : -1;
@@ -194,10 +204,10 @@ export default function CloneQuestionPicker({
     else { setSortBy(key); setSortDir("asc"); }
   };
 
-  // Selección
+  // ===== Selección (solo en individual) =====
   const lastClickedIndex = useRef(null);
   const toggleOne = (id, rowIndex, shiftKey) => {
-    if (mode === "pool") return; // en pool no seleccionamos IDs sueltos
+    if (mode === "pool") return;
     const nid = Number(id);
     const next = new Set(selected);
     if (shiftKey && lastClickedIndex.current != null) {
@@ -212,7 +222,7 @@ export default function CloneQuestionPicker({
   };
   const clearSelection = () => setSelected(new Set());
 
-  // Preview helpers
+  // ===== Preview helpers =====
   const parseOptionsForPreview = (q) => {
     const op = ensureObj(q?.opciones) || {};
     const arr = Array.isArray(op?.opciones) ? op.opciones
@@ -224,30 +234,27 @@ export default function CloneQuestionPicker({
       media: o?.media || null
     }));
   };
-  const getQuestionMedia = (q) => {
-    const op = ensureObj(q?.opciones) || {};
-    return q?.media || op?.media || null; // { type: 'image'|'audio', url, alt?, caption? }
-  };
 
-  // Confirmar — aquí se dispara el “clonado” hacia el padre
+  // ===== Confirmar =====
   const handleConfirm = () => {
-    const useFuente = (forceSource || fuente);
     if (mode === "pool") {
-      const scopeId = scopeType === "modulo" ? moduleId : componentId;
-      if (!scopeId) { alert(`Selecciona un ${scopeType} para crear el pool.`); return; }
+      if (!moduleId) { alert("Selecciona un módulo para crear el pool (puedes refinar por componente después)."); return; }
       if (!cantidad || Number(cantidad) <= 0) { alert("Indica una cantidad válida (> 0)."); return; }
 
       const criterios = {};
       if (tipo) criterios.tipo = [tipo];
       if (dificultad) criterios.nivel = [dificultad];
-      // 👉 ya NO enviamos sin_multimedia
+
+      // Ámbito inferido: si hay componente, va por componente; si no, por módulo
+      const scopeType = componentId ? "componente" : "modulo";
+      const scopeId = componentId || moduleId;
 
       onConfirm({
         mode: "pool",
-        fuente: useFuente,
+        fuente: FUENTE,
         estructura_id: Number(scopeId),
-        scope: scopeType,            // 'modulo' | 'componente'
-        include_subtree: includeSubtree,
+        scope: scopeType,         // 'modulo' | 'componente'
+        include_subtree: true,    // siempre true
         cantidad: Number(cantidad),
         criterios,
         examId,
@@ -259,13 +266,26 @@ export default function CloneQuestionPicker({
     // Individual
     const ids = [...selected];
     if (!ids.length) return onClose();
-    onConfirm({ mode: "individual", fuente: useFuente, ids, examId });
+    onConfirm({ mode: "individual", fuente: FUENTE, ids, examId });
     clearSelection();
   };
 
-  const clearAndClose = () => { clearSelection(); onClose(); };
-
+  // ===== UI =====
   if (!isOpen) return null;
+
+  // En Pool quitamos Buscar y los selects de módulo/comp de la fila de filtros
+  const filtersCols =
+    mode === "pool"
+      ? "200px 200px 180px"                      // Tipo | Dificultad | Nivel
+      : "1fr 200px 200px 180px 220px 220px";     // Buscar | Tipo | Dificultad | Nivel | Módulo | Componente
+
+  // Texto de contexto (qué estás viendo)
+  const contextLabel = (() => {
+    if (componentId) return "Mostrando: componente seleccionado (y su descendencia)";
+    if (moduleId) return "Mostrando: todas las preguntas del módulo";
+    if (levelId) return "Mostrando: todas las preguntas del nivel";
+    return "Mostrando: todas las preguntas";
+  })();
 
   return (
     <div style={overlay}>
@@ -273,10 +293,10 @@ export default function CloneQuestionPicker({
         {/* Header */}
         <div style={header}>
           <strong>Seleccionar preguntas</strong>
-          <button onClick={clearAndClose} style={btnClose}>Cerrar ✕</button>
+          <button onClick={() => { clearSelection(); onClose(); }} style={btnClose}>Cerrar ✕</button>
         </div>
 
-        {/* Mode + fuente */}
+        {/* Segmentos de modo */}
         <div style={segmentedWrap}>
           <div style={segmented}>
             <button onClick={() => setMode("individual")} style={{ ...segItem, ...(mode === "individual" ? segItemActive : {}) }}>
@@ -286,25 +306,19 @@ export default function CloneQuestionPicker({
               Pool (random)
             </button>
           </div>
-
-          {!forceSource ? (
-            <select value={fuente} onChange={(e) => { setFuente(e.target.value); setPage(1); }} style={inp} title="Fuente">
-              <option value="estructura_preguntas">Preguntas</option>
-              <option value="juego_item" disabled={!!lockLevelId}>Juegos</option>
-            </select>
-          ) : (
-            <input value="Preguntas" disabled style={{ ...inp, opacity: .7, maxWidth: 220 }} />
-          )}
         </div>
 
-        {/* Filtros */}
-        <div style={filters}>
-          <input
-            placeholder="Buscar…"
-            value={searchDraft}
-            onChange={(e) => { setSearchDraft(e.target.value); setPage(1); }}
-            style={{ ...inp, minWidth: 220 }}
-          />
+        {/* Filtros superiores */}
+        <div style={{ ...filters, gridTemplateColumns: filtersCols }}>
+          {mode !== "pool" && (
+            <input
+              placeholder="Buscar…"
+              value={searchDraft}
+              onChange={(e) => { setSearchDraft(e.target.value); setPage(1); }}
+              style={{ ...inp, minWidth: 220 }}
+            />
+          )}
+
           <select value={tipo} onChange={(e) => { setTipo(e.target.value); setPage(1); }} style={inp}>
             <option value="">Tipo (todos)</option>
             <option value="seleccion_multiple">seleccion_multiple</option>
@@ -314,6 +328,7 @@ export default function CloneQuestionPicker({
             <option value="ordenamiento">ordenamiento</option>
             <option value="emparejamiento">emparejamiento</option>
           </select>
+
           <select value={dificultad} onChange={(e) => { setDificultad(e.target.value); setPage(1); }} style={inp}>
             <option value="">Dificultad (todas)</option>
             <option value="facil">facil</option>
@@ -338,30 +353,80 @@ export default function CloneQuestionPicker({
             )}
           </select>
 
-          <select value={moduleId} onChange={(e) => { setModuleId(e.target.value); setPage(1); }} style={inp} title="Módulo">
-            <option value="">Módulo (todos)</option>
-            {modulosFiltrados.map(m => <option key={m.id} value={m.id}>{m.nombre || `Módulo ${m.orden ?? m.id}`}</option>)}
-          </select>
+          {/* En INDIVIDUAL mostramos Módulo y Componente dentro de la fila de filtros */}
+          {mode !== "pool" && (
+            <>
+              <select
+                value={moduleId}
+                onChange={(e) => { setModuleId(e.target.value); /* component reset en useEffect */ setPage(1); }}
+                style={inp}
+                title="Módulo"
+              >
+                <option value="">Módulo (todos)</option>
+                {modulosFiltrados.length === 0
+                  ? <option value="" disabled>— No hay módulos para el nivel —</option>
+                  : modulosFiltrados.map(m =>
+                      <option key={m.id} value={m.id}>{m.nombre || `Módulo ${m.orden ?? m.id}`}</option>
+                    )
+                }
+              </select>
+
+              <select
+                value={componentId}
+                onChange={(e) => { setComponentId(e.target.value); setPage(1); }}
+                style={inp}
+                title="Componente"
+                disabled={!moduleId && componentesFiltrados.length > 0 /* exige módulo para refinar */}
+              >
+                <option value="">{moduleId ? "Todos los componentes" : "Componente (elige módulo)"} </option>
+                {componentesFiltrados.length === 0
+                  ? (moduleId
+                      ? <option value="" disabled>— Este módulo no tiene componentes —</option>
+                      : null)
+                  : componentesFiltrados.map(c =>
+                      <option key={c.id} value={c.id}>{c.nombre || `Comp. ${c.orden ?? c.id}`}</option>
+                    )
+                }
+              </select>
+            </>
+          )}
         </div>
 
-        {/* Zona extra para Pool */}
+        {/* Barra de navegación específica de POOL: Nivel → Módulo → (opcional) Componente */}
         {mode === "pool" && (
           <div style={poolBar}>
             <span style={{ color: "#6b7280" }}>Ámbito:</span>
-            <select value={scopeType} onChange={e => { setScopeType(e.target.value); setComponentId(""); }} style={inpSm}>
-              <option value="modulo">Módulo</option>
-              <option value="componente">Componente</option>
+
+            <select
+              value={moduleId}
+              onChange={e => { setModuleId(e.target.value); /* component reset en useEffect */ }}
+              style={inpLg}
+              title="Módulo"
+            >
+              <option value="">Módulo (elige uno)</option>
+              {modulosFiltrados.length === 0
+                ? <option value="" disabled>— No hay módulos para el nivel —</option>
+                : modulosFiltrados.map(m =>
+                    <option key={m.id} value={m.id}>{m.nombre || `Módulo ${m.orden ?? m.id}`}</option>
+                  )
+              }
             </select>
 
-            {scopeType === "modulo" ? (
-              <select value={moduleId} onChange={e => { setModuleId(e.target.value); setComponentId(""); }} style={inpLg} title="Módulo">
-                <option value="">Módulo (elige uno)</option>
-                {modulosFiltrados.map(m => <option key={m.id} value={m.id}>{m.nombre || `Módulo ${m.orden ?? m.id}`}</option>)}
-              </select>
-            ) : (
-              <select value={componentId} onChange={e => setComponentId(e.target.value)} style={inpLg} title="Componente">
-                <option value="">Componente (elige uno)</option>
-                {componentesFiltrados.map(c => <option key={c.id} value={c.id}>{c.nombre || `Comp. ${c.orden ?? c.id}`}</option>)}
+            {/* Refinar por componente (opcional) — Solo visible si hay módulo elegido */}
+            {!!moduleId && (
+              <select
+                value={componentId}
+                onChange={e => setComponentId(e.target.value)}
+                style={inpLg}
+                title="Refinar por componente (opcional)"
+              >
+                <option value="">Todos los componentes</option>
+                {componentesFiltrados.length === 0
+                  ? <option value="" disabled>— Este módulo no tiene componentes —</option>
+                  : componentesFiltrados.map(c =>
+                      <option key={c.id} value={c.id}>{c.nombre || `Comp. ${c.orden ?? c.id}`}</option>
+                    )
+                }
               </select>
             )}
 
@@ -375,17 +440,14 @@ export default function CloneQuestionPicker({
               placeholder="Cantidad"
             />
 
-            <label>
-              <input type="checkbox" checked={includeSubtree} onChange={e => setIncludeSubtree(e.target.checked)} />
-              <span>Incluir descendencia</span>
-            </label>
+            <span style={{ fontSize: 13, color: "#6b7280" }}>Incluye descendencia: Sí</span>
           </div>
         )}
 
         {/* Toolbar listado */}
         <div style={toolbar}>
           <span style={{ color: "#6b7280" }}>
-            {loading ? "Cargando…" : `Resultados: ${total}`}
+            {loading ? "Cargando…" : `Resultados: ${total}`} • {contextLabel}
             {err ? <span style={{ color: "#ef4444" }}> • {err}</span> : null}
           </span>
 
@@ -457,7 +519,7 @@ export default function CloneQuestionPicker({
                       <tr>
                         <td />
                         <td colSpan={7} style={{ padding: 12, background: "#fbfdff", borderBottom: "1px solid #eef2f7" }}>
-                          <PreviewBlock q={r} optsPrev={optsPrev} toAbsoluteUrl={toAbsoluteUrl} />
+                          <PreviewBlock q={r} toAbsoluteUrl={toAbsoluteUrl} optsPrev={optsPrev} />
                         </td>
                       </tr>
                     )}
@@ -477,14 +539,14 @@ export default function CloneQuestionPicker({
             </div>
           )}
           <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-            <button onClick={clearAndClose} style={btnLight}>Cancelar</button>
+            <button onClick={() => { clearSelection(); onClose(); }} style={btnLight}>Cancelar</button>
             <button onClick={handleConfirm} style={btnPrimary}>
               {mode === "pool" ? "Importar pool" : "Importar"}
             </button>
           </div>
         </div>
       </div>
-    </div >
+    </div>
   );
 }
 
@@ -588,7 +650,7 @@ const segmented = { display: "inline-flex", background: "#f3f4f6", padding: 4, b
 const segItem = { padding: "8px 12px", borderRadius: 999, border: "none", background: "transparent", cursor: "pointer", fontWeight: 700, color: "#374151" };
 const segItemActive = { background: "#fff", boxShadow: "0 1px 0 rgba(0,0,0,.04)", border: "1px solid #e5e7eb" };
 
-const filters = { padding: 12, display: "grid", gridTemplateColumns: "1fr 200px 200px 180px 220px", gap: 8, alignItems: "center" };
+const filters = { padding: 12, display: "grid", gap: 8, alignItems: "center" };
 const poolBar = { padding: "4px 12px 12px", display: "flex", gap: 8, alignItems: "center", borderTop: "1px dashed #f3f4f6" };
 const toolbar = { padding: 12, borderTop: "1px solid #f6f6f6", borderBottom: "1px solid #f6f6f6", display: "flex", gap: 8, alignItems: "center" };
 
@@ -602,9 +664,7 @@ const btnNav = { padding: "6px 10px", borderRadius: 8, border: "1px solid #ddd",
 const btnLight = { padding: "8px 14px", borderRadius: 10, border: "1px solid #d1d5db", background: "#fff", cursor: "pointer" };
 const btnPrimary = { padding: "8px 14px", borderRadius: 10, border: "none", background: "linear-gradient(135deg,#2196F3,#1976D2)", color: "#fff", fontWeight: 700, cursor: "pointer" };
 const btnGhost = { padding: "6px 10px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", cursor: "pointer" };
-
 const footer = { padding: 12, display: "flex", alignItems: "center", gap: 10, borderTop: "1px solid #eee" };
 const selectedBar = { padding: "8px 12px", background: "#eef2ff", color: "#1e3a8a", borderRadius: 8, border: "1px solid #dbeafe", display: "flex", alignItems: "center", gap: 10 };
-
 const skeletonRow = { padding: 12, height: 42, background: "linear-gradient(90deg,#fafafa,#f2f2f2,#fafafa)", backgroundSize: "200% 100%", animation: "shimmer 1.2s infinite" };
 const emptyCell = { padding: 16, textAlign: "center", color: "#6b7280" };
