@@ -315,8 +315,9 @@ const GestionarCurso = () => {
   const [resourcesPreview, setResourcesPreview] = useState([])
   const [resourcesLoading, setResourcesLoading] = useState(false)
 
-  // auto-scroll pendiente
   const [pendingScrollId, setPendingScrollId] = useState(null)
+  const [filterType, setFilterType] = useState("");          // ej: "opcion_multiple", "verdadero_falso", etc.
+  const [filterDiff, setFilterDiff] = useState("");
 
   // ancho del panel izquierdo
   const [sidebarWidth, setSidebarWidth] = useState(360)
@@ -344,6 +345,18 @@ const GestionarCurso = () => {
   const [dragOverItem, setDragOverItem] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
   const layoutRef = useRef(null)
+  const [bankLoading, setBankLoading] = useState(false)
+  const [bankError, setBankError] = useState(null)
+  const [bankQuestions, setBankQuestions] = useState([])
+  const [bankSearch, setBankSearch] = useState("")
+  const [showBankQuestionsModal, setShowBankQuestionsModal] = useState(false)
+  const [showBankAIQuestionsModal, setShowBankAIQuestionsModal] = useState(false)
+  const [selectedBankQuestion, setSelectedBankQuestion] = useState(null)
+
+  const [banks, setBanks] = useState([]);
+  const [selectedBankId, setSelectedBankId] = useState(null);
+  const [bankForm, setBankForm] = useState({ id: null, nombre: '', descripcion: '' });
+  const [showBankForm, setShowBankForm] = useState(false);
 
   const {
     getCourseStructure,
@@ -363,15 +376,149 @@ const GestionarCurso = () => {
     deleteQuestion,
     deleteGame,
     toAbsoluteUrl,
+
   } = useCourseStructure()
 
-  const { canHaveContent, contentTypesLoading } = useFuncion()
+  const {
+    // estructura / tipos
+    canHaveContent, contentTypesLoading,
+
+    // bancos
+    getCourseBanks, createCourseBank, updateCourseBank, deleteCourseBank,
+
+    // preguntas por banco
+    getBankQuestions, createBankQuestion, updateBankQuestion, deleteBankQuestion,
+  } = useFuncion()
 
   // Cargar curso + estructura
   useEffect(() => {
     loadCourseData()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
+
+
+  const openCreateBankQuestion = () => {
+    if (!selectedBankId) { alert("Crea o selecciona un banco primero"); return; }
+    setSelectedBankQuestion(null);
+    setShowBankQuestionsModal(true);
+  };
+  const openEditBankQuestion = (q) => { setSelectedBankQuestion(q); setShowBankQuestionsModal(true); };
+
+  const openCreateBank = () => {
+    setBankForm({ id: null, nombre: '', descripcion: '' });
+    setShowBankForm(true);
+  };
+  const openEditBank = (b) => {
+    setBankForm({ id: b.id, nombre: b.nombre || '', descripcion: b.descripcion || '' });
+    setShowBankForm(true);
+  };
+
+  const saveBank = async () => {
+    try {
+      if (bankForm.id) {
+        await updateCourseBank(courseId, bankForm.id, {
+          nombre: bankForm.nombre, descripcion: bankForm.descripcion
+        });
+      } else {
+        await createCourseBank(courseId, {
+          nombre: bankForm.nombre, descripcion: bankForm.descripcion
+        });
+      }
+      setShowBankForm(false);
+      const list = await getCourseBanks(courseId);
+      setBanks(list || []);
+      if (!bankForm.id && list?.length) setSelectedBankId(list[list.length - 1].id);
+    } catch (e) {
+      setBankError(e.message);
+    }
+  };
+
+  useEffect(() => {
+    const run = async () => {
+      if (course?.tipo !== "examen_solo") return;
+      try {
+        setBankError(null);
+        const list = await getCourseBanks(courseId); // ← NUEVA RUTA
+        setBanks(list || []);
+        if (!selectedBankId && list?.length) setSelectedBankId(list[0].id);
+      } catch (e) {
+        setBankError(e.message);
+        setBanks([]);
+        setSelectedBankId(null);
+      }
+    };
+    run();
+  }, [course?.tipo, courseId, getCourseBanks]);  // ← dependencias
+
+  const removeBank = async (b) => {
+    console.log(b)
+    if (!window.confirm(`¿Eliminar el banco "${b.nombre}"? (se desactivará)`)) return;
+    try {
+      await deleteCourseBank(courseId, b.id);
+      const list = await getCourseBanks(courseId);
+      setBanks(list || []);
+      if (selectedBankId === b.id) setSelectedBankId(list?.[0]?.id ?? null);
+    } catch (e) { setBankError(e.message); }
+  };
+
+  const toBankPayload = (q) => ({
+    pregunta: q.enunciado ?? q.pregunta,
+    tipo_pregunta: q.tipo_pregunta,
+    opciones: q.opciones ?? null,
+    respuesta_correcta: q.respuesta ?? q.respuesta_correcta ?? null,
+    explicacion: q.explicacion ?? null,
+    nivel_dificultad: q.nivel_dificultad ?? 'medio',
+    puntos: q.puntos ?? 1,
+    tiempo_limite_segundos: q.tiempo_limite_segundos ?? null,
+    activo: q.activo ?? true,
+  });
+
+
+  const handleSaveBankQuestion = async (data) => {
+    try {
+      if (!selectedBankId) throw new Error("Selecciona un banco.");
+      if (selectedBankQuestion?.id) {
+        await updateBankQuestion(courseId, selectedBankId, selectedBankQuestion.id, data);
+      } else {
+        await createBankQuestion(courseId, selectedBankId, data);
+      }
+      setShowBankQuestionsModal(false); setSelectedBankQuestion(null);
+      const res = await getBankQuestions(courseId, selectedBankId, {});
+      setBankQuestions(res?.items || res?.questions || []);
+    } catch (err) { setBankError(err.message); }
+  };
+  const handleSaveBankQuestionAI = async (aiConfig) => {
+    try {
+      if (!selectedBankId) throw new Error("Selecciona un banco.");
+      await createBankQuestion(courseId, selectedBankId, aiConfig);
+      setShowBankAIQuestionsModal(false);
+      const res = await getBankQuestions(courseId, selectedBankId, {});
+      setBankQuestions(res?.items || res?.questions || []);
+    } catch (err) { setBankError(err.message); }
+  };
+  const removeBankQuestion = async (q) => {
+    if (!window.confirm("¿Eliminar esta pregunta del banco?")) return;
+    try {
+      if (!selectedBankId) throw new Error("Selecciona un banco.");
+      await deleteBankQuestion(courseId, selectedBankId, q.id);
+      const res = await getBankQuestions(courseId, selectedBankId, {});
+      setBankQuestions(res?.items || res?.questions || []);
+    } catch (err) { setBankError(err.message); }
+  };
+
+  const filteredBank = useMemo(() => {
+    const q = (bankSearch || "").trim().toLowerCase();
+    const bySearch = (p) => {
+      const enun = (p.pregunta || p.enunciado || p.titulo || "").toLowerCase();
+      const tip = (p.tipo_pregunta || "").toLowerCase();
+      const dif = (p.nivel_dificultad || "medio").toLowerCase();
+      return !q || enun.includes(q) || tip.includes(q) || dif.includes(q);
+    };
+    const byType = (p) => !filterType || String(p.tipo_pregunta || "").toLowerCase() === filterType;
+    const byDiff = (p) => !filterDiff || String(p.nivel_dificultad || "medio").toLowerCase() === filterDiff;
+    return (bankQuestions || []).filter(p => bySearch(p) && byType(p) && byDiff(p));
+  }, [bankQuestions, bankSearch, filterType, filterDiff]);
+
 
   const loadCourseData = async () => {
     const shouldPreserveScroll = preserveScrollPosition
@@ -469,6 +616,22 @@ const GestionarCurso = () => {
     loadResources()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNode?.id])
+
+  useEffect(() => {
+    const load = async () => {
+      if (course?.tipo !== "examen_solo") return;
+      if (!selectedBankId) { setBankQuestions([]); return; }
+      try {
+        setBankLoading(true); setBankError(null);
+        const res = await getBankQuestions(courseId, selectedBankId, {});
+        const list = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : res?.questions || []);
+        setBankQuestions(list || []);
+      } catch (err) {
+        setBankError(err.message); setBankQuestions([]);
+      } finally { setBankLoading(false); }
+    };
+    load();
+  }, [course?.tipo, courseId, selectedBankId, getBankQuestions]);
 
   // Expand/Collapse manual
   const toggleExpanded = (itemId) => {
@@ -614,7 +777,7 @@ const GestionarCurso = () => {
       if (selectedItem?.estructura_pregunta_id) {
         await updateQuestion(selectedItem.estructura_pregunta_id, questionData)
       } else {
-        await createQuestion({ estructura_id: selectedParent.id, ...questionData })
+        await createQuestion(questionData)
       }
       setShowQuestionsModal(false)
       setSelectedItem(null); setSelectedParent(null)
@@ -836,6 +999,559 @@ const GestionarCurso = () => {
       </div>
     )
   }
+  if (course?.tipo === "examen_solo") {
+    return (
+      <div className="course-management examSolo">
+        {/* Header */}
+        <div className="page-header">
+          <Link to="/admin/cursos" className="back-link">← Volver a Cursos</Link>
+          <div className="course-info">
+            <div className="course-icon">🧠</div>
+            <div>
+              <h1>Banco de preguntas del curso</h1>
+              <div className="course-details">
+                <h2>{course?.nombre}</h2>
+                <p>{course?.codigo_curso} • {course?.descripcion}</p>
+              </div>
+            </div>
+          </div>
+          {(error || bankError) && <div className="error-banner">{error || bankError}</div>}
+        </div>
+
+        {/* Bank bar (sticky) */}
+        <div className="bankbar" role="region" aria-label="Banco de preguntas">
+          <div className="bankbar-left">
+            <label className="sr-only" htmlFor="bankSelect">Banco de preguntas</label>
+            <select
+              id="bankSelect"
+              value={selectedBankId || ""}
+              onChange={e => setSelectedBankId(e.target.value ? Number(e.target.value) : null)}
+              className="bank-select"
+              title="Banco de preguntas"
+            >
+              {banks.length === 0
+                ? <option value="" disabled>— Sin bancos —</option>
+                : banks.map(b => (
+                  <option key={b.id} value={b.id}>
+                    {b.nombre} ({b.preguntas_count ?? 0})
+                  </option>
+                ))
+              }
+            </select>
+
+            <div className="metrics">
+              <span className="pill">Total: <strong>{bankQuestions.length}</strong></span>
+              <span className="pill success">Creadas hoy: <strong>{bankQuestions.filter(x => {
+                const d = (x.creado_en || x.created_at || "").slice(0, 10);
+                const hoy = new Date().toISOString().slice(0, 10);
+                return d === hoy;
+              }).length}</strong></span>
+            </div>
+          </div>
+
+          <div className="bankbar-right">
+            <button className="btn ghost" onClick={openCreateBank} title="Crear nuevo banco">
+              <Plus className="w-4 h-4" /> Nuevo banco
+            </button>
+            <button className="btn ghost" onClick={() => {
+              const b = banks.find(x => x.id === selectedBankId);
+              if (!b) { alert("Selecciona un banco"); return; }
+              openEditBank(b);
+            }} title="Editar banco seleccionado">
+              <Pencil className="w-4 h-4" /> Editar banco
+            </button>
+            <button className="btn danger ghost" onClick={() => {
+              const b = banks.find(x => x.id === selectedBankId);
+              if (!b) { alert("Selecciona un banco"); return; }
+              removeBank(b);
+            }} title="Eliminar banco">
+              <Trash2 className="w-4 h-4" /> Eliminar banco
+            </button>
+            <div className="bankbar-divider" />
+            <button onClick={openCreateBankQuestion} className="btn primary" title="Crear nueva pregunta">
+              <Plus className="w-4 h-4" /> Nueva pregunta
+            </button>
+            <button onClick={() => setShowBankAIQuestionsModal(true)} className="btn info" title="Generar con IA">
+              <Eye className="w-4 h-4" /> Generar con IA
+            </button>
+          </div>
+        </div>
+
+        {/* Filtros + búsqueda (sin estado todas/activas/inactivas) */}
+        <div className="filters-card">
+          <div className="filters-grid">
+            <div className="searchbox">
+              <input
+                type="text"
+                placeholder="Buscar enunciado, tipo o dificultad…"
+                value={bankSearch}
+                onChange={(e) => setBankSearch(e.target.value)}
+                aria-label="Buscar preguntas"
+              />
+            </div>
+
+            {/* Tipo (dinámico) */}
+            <select
+              value={filterType}
+              onChange={e => setFilterType(e.target.value)}
+              className="select"
+              title="Filtrar por tipo"
+            >
+              <option value="">Tipo: Todos</option>
+              {[...new Set(bankQuestions.map(p => (p.tipo_pregunta || "").toLowerCase()).filter(Boolean))]
+                .map(t => <option key={t} value={t}>{t.replaceAll("_", " ")}</option>)}
+            </select>
+
+            {/* Dificultad */}
+            <select
+              value={filterDiff}
+              onChange={e => setFilterDiff(e.target.value)}
+              className="select"
+              title="Filtrar por dificultad"
+            >
+              <option value="">Dificultad: Todas</option>
+              <option value="facil">Fácil</option>
+              <option value="medio">Medio</option>
+              <option value="dificil">Difícil</option>
+            </select>
+
+            {(filterType || filterDiff || bankSearch) && (
+              <button
+                className="btn ghost clear-btn"
+                onClick={() => { setFilterType(""); setFilterDiff(""); setBankSearch(""); }}
+                title="Limpiar filtros"
+              >
+                Limpiar
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Grid / contenido */}
+        <div className="layout" style={{ gridTemplateColumns: "1fr" }}>
+          <div className="content" style={{ minHeight: 420 }}>
+            {bankLoading ? (
+              <LoadingSpinner message="Cargando banco de preguntas..." />
+            ) : filteredBank.length ? (
+              <div className="bank-grid">
+                {filteredBank.map((p) => {
+                  const diff = String(p.nivel_dificultad || "medio").toLowerCase();
+                  const tipo = String(p.tipo_pregunta || "").toLowerCase();
+                  return (
+                    <article className="qcard" key={p.id} aria-label={`Pregunta ${p.id}`}>
+                      <header className="qcard-head">
+                        <span className={`chip diff ${diff}`}>{diff}</span>
+                        <span className="chip type">{tipo || "tipo"}</span>
+                        <span className="id-chip">ID: {p.id}</span>
+                      </header>
+
+                      <h4 className="qtitle" title={p.pregunta || p.enunciado || p.titulo || `Pregunta #${p.id}`}>
+                        {p.pregunta || p.enunciado || p.titulo || `Pregunta #${p.id}`}
+                      </h4>
+
+                      {p.explicacion && <p className="qhint">💡 {p.explicacion}</p>}
+
+                      <footer className="qcard-actions">
+                        <button className="mini-btn" title="Editar" onClick={() => openEditBankQuestion(p)}>
+                          <Pencil className="w-4 h-4" /><span>Editar</span>
+                        </button>
+                        <button className="mini-btn danger" title="Eliminar" onClick={() => removeBankQuestion(p)}>
+                          <Trash2 className="w-4 h-4" /><span>Eliminar</span>
+                        </button>
+                      </footer>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="empty-structure card">
+                <div className="empty-icon">📝</div>
+                <h3>No hay preguntas en el banco</h3>
+                <p>Comienza creando tu primera pregunta o genera un conjunto con IA.</p>
+                <div className="empty-actions">
+                  <button onClick={openCreateBankQuestion} className="add-first-level">
+                    <Plus className="w-4 h-4" /> Nueva pregunta
+                  </button>
+                  <button onClick={() => setShowBankAIQuestionsModal(true)} className="btn info ghost">
+                    <Eye className="w-4 h-4" /> Generar con IA
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* === Modal Crear/Editar Banco (con estilo) === */}
+        {showBankForm && (
+          <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="bankModalTitle">
+            <div className="modal modal-bank">
+              <div className="modal-header">
+                <h3 id="bankModalTitle">{bankForm.id ? "Editar banco" : "Nuevo banco"}</h3>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setShowBankForm(false)}
+                  aria-label="Cerrar"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  saveBank();
+                }}
+              >
+                <div className="modal-body">
+                  <label className="label" htmlFor="bankName">Nombre del banco</label>
+                  <input
+                    id="bankName"
+                    autoFocus
+                    value={bankForm.nombre ?? ""}
+                    onChange={(e) => setBankForm((f) => ({ ...f, nombre: e.target.value }))}
+                    placeholder="Ej: Banco Unidad 1"
+                    className="input"
+                  />
+
+                  <label className="label" htmlFor="bankDesc">Descripción (opcional)</label>
+                  <textarea
+                    id="bankDesc"
+                    value={bankForm.descripcion ?? ""}
+                    onChange={(e) => setBankForm((f) => ({ ...f, descripcion: e.target.value }))}
+                    placeholder="Contexto del banco, alcance, temas…"
+                    rows={4}
+                    className="textarea"
+                  />
+
+                  <div className="hint-row">
+                    <span className="muted">Puedes editar estos datos más adelante.</span>
+                    <span className="counter">{(bankForm.descripcion?.length || 0)} caracteres</span>
+                  </div>
+                </div>
+
+                <div className="modal-actions">
+                  <button type="button" className="btn ghost" onClick={() => setShowBankForm(false)}>
+                    Cancelar
+                  </button>
+                  <button type="submit" className="btn primary">
+                    Guardar
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+
+        {/* Modales de preguntas */}
+        <ActivityQuestionsModal
+          isOpen={showBankQuestionsModal}
+          onClose={() => { setShowBankQuestionsModal(false); setSelectedBankQuestion(null) }}
+          onSubmit={handleSaveBankQuestion}
+          selectedQuestion={selectedBankQuestion}
+          parentId={selectedParent?.id}
+          onSwitchToAI={() => { setShowBankQuestionsModal(false); setShowBankAIQuestionsModal(true) }}
+          toAbsoluteUrlA={toAbsoluteUrl}
+        />
+        <AIActivityQuestionsModal
+          isOpen={showBankAIQuestionsModal}
+          onClose={() => setShowBankAIQuestionsModal(false)}
+          onSubmit={handleSaveBankQuestionAI}
+          parentId={null}
+          onSwitchToManual={() => { setShowBankAIQuestionsModal(false); setShowBankQuestionsModal(true) }}
+        />
+
+        {/* ==== ESTILOS SCOPEADOS SOLO A .examSolo ==== */}
+        <style>{`
+        .examSolo.course-management { padding: 20px; max-width: 1200px; margin: 0 auto; background: #f8f9fa; }
+        .examSolo .w-4{ width:16px } .examSolo .h-4{ height:16px }
+
+        /* ===== Modal Nuevo/Editar Banco - tamaño y estética mejorados ===== */
+.examSolo .modal-bank{
+  width: 100%;
+  max-width: 720px;               /* antes 480px */
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  overflow: hidden;
+  box-shadow: 0 16px 44px rgba(0,0,0,.22);
+  background: #fff;
+  transform: translateZ(0);
+}
+
+/* Barra superior de acento */
+.examSolo .modal-bank::before{
+  content:"";
+  display:block;
+  height: 4px;
+  background: linear-gradient(90deg,#2E7D32,#1976D2);
+}
+
+.examSolo .modal-bank .modal-header{
+  padding: 16px 20px;
+  background: linear-gradient(180deg,#ffffff,#fafafa);
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+.examSolo .modal-bank .modal-header h3{
+  margin:0;
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: -.01em;
+  color:#111827;
+}
+.examSolo .modal-bank .icon-btn{
+  background:white;
+  border:1.5px solid #e5e7eb;
+  border-radius:10px;
+  padding:8px 12px;
+  cursor:pointer;
+}
+.examSolo .modal-bank .icon-btn:hover{ background:#f9fafb; }
+
+.examSolo .modal-bank .modal-body{
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+}
+.examSolo .modal-bank .label{
+  font-size: .98rem;
+  font-weight: 800;
+  color:#374151;
+}
+.examSolo .modal-bank .input,
+.examSolo .modal-bank .textarea{
+  width:100%;
+  font-size: 1rem;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  background: linear-gradient(180deg,#fff,#fdfdfd);
+  box-shadow: inset 0 1px 0 rgba(0,0,0,.02);
+}
+.examSolo .modal-bank .input{ min-height: 46px; }
+.examSolo .modal-bank .textarea{ min-height: 120px; resize: vertical; }
+
+.examSolo .modal-bank .hint-row{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:10px; margin-top: 2px;
+}
+.examSolo .modal-bank .hint-row .counter{
+  font-size: .85rem; color:#6b7280;
+}
+
+/* Footer */
+.examSolo .modal-bank .modal-actions{
+  padding: 12px 20px;
+  border-top: 1px solid #e5e7eb;
+  display:flex; justify-content:flex-end; gap:10px; background:#fff;
+}
+.examSolo .modal-bank .modal-actions .btn{
+  min-height: 46px;
+  padding: 10px 16px;
+  font-weight: 900;
+  border-radius: 12px;
+}
+
+/* Por si no tienes .muted definido en este scope */
+.examSolo .muted{ color:#6b7280; }
+
+/* Responsive */
+@media (max-width: 640px){
+  .examSolo .modal-overlay{ padding: 12px; }
+  .examSolo .modal-bank{ max-width: 100%; }
+  .examSolo .modal-bank .modal-header{ padding: 14px 16px; }
+  .examSolo .modal-bank .modal-body{ padding: 14px 16px; }
+  .examSolo .modal-bank .modal-actions{ padding: 12px 16px; }
+}
+
+        /* Header */
+        .examSolo .page-header { margin-bottom: 20px; }
+        .examSolo .back-link {
+          display:inline-flex; align-items:center; gap:8px; width:auto;
+          color:#4b5563; text-decoration:none; font-size:14px; font-weight:700;
+          padding:6px 10px; border-radius:8px; border:1px solid transparent;
+        }
+        .examSolo .back-link:hover { color:#2E7D32; background:#f3f4f6; border-color:#e5e7eb; }
+        .examSolo .course-info {
+          background:white; padding:18px; border-radius:14px; border:1px solid #e5e7eb;
+          box-shadow:0 4px 18px rgba(0,0,0,.06); display:flex; align-items:center; gap:16px;
+          margin-top:10px;
+        }
+        .examSolo .course-icon { font-size:2.2rem; }
+        .examSolo .course-info h1 { font-size:1.5rem; color:#2E7D32; margin:0 0 6px 0; font-weight:800; letter-spacing:-.02em; }
+        .examSolo .course-details h2 { font-size:1.05rem; color:#1f2937; margin:0 0 2px 0; font-weight:700; }
+        .examSolo .course-details p { margin:0; color:#6b7280; font-size:.95rem; }
+        .examSolo .error-banner{ background:#ffebee; border:1px solid #ef5350; color:#b71c1c; padding:10px 12px; border-radius:10px; margin-top:12px; }
+
+        /* Bank bar */
+        .examSolo .bankbar{
+  display: flex;
+  flex-wrap: wrap;            /* <- CLAVE */
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  overflow-x: hidden;         /* por si algún botón insiste en crecer */
+  box-sizing: border-box;
+}
+        .examSolo .bankbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+        .examSolo .bankbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+        .examSolo .bankbar-divider { width: 1px; height: 28px; background: #e5e7eb; margin: 0 4px; }
+        .examSolo .bank-select {
+          padding: 10px 12px; min-width: 220px; max-width: 100%;
+          border-radius: 10px; border: 1px solid #e5e7eb; background: #fff; font-weight: 600;
+        }
+        .examSolo .metrics { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+        .examSolo .pill {
+          background: #f3f4f6; border: 1px solid #e5e7eb; padding: 4px 10px;
+          border-radius: 999px; font-size: 12px; color: #374151;
+        }
+        .examSolo .pill.success { background: #dcfce7; border-color: #bbf7d0; color: #166534; }
+
+        /* Botonera base */
+        .examSolo .btn {
+          display:inline-flex; align-items:center; gap:8px; width:auto;
+          font-weight:800; border-radius:10px; padding:10px 14px;
+          border:1px solid transparent; background:#2E7D32; color:white; cursor:pointer;
+          box-shadow:0 2px 8px rgba(46,125,50,.2);
+          transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
+        }
+        .examSolo .btn:hover { transform: translateY(-1px); box-shadow:0 6px 14px rgba(46,125,50,.25); }
+        .examSolo .btn:focus-visible { outline:3px solid rgba(46,125,50,.35); outline-offset:2px; }
+        .examSolo .btn.ghost { background:white; color:#374151; border-color:#e5e7eb; box-shadow:none; }
+        .examSolo .btn.ghost:hover { background:#f9fafb; }
+        .examSolo .btn.danger { background:#dc2626; box-shadow:0 2px 8px rgba(220,38,38,.25); }
+        .examSolo .btn.danger:hover { box-shadow:0 6px 14px rgba(220,38,38,.3); }
+        .examSolo .btn.danger.ghost { background:white; color:#dc2626; border-color:#fecaca; }
+        .examSolo .btn.danger.ghost:hover { background:#fef2f2; border-color:#ef4444; }
+        .examSolo .btn.primary { background: linear-gradient(135deg,#2E7D32,#1B5E20); }
+        .examSolo .btn.info { background: linear-gradient(135deg,#1976D2,#1565C0); }
+        .examSolo .btn.info.ghost { background:white; color:#1565C0; border-color:#cfe3ff; }
+        .examSolo .btn.info.ghost:hover { background:#f0f7ff; border-color:#90caf9; }
+
+        /* Filtros */
+        .examSolo .filters-card {
+          background: white; border: 1px solid #e5e7eb; border-radius: 12px;
+          padding: 12px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.05);
+        }
+        .examSolo .filters-grid{
+          display:grid; grid-template-columns: 1fr auto auto auto; gap:10px; align-items:center;
+        }
+        .examSolo .searchbox { position: relative; width:100%; }
+        .examSolo .searchbox input {
+          width: 80%; max-width: 80%; padding: 10px 12px 10px 36px;
+          border-radius: 10px; border: 1px solid #e5e7eb; background: #fff;
+        }
+        .examSolo .searchbox::before {
+          content: "🔎"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+          pointer-events: none; opacity: .7;
+        }
+        .examSolo .select {
+          padding: 10px 12px; border-radius: 10px; border: 1px solid #e5e7eb; background: #fff; min-width: 180px;
+        }
+        .examSolo .clear-btn { justify-self: end; }
+
+        /* Grid tarjetas */
+        .examSolo .bank-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+          gap: 14px;
+        }
+        .examSolo .qcard {
+          background: white; border: 1px solid #e5e7eb; border-radius: 14px; padding: 14px;
+          box-shadow: 0 4px 16px rgba(0,0,0,.06);
+          display: flex; flex-direction: column; gap: 10px;
+          transition: transform .12s ease, box-shadow .12s ease;
+        }
+        .examSolo .qcard:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(0,0,0,.08); }
+        .examSolo .qcard-head { display: flex; align-items: center; gap: 8px; }
+        .examSolo .chip {
+          font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; border: 1px solid #e5e7eb;
+          text-transform: uppercase; letter-spacing: .02em;
+        }
+        .examSolo .chip.type { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
+        .examSolo .chip.diff { background: #f3f4f6; color: #374151; }
+        .examSolo .chip.diff.facil  { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+        .examSolo .chip.diff.medio  { background: #fff7ed; color: #9a3412; border-color: #fed7aa; }
+        .examSolo .chip.diff.dificil{ background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+        .examSolo .id-chip { margin-left:auto; font-size:12px; color:#6b7280; }
+
+        .examSolo .qtitle {
+          margin: 0; font-size: 1rem; font-weight: 800; color: #111827;
+          display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .examSolo .qhint { margin: 0; color: #6b7280; font-size: .92rem; }
+
+        .examSolo .qcard-actions {
+          display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px;
+        }
+        .examSolo .mini-btn {
+          background: white; border: 1px solid #e5e7eb; padding: 6px 10px; border-radius: 8px; cursor: pointer; color: #374151;
+          display: inline-flex; align-items: center; gap: 6px; font-weight: 700;
+        }
+        .examSolo .mini-btn:hover { background: #f9fafb; }
+        .examSolo .mini-btn.danger:hover { background: #fef2f2; color: #dc2626; border-color: #ef4444; }
+
+        /* Empty state */
+        .examSolo .card{
+          background:white; border:1px solid #e5e7eb; border-radius:14px; padding:32px;
+          box-shadow:0 2px 10px rgba(0,0,0,.05);
+        }
+        .examSolo .empty-structure { text-align:center; color:#6b7280; }
+        .examSolo .empty-icon { font-size:3rem; margin-bottom: 10px; }
+        .examSolo .empty-actions { margin-top: 12px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+        .examSolo .add-first-level{
+          background: linear-gradient(135deg,#2E7D32,#1B5E20); color:white; border:none; padding:12px 20px;
+          border-radius:10px; font-weight:800; display:inline-flex; align-items:center; gap:8px; cursor:pointer;
+          box-shadow: 0 6px 16px rgba(46,125,50,.25); transition: transform .12s ease, box-shadow .12s ease;
+        }
+        .examSolo .add-first-level:hover{ transform: translateY(-1px); box-shadow: 0 10px 18px rgba(46,125,50,.28); }
+
+        /* Modal banco */
+        .examSolo .modal-overlay {
+          position: fixed; inset: 0; background: rgba(0,0,0,.45);
+          display: grid; place-items: center; z-index: 1200; padding: 16px;
+        }
+        .examSolo .modal {
+          background: #fff; border-radius: 14px; border: 1px solid #e5e7eb;
+          width: 100%; max-width: 480px; box-shadow: 0 14px 40px rgba(0,0,0,.22);
+          overflow: hidden;
+        }
+        .examSolo .modal-header{
+          display:flex; align-items:center; justify-content:space-between; gap:8px;
+          padding: 14px 16px; border-bottom:1px solid #e5e7eb;
+        }
+        .examSolo .modal-header h3{ margin:0; font-size:1.05rem; font-weight:800; color:#111827; }
+        .examSolo .icon-btn{
+          background:white; border:1px solid #e5e7eb; border-radius:8px; padding:6px 10px; cursor:pointer; color:#374151;
+        }
+        .examSolo .icon-btn:hover{ background:#f9fafb; }
+        .examSolo .modal-body{ padding: 14px 16px; display:grid; gap:8px; }
+        .examSolo .label{ font-size:.9rem; color:#374151; font-weight:700; }
+        .examSolo .input, .examSolo .textarea{
+          width:100%; padding:10px 12px; border-radius:10px; border:1px solid #e5e7eb; background:white;
+        }
+        .examSolo .textarea{ resize: vertical; }
+        .examSolo .modal-actions{
+          padding: 12px 16px; border-top:1px solid #e5e7eb; display:flex; justify-content:flex-end; gap:8px;
+        }
+
+        /* Responsive */
+        @media (max-width: 900px) {
+          .examSolo.course-management { padding: 14px; }
+          .examSolo .bankbar { top: 8px; padding:10px 12px; gap:10px; }
+          .examSolo .bank-select { min-width: 180px; }
+          .examSolo .filters-grid{ grid-template-columns: 1fr; }
+          .examSolo .select, .examSolo .clear-btn { width:100%; }
+          .examSolo .bank-grid { grid-template-columns: 1fr; }
+          .examSolo .course-info{ padding:14px; }
+          .examSolo .modal{ max-width: 100%; }
+        }
+      `}</style>
+      </div>
+    )
+  }
+
+
 
   return (
     <div className="course-management">

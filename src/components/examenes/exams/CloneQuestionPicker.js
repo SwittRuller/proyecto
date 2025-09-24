@@ -12,11 +12,20 @@ export default function CloneQuestionPicker({
   noImagesOnly,       // ignorado
   excludeIds = [],
   examId,
+  cursoId,
+  cursoTipo
 }) {
-  const { browseStructureQuestions, browseStructureMeta } = useFuncion();
+  const {
+    browseStructureQuestions,
+    browseStructureMeta,
+    // 🆕 bancos:
+    getCourseBanks,
+    getBankQuestions,
+  } = useFuncion();
   const { toAbsoluteUrl } = useCourseStructure();
 
-  const FUENTE = "estructura_preguntas";
+  // fuente dinámica según modo (estructura vs banco)
+  const [fuenteActual, setFuenteActual] = useState("estructura_preguntas");
 
   // ===== Estado de filtros comunes =====
   const [search, setSearch] = useState("");
@@ -28,7 +37,11 @@ export default function CloneQuestionPicker({
   const [modulos, setModulos] = useState([]);
   const [componentes, setComponentes] = useState([]);
 
-  // Selección de navegación
+  // 🆕 Bancos (para examen_solo)
+  const [banks, setBanks] = useState([]);
+  const [selectedBankId, setSelectedBankId] = useState("");
+
+  // Selección de navegación (estructura)
   const [levelId, setLevelId] = useState(lockLevelId ? String(lockLevelId) : "");
   const [moduleId, setModuleId] = useState("");
   const [componentId, setComponentId] = useState("");
@@ -77,17 +90,39 @@ export default function CloneQuestionPicker({
     if (!isOpen) return;
     (async () => {
       try {
-        const meta = await browseStructureMeta();
+        const meta = await browseStructureMeta(cursoId);
         setNiveles(meta.niveles || []);
         setModulos(meta.modulos || []);
-        setComponentes(meta.componentes || []); // <- asegúrate de implementar en backend (ver más abajo)
+        setComponentes(meta.componentes || []);
       } catch { /* noop */ }
     })();
-  }, [isOpen, browseStructureMeta]);
+  }, [isOpen, browseStructureMeta, cursoId]);
+
+  // examen_solo si la meta viene sin niveles
+  const isExamSolo = cursoTipo === "examen_solo";
+
+  // 🆕 ajustar fuente según tipo de curso
+  useEffect(() => {
+    setFuenteActual(isExamSolo ? "banco_preguntas" : "estructura_preguntas");
+  }, [isExamSolo]);
+
+  // 🆕 Cargar bancos cuando se abra (si hay curso)
+  useEffect(() => {
+    if (!isOpen || !cursoId) return;
+    (async () => {
+      try {
+        const list = await getCourseBanks(cursoId);
+        setBanks(Array.isArray(list) ? list : []);
+        if (!selectedBankId && Array.isArray(list) && list.length) {
+          setSelectedBankId(String(list[0].id));
+        }
+      } catch { /* noop */ }
+    })();
+  }, [isOpen, cursoId, getCourseBanks]);
 
   // ===== Getters tolerantes para IDs =====
-  const getNivelId   = (o) => o == null ? "" : String(o.nivel_id  ?? o.nivelId  ?? o.level_id ?? o.levelId ?? "");
-  const getModuloId  = (o) => o == null ? "" : String(o.modulo_id ?? o.moduloId ?? o.parent_id ?? o.parentId ?? "");
+  const getNivelId = (o) => o == null ? "" : String(o.nivel_id ?? o.nivelId ?? o.level_id ?? o.levelId ?? "");
+  const getModuloId = (o) => o == null ? "" : String(o.modulo_id ?? o.moduloId ?? o.parent_id ?? o.parentId ?? "");
 
   // ===== Derivados por selección =====
   const modulosFiltrados = useMemo(
@@ -122,7 +157,7 @@ export default function CloneQuestionPicker({
     setPage(1);
   }, [moduleId]);
 
-  // Autoseleccionar componente si hay exactamente uno (mejor UX)
+  // Autoseleccionar componente si hay exactamente uno
   useEffect(() => {
     if (!!moduleId && componentesFiltrados.length === 1) {
       setComponentId(String(componentesFiltrados[0].id));
@@ -144,24 +179,37 @@ export default function CloneQuestionPicker({
       try {
         setLoading(true); setErr(null);
 
-        const params = {
-          page,
-          limit,
-          search,
-          tipo,
-          nivel: dificultad,
-          ...(lockLevelId ? { levelId: lockLevelId } : (levelId ? { levelId } : {})),
-          ...(moduleId ? { moduleId } : {}),
-          ...(componentId ? { componentId } : {}),
-        };
-
-        const res = await browseStructureQuestions(params);
-        let items = res.items || res.data || [];
-
-        if (exclSet.size) items = items.filter(q => !exclSet.has(Number(q.id)));
-
-        setRows(items);
-        setTotal(res.total || res.count || items.length || 0);
+        if (isExamSolo) {
+          // --- por Banco ---
+          if (!selectedBankId) {
+            setRows([]); setTotal(0);
+            return;
+          }
+          const res = await getBankQuestions(
+            cursoId,
+            Number(selectedBankId),
+            { page, limit, search, tipo, nivel: dificultad }
+          );
+          let items = res?.items || res?.questions || res?.preguntas || res?.data || [];
+          if (exclSet.size) items = items.filter(q => !exclSet.has(Number(q.id)));
+          setRows(items);
+          setTotal(Number(res?.total || res?.count || items.length || 0));
+        } else {
+          // --- por Estructura ---
+          const params = {
+            page, limit, search, tipo,
+            nivel: dificultad,
+            ...(lockLevelId ? { levelId: lockLevelId } : (levelId ? { levelId } : {})),
+            ...(moduleId ? { moduleId } : {}),
+            ...(componentId ? { componentId } : {}),
+            ...(cursoId !== undefined ? { cursoId } : {}),
+          };
+          const res = await browseStructureQuestions(params);
+          let items = res.items || res.data || [];
+          if (exclSet.size) items = items.filter(q => !exclSet.has(Number(q.id)));
+          setRows(items);
+          setTotal(res.total || res.count || items.length || 0);
+        }
       } catch (e) {
         setErr(e?.message || "No se pudo cargar");
         setRows([]); setTotal(0);
@@ -173,8 +221,17 @@ export default function CloneQuestionPicker({
   }, [
     isOpen, page, limit, search, tipo, dificultad,
     levelId, moduleId, componentId,
-    browseStructureQuestions, lockLevelId, excludeIds
+    browseStructureQuestions, lockLevelId, excludeIds,
+    // 🆕 bancos:
+    isExamSolo, selectedBankId, getBankQuestions, cursoId
   ]);
+
+  // si estamos en examen_solo y sort apunta a 'nivel' o 'modulo', reset a 'id'
+  useEffect(() => {
+    if (isExamSolo && (sortBy === 'nivel' || sortBy === 'modulo')) {
+      setSortBy('id'); setSortDir('asc');
+    }
+  }, [isExamSolo, sortBy]);
 
   // ===== Ordenamiento cliente =====
   const sortedRows = useMemo(() => {
@@ -238,6 +295,29 @@ export default function CloneQuestionPicker({
   // ===== Confirmar =====
   const handleConfirm = () => {
     if (mode === "pool") {
+      if (isExamSolo) {
+        if (!selectedBankId) { alert("Selecciona un banco para crear el pool."); return; }
+        if (!cantidad || Number(cantidad) <= 0) { alert("Indica una cantidad válida (> 0)."); return; }
+        const criterios = {};
+        if (tipo) criterios.tipo = [tipo];
+        if (dificultad) criterios.nivel = [dificultad];
+
+        onConfirm({
+          mode: "pool",
+          fuente: "banco_preguntas",
+          bank_id: Number(selectedBankId),
+          scope: "banco",
+          include_subtree: false,
+          cantidad: Number(cantidad),
+          criterios,
+          examId,
+          cursoId,
+        });
+        clearSelection();
+        return;
+      }
+
+      // Estructura (como lo tenías)
       if (!moduleId) { alert("Selecciona un módulo para crear el pool (puedes refinar por componente después)."); return; }
       if (!cantidad || Number(cantidad) <= 0) { alert("Indica una cantidad válida (> 0)."); return; }
 
@@ -245,16 +325,15 @@ export default function CloneQuestionPicker({
       if (tipo) criterios.tipo = [tipo];
       if (dificultad) criterios.nivel = [dificultad];
 
-      // Ámbito inferido: si hay componente, va por componente; si no, por módulo
       const scopeType = componentId ? "componente" : "modulo";
       const scopeId = componentId || moduleId;
 
       onConfirm({
         mode: "pool",
-        fuente: FUENTE,
+        fuente: "estructura_preguntas",
         estructura_id: Number(scopeId),
         scope: scopeType,         // 'modulo' | 'componente'
-        include_subtree: true,    // siempre true
+        include_subtree: true,
         cantidad: Number(cantidad),
         criterios,
         examId,
@@ -266,21 +345,28 @@ export default function CloneQuestionPicker({
     // Individual
     const ids = [...selected];
     if (!ids.length) return onClose();
-    onConfirm({ mode: "individual", fuente: FUENTE, ids, examId });
+
+    if (isExamSolo) {
+      onConfirm({ mode: "individual", fuente: "banco_preguntas", ids, bank_id: selectedBankId ? Number(selectedBankId) : undefined, examId, cursoId });
+    } else {
+      onConfirm({ mode: "individual", fuente: "estructura_preguntas", ids, examId });
+    }
     clearSelection();
   };
 
   // ===== UI =====
   if (!isOpen) return null;
 
-  // En Pool quitamos Buscar y los selects de módulo/comp de la fila de filtros
-  const filtersCols =
-    mode === "pool"
-      ? "200px 200px 180px"                      // Tipo | Dificultad | Nivel
-      : "1fr 200px 200px 180px 220px 220px";     // Buscar | Tipo | Dificultad | Nivel | Módulo | Componente
+  // En Pool quitamos Buscar y selects de estructura de la fila de filtros
+  const filtersCols = isExamSolo
+    ? (mode === "pool" ? "200px 200px" : "1fr 200px 200px 260px") // + Banco en individual
+    : (mode === "pool" ? "200px 200px 180px" : "1fr 200px 200px 180px 220px 220px");
 
-  // Texto de contexto (qué estás viendo)
   const contextLabel = (() => {
+    if (isExamSolo) {
+      if (selectedBankId) return "Mostrando: banco seleccionado";
+      return "Selecciona un banco";
+    }
     if (componentId) return "Mostrando: componente seleccionado (y su descendencia)";
     if (moduleId) return "Mostrando: todas las preguntas del módulo";
     if (levelId) return "Mostrando: todas las preguntas del nivel";
@@ -336,29 +422,47 @@ export default function CloneQuestionPicker({
             <option value="dificil">dificil</option>
           </select>
 
-          <select
-            value={levelId}
-            onChange={(e) => setLevelId(e.target.value)}
-            style={inp}
-            disabled={!!lockLevelId}
-            title="Nivel"
-          >
-            {lockLevelId ? (
-              <option value={lockLevelId}>Nivel {lockLevelId}</option>
-            ) : (
-              <>
-                <option value="">Nivel (todos)</option>
-                {niveles.map(n => <option key={n.id} value={n.id}>{n.nombre || `Nivel ${n.orden ?? n.id}`}</option>)}
-              </>
-            )}
-          </select>
+          {/* Estructura: Nivel en fila de filtros */}
+          {!isExamSolo && (
+            <select
+              value={levelId}
+              onChange={(e) => setLevelId(e.target.value)}
+              style={inp}
+              disabled={!!lockLevelId}
+              title="Nivel"
+            >
+              {lockLevelId ? (
+                <option value={lockLevelId}>Nivel {lockLevelId}</option>
+              ) : (
+                <>
+                  <option value="">Nivel (todos)</option>
+                  {niveles.map(n => <option key={n.id} value={n.id}>{n.nombre || `Nivel ${n.orden ?? n.id}`}</option>)}
+                </>
+              )}
+            </select>
+          )}
 
-          {/* En INDIVIDUAL mostramos Módulo y Componente dentro de la fila de filtros */}
-          {mode !== "pool" && (
+          {/* 🆕 examen_solo: Banco en INDIVIDUAL dentro de la fila de filtros */}
+          {isExamSolo && mode !== "pool" && (
+            <select
+              value={selectedBankId}
+              onChange={(e) => { setSelectedBankId(e.target.value); setPage(1); }}
+              style={inp}
+              title="Banco de preguntas"
+            >
+              {banks.length === 0
+                ? <option value="" disabled>— Sin bancos —</option>
+                : banks.map(b => <option key={b.id} value={b.id}>{b.nombre} ({b.preguntas_count ?? 0})</option>)
+              }
+            </select>
+          )}
+
+          {/* En INDIVIDUAL (estructura) mostramos Módulo/Componente en la fila */}
+          {!isExamSolo && mode !== "pool" && (
             <>
               <select
                 value={moduleId}
-                onChange={(e) => { setModuleId(e.target.value); /* component reset en useEffect */ setPage(1); }}
+                onChange={(e) => { setModuleId(e.target.value); setPage(1); }}
                 style={inp}
                 title="Módulo"
               >
@@ -366,8 +470,8 @@ export default function CloneQuestionPicker({
                 {modulosFiltrados.length === 0
                   ? <option value="" disabled>— No hay módulos para el nivel —</option>
                   : modulosFiltrados.map(m =>
-                      <option key={m.id} value={m.id}>{m.nombre || `Módulo ${m.orden ?? m.id}`}</option>
-                    )
+                    <option key={m.id} value={m.id}>{m.nombre || `Módulo ${m.orden ?? m.id}`}</option>
+                  )
                 }
               </select>
 
@@ -376,58 +480,77 @@ export default function CloneQuestionPicker({
                 onChange={(e) => { setComponentId(e.target.value); setPage(1); }}
                 style={inp}
                 title="Componente"
-                disabled={!moduleId && componentesFiltrados.length > 0 /* exige módulo para refinar */}
+                disabled={!moduleId && componentesFiltrados.length > 0}
               >
-                <option value="">{moduleId ? "Todos los componentes" : "Componente (elige módulo)"} </option>
+                <option value="">{moduleId ? "Todos los componentes" : "Componente (elige módulo)"}</option>
                 {componentesFiltrados.length === 0
                   ? (moduleId
-                      ? <option value="" disabled>— Este módulo no tiene componentes —</option>
-                      : null)
+                    ? <option value="" disabled>— Este módulo no tiene componentes —</option>
+                    : null)
                   : componentesFiltrados.map(c =>
-                      <option key={c.id} value={c.id}>{c.nombre || `Comp. ${c.orden ?? c.id}`}</option>
-                    )
+                    <option key={c.id} value={c.id}>{c.nombre || `Comp. ${c.orden ?? c.id}`}</option>
+                  )
                 }
               </select>
             </>
           )}
         </div>
 
-        {/* Barra de navegación específica de POOL: Nivel → Módulo → (opcional) Componente */}
+        {/* Barra de navegación específica de POOL */}
         {mode === "pool" && (
           <div style={poolBar}>
             <span style={{ color: "#6b7280" }}>Ámbito:</span>
 
-            <select
-              value={moduleId}
-              onChange={e => { setModuleId(e.target.value); /* component reset en useEffect */ }}
-              style={inpLg}
-              title="Módulo"
-            >
-              <option value="">Módulo (elige uno)</option>
-              {modulosFiltrados.length === 0
-                ? <option value="" disabled>— No hay módulos para el nivel —</option>
-                : modulosFiltrados.map(m =>
-                    <option key={m.id} value={m.id}>{m.nombre || `Módulo ${m.orden ?? m.id}`}</option>
-                  )
-              }
-            </select>
-
-            {/* Refinar por componente (opcional) — Solo visible si hay módulo elegido */}
-            {!!moduleId && (
-              <select
-                value={componentId}
-                onChange={e => setComponentId(e.target.value)}
-                style={inpLg}
-                title="Refinar por componente (opcional)"
-              >
-                <option value="">Todos los componentes</option>
-                {componentesFiltrados.length === 0
-                  ? <option value="" disabled>— Este módulo no tiene componentes —</option>
-                  : componentesFiltrados.map(c =>
-                      <option key={c.id} value={c.id}>{c.nombre || `Comp. ${c.orden ?? c.id}`}</option>
+            {isExamSolo ? (
+              <>
+                {/* 🆕 Ámbito por Banco */}
+                <select
+                  value={selectedBankId}
+                  onChange={e => setSelectedBankId(e.target.value)}
+                  style={inpLg}
+                  title="Banco"
+                >
+                  <option value="">{banks.length ? "Elige un banco" : "— Sin bancos —"}</option>
+                  {banks.map(b =>
+                    <option key={b.id} value={b.id}>{b.nombre} ({b.preguntas_count ?? 0})</option>
+                  )}
+                </select>
+              </>
+            ) : (
+              <>
+                {/* Estructura (nivel->módulo->componente) */}
+                <select
+                  value={moduleId}
+                  onChange={e => { setModuleId(e.target.value); }}
+                  style={inpLg}
+                  title="Módulo"
+                >
+                  <option value="">Módulo (elige uno)</option>
+                  {modulosFiltrados.length === 0
+                    ? <option value="" disabled>— No hay módulos para el nivel —</option>
+                    : modulosFiltrados.map(m =>
+                      <option key={m.id} value={m.id}>{m.nombre || `Módulo ${m.orden ?? m.id}`}</option>
                     )
-                }
-              </select>
+                  }
+                </select>
+
+                {!!moduleId && (
+                  <select
+                    value={componentId}
+                    onChange={e => setComponentId(e.target.value)}
+                    style={inpLg}
+                    title="Refinar por componente (opcional)"
+                  >
+                    <option value="">Todos los componentes</option>
+                    {componentesFiltrados.length === 0
+                      ? <option value="" disabled>— Este módulo no tiene componentes —</option>
+                      : componentesFiltrados.map(c =>
+                        <option key={c.id} value={c.id}>{c.nombre || `Comp. ${c.orden ?? c.id}`}</option>
+                      )
+                    }
+                  </select>
+                )}
+              </>
             )}
 
             <input
@@ -440,7 +563,9 @@ export default function CloneQuestionPicker({
               placeholder="Cantidad"
             />
 
-            <span style={{ fontSize: 13, color: "#6b7280" }}>Incluye descendencia: Sí</span>
+            <span style={{ fontSize: 13, color: "#6b7280" }}>
+              {isExamSolo ? "Fuente: Banco" : "Incluye descendencia: Sí"}
+            </span>
           </div>
         )}
 
@@ -468,8 +593,8 @@ export default function CloneQuestionPicker({
                 <Th onClick={() => toggleSort("tipo")} width={160}>Tipo {sortIcon(sortBy, sortDir, "tipo")}</Th>
                 <Th onClick={() => toggleSort("dificultad")} width={130}>Dificultad {sortIcon(sortBy, sortDir, "dificultad")}</Th>
                 <Th onClick={() => toggleSort("puntos")} width={90}>Puntos {sortIcon(sortBy, sortDir, "puntos")}</Th>
-                <Th onClick={() => toggleSort("nivel")} width={90}>Nivel {sortIcon(sortBy, sortDir, "nivel")}</Th>
-                <Th onClick={() => toggleSort("modulo")} width={100}>Módulo {sortIcon(sortBy, sortDir, "modulo")}</Th>
+                {!isExamSolo && <Th onClick={() => toggleSort("nivel")} width={90}>Nivel  {sortIcon(sortBy, sortDir, "nivel")}</Th>}
+                {!isExamSolo && <Th onClick={() => toggleSort("modulo")} width={100}>Módulo {sortIcon(sortBy, sortDir, "modulo")}</Th>}
                 <Th width={120}>Acciones</Th>
               </tr>
             </thead>
@@ -480,51 +605,65 @@ export default function CloneQuestionPicker({
                 ))
               )}
               {!loading && !sortedRows.length && (
-                <tr><td colSpan={8} style={emptyCell}>Sin resultados</td></tr>
+                <tr><td colSpan={8} style={emptyCell}>
+                  {isExamSolo && !selectedBankId ? "Selecciona un banco" : "Sin resultados"}
+                </td></tr>
               )}
-              {!loading && sortedRows.map((r, idx) => {
+              {!loading && sortedRows.flatMap((r, idx) => {
                 const id = Number(r.id);
                 const checked = selected.has(id);
                 const disabled = (mode === "pool");
                 const optsPrev = parseOptionsForPreview(r);
                 const isPreview = previewId === id;
 
-                return (
-                  <>
-                    <tr key={id} style={{ borderBottom: "1px solid #f1f3f4" }}>
-                      <td style={tdCenter}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => toggleOne(id, idx, e?.shiftKey)}
-                          disabled={disabled}
-                        />
-                      </td>
-                      <td style={{ ...td, maxWidth: 560 }}>
-                        <div style={{ fontWeight: 600, color: "#111827" }}>{r.pregunta}</div>
-                        {r.explicacion && <div style={{ color: "#6b7280", fontSize: 12, marginTop: 4 }}>{r.explicacion}</div>}
-                      </td>
-                      <td style={tdCenter}>{r.tipo_pregunta}</td>
-                      <td style={tdCenter}>{r.nivel_dificultad || "—"}</td>
-                      <td style={tdCenter}>{r.puntos}</td>
-                      <td style={tdCenter}>{r.nivel_orden || "—"}</td>
-                      <td style={tdCenter}>{r.modulo_orden || "—"}</td>
-                      <td style={tdCenter}>
-                        <button onClick={() => setPreviewId(p => p === id ? null : id)} style={btnGhost}>
-                          {isPreview ? "Ocultar" : "Vista previa"}
-                        </button>
+                const baseCols = [
+                  <td key="c0" style={tdCenter}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => toggleOne(id, idx, e?.shiftKey)}
+                      disabled={disabled}
+                    />
+                  </td>,
+                  <td key="c1" style={{ ...td, maxWidth: 560 }}>
+                    <div style={{ fontWeight: 600, color: "#111827" }}>{r.pregunta}</div>
+                    {r.explicacion && <div style={{ color: "#6b7280", fontSize: 12, marginTop: 4 }}>{r.explicacion}</div>}
+                  </td>,
+                  <td key="c2" style={tdCenter}>{r.tipo_pregunta}</td>,
+                  <td key="c3" style={tdCenter}>{r.nivel_dificultad || "—"}</td>,
+                  <td key="c4" style={tdCenter}>{r.puntos}</td>,
+                ];
+
+                if (!isExamSolo) {
+                  baseCols.push(
+                    <td key="c5" style={tdCenter}>{r.nivel_orden || "—"}</td>,
+                    <td key="c6" style={tdCenter}>{r.modulo_orden || "—"}</td>,
+                  );
+                }
+
+                baseCols.push(
+                  <td key="c7" style={tdCenter}>
+                    <button onClick={() => setPreviewId(p => p === id ? null : id)} style={btnGhost}>
+                      {isPreview ? "Ocultar" : "Vista previa"}
+                    </button>
+                  </td>
+                );
+
+                const rowMain = <tr key={`row-${id}`} style={{ borderBottom: "1px solid #f1f3f4" }}>{baseCols}</tr>;
+                const rowsOut = [rowMain];
+
+                const COL_COUNT = isExamSolo ? 6 : 8;
+                if (isPreview) {
+                  rowsOut.push(
+                    <tr key={`preview-${id}`}>
+                      <td />
+                      <td colSpan={COL_COUNT - 1} style={{ padding: 12, background: "#fbfdff", borderBottom: "1px solid #eef2f7" }}>
+                        <PreviewBlock q={r} toAbsoluteUrl={toAbsoluteUrl} optsPrev={optsPrev} />
                       </td>
                     </tr>
-                    {isPreview && (
-                      <tr>
-                        <td />
-                        <td colSpan={7} style={{ padding: 12, background: "#fbfdff", borderBottom: "1px solid #eef2f7" }}>
-                          <PreviewBlock q={r} toAbsoluteUrl={toAbsoluteUrl} optsPrev={optsPrev} />
-                        </td>
-                      </tr>
-                    )}
-                  </>
-                );
+                  );
+                }
+                return rowsOut;
               })}
             </tbody>
           </table>

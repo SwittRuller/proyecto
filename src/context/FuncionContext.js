@@ -855,7 +855,6 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.reportTaskCompletion(payload);
   };
 
-  const getMyEligibleCourses = async () => funcionService.getMyEligibleCourses();
   const fetchCourseExamSchedules = async (cursoId, opts) => funcionService.fetchCourseExamSchedules(cursoId, opts);
   const fetchMyExamBookings = async (params) => {
     // Incluir automáticamente el user_id del usuario logueado
@@ -866,9 +865,9 @@ export const FuncionProvider = ({ children }) => {
 
     return funcionService.fetchMyExamBookings(paramsWithUserId);
   };
-  const cancelMyExamBooking = async (bookingId) => funcionService.cancelMyExamBooking(bookingId);
-  const setStudentExamEnabled = async (examId, studentId, habilitado) => {
-    return await funcionService.setStudentExamEnabled(examId, studentId, habilitado);
+  const cancelMyExamBooking = async (bookingId, userID) => funcionService.cancelMyExamBooking(bookingId, userID);
+  const setStudentExamEnabled = async (examId, studentId, habilitado, userid) => {
+    return await funcionService.setStudentExamEnabled(examId, studentId, habilitado, userid);
   };
 
   const getTaskSubmission = async (courseId, tareaId) => {
@@ -985,8 +984,28 @@ export const FuncionProvider = ({ children }) => {
   const deleteLevelTestRef = async (testId, refId) =>
     await funcionService.deleteLevelTestRef(testId, refId);
 
+  const getCourseBanks = (cursoId) => funcionService.getCourseBanks(cursoId);
+  const createCourseBank = (cursoId, payload) => funcionService.createCourseBank(cursoId, payload);
+  const updateCourseBank = (cursoId, bankId, payload) => funcionService.updateCourseBank(cursoId, bankId, payload);
+  const deleteCourseBank = (cursoId, bankId) => funcionService.deleteCourseBank(cursoId, bankId);
+
+  // preguntas por banco
+  const getBankQuestions = (cursoId, bankId, opts = {}) => funcionService.getBankQuestions(cursoId, bankId, opts);
+  const createBankQuestion = (cursoId, bankId, payload) => funcionService.createBankQuestion(cursoId, bankId, payload);
+  const updateBankQuestion = (cId, bId, qId, payload) => funcionService.updateBankQuestion(cId, bId, qId, payload);
+  const deleteBankQuestion = (cId, bId, qId) => funcionService.deleteBankQuestion(cId, bId, qId);
+
+  // (opcional) compat si alguna vista antigua sigue llamando sin bankId:
+  const getCourseBankQuestions = (cursoId, opts, bankId = null) => funcionService.getCourseBankQuestions(cursoId, opts, bankId);
+
+
   return (
     <FuncionContext.Provider value={{
+      getCourseBanks, createCourseBank, updateCourseBank, deleteCourseBank, getBankQuestions,
+      getCourseBankQuestions,
+      createBankQuestion,
+      updateBankQuestion,
+      deleteBankQuestion,
       toNum,
       courseProgressMap,
       getCourseProgress,
@@ -1079,7 +1098,6 @@ export const FuncionProvider = ({ children }) => {
       createExam,
       updateExam,
       deleteExam,
-      getMyEligibleCourses,
       fetchCourseExamSchedules,
       selfScheduleExam,
       fetchMyExamBookings,

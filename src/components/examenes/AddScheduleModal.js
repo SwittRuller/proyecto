@@ -1,5 +1,6 @@
-// src/components/AddScheduleModal.jsx
 import { useEffect, useMemo } from "react";
+
+const GLOBAL = 0; // 0 representa "sin curso / global"
 
 export default function AddScheduleModal({
   formData,
@@ -8,37 +9,24 @@ export default function AddScheduleModal({
   onChange,
   onSubmit,
   onClose,
-  course // puede ser { id, nombre, codigo_curso } o { courses: [...] }
+  course
 }) {
-  // Normaliza listado de cursos: soporta course.courses (array), course (objeto único), o nada
   const courses = useMemo(() => {
     if (Array.isArray(course?.courses)) return course.courses;
     if (Array.isArray(course)) return course;
     return [];
   }, [course]);
 
-  // Log útil (no lo pongas dentro de JSX)
+  // 🔧 Siempre inicializa curso_id = 0 (GLOBAL) desde el principio
   useEffect(() => {
-    if (courses.length) console.log("courses:", courses);
-    else if (course) console.log("course:", course);
-  }, [courses, course]);
-
-  // Asegura curso_id inicial:
-  useEffect(() => {
-    if (courses.length > 0) {
-      // Si hay lista, preselecciona el primero si no hay curso_id
-      const firstId = courses[0]?.id;
-      if (firstId && !formData.curso_id) onChange("curso_id", firstId);
-    } else if (course?.id && formData.curso_id !== course.id) {
-      // Si es curso único
-      onChange("curso_id", course.id);
+    if (formData.curso_id === undefined || formData.curso_id === null) {
+      onChange("curso_id", GLOBAL);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courses.length, course?.id]);
+  }, [formData.curso_id, onChange]);
 
-  // Para mostrar datos del curso seleccionado
+  // Buscar el curso seleccionado (incluyendo el curso con ID 0)
   const selectedCourse = useMemo(() => {
-    if (!formData.curso_id) return null;
+    if (formData.curso_id == null) return null;
     return courses.find((c) => Number(c.id) === Number(formData.curso_id)) || null;
   }, [courses, formData.curso_id]);
 
@@ -50,28 +38,24 @@ export default function AddScheduleModal({
         </h2>
 
         <form onSubmit={onSubmit}>
-          {/* 1) Si hay LISTA de cursos -> SELECT */}
+          {/* 1) LISTA de cursos -> SELECT normal */}
           {courses.length > 0 && (
             <div style={{ marginBottom: 20 }}>
               <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>Curso *</label>
               <select
-                value={formData.curso_id ?? ""}
-                onChange={(e) => onChange("curso_id", e.target.value ? parseInt(e.target.value) : null)}
+                value={formData.curso_id ?? GLOBAL}
+                onChange={(e) => onChange("curso_id", Number(e.target.value))}
                 style={{ width: "100%", padding: 12, border: formErrors.curso_id ? "2px solid #f44336" : "2px solid #e9ecef", borderRadius: 8, fontSize: 16 }}
-                required
               >
-                {courses.map((c) => {
-                  const code = c.codigo ?? c.codigo_curso ?? c.codigoCurso ?? "";
-                  return (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre} {code ? `(${code})` : ""}
-                    </option>
-                  );
-                })}
+                <option value="">Selecciona un curso</option>
+                {courses.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}{c.codigo_curso ? ` (${c.codigo_curso})` : ""}{c.tipo === "examen_solo" ? " (Sin curso)" : ""}
+                  </option>
+                ))}
               </select>
               {formErrors.curso_id && <div style={{ color: "#f44336", fontSize: 14, marginTop: 4 }}>{formErrors.curso_id}</div>}
 
-              {/* Info del curso seleccionado */}
               {selectedCourse && (
                 <div style={{ marginTop: 8, fontSize: 14, color: "#374151" }}>
                   <div><strong>Seleccionado:</strong> {selectedCourse.nombre}</div>
@@ -83,7 +67,7 @@ export default function AddScheduleModal({
             </div>
           )}
 
-          {/* 2) Si NO hay lista pero sí un curso único -> Solo lectura + hidden */}
+          {/* 2) Curso único -> mostrar curso fijo */}
           {courses.length === 0 && course?.id && (
             <>
               <input type="hidden" name="curso_id" value={formData.curso_id ?? course.id} />
@@ -99,23 +83,27 @@ export default function AddScheduleModal({
             </>
           )}
 
-          {/* 3) Si no hay ni lista ni curso -> input manual */}
+          {/* 3) Sin lista ni curso -> input de ID de curso */}
           {!courses.length && !course?.id && (
             <div style={{ marginBottom: 20 }}>
               <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>ID de Curso *</label>
               <input
                 type="number"
-                value={formData.curso_id ?? ""}
-                onChange={(e) => onChange("curso_id", e.target.value ? parseInt(e.target.value) : null)}
-                min="1"
+                value={formData.curso_id ?? GLOBAL}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  onChange("curso_id", val === "" ? GLOBAL : Number(val));
+                }}
+                min="0"
                 style={{ width: "100%", padding: 12, border: formErrors.curso_id ? "2px solid #f44336" : "2px solid #e9ecef", borderRadius: 8, fontSize: 16 }}
+                placeholder="ID del curso"
                 required
               />
               {formErrors.curso_id && <div style={{ color: "#f44336", fontSize: 14, marginTop: 4 }}>{formErrors.curso_id}</div>}
             </div>
           )}
 
-          {/* NUEVO: Tipo de Examen (Virtual/Presencial) */}
+          {/* Modalidad */}
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>Modalidad del Examen *</label>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -148,8 +136,7 @@ export default function AddScheduleModal({
             {formErrors.is_virtual && <div style={{ color: "#f44336", fontSize: 14, marginTop: 4 }}>{formErrors.is_virtual}</div>}
           </div>
 
-
-          {/* Resto del formulario */}
+          {/* Fecha / Hora / Cupos */}
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>Fecha del Examen *</label>
             <input
@@ -210,6 +197,7 @@ export default function AddScheduleModal({
                 <li>La fecha debe ser futura</li>
                 <li>La hora de fin debe ser posterior a la de inicio</li>
                 <li>Los cupos pueden modificarse posteriormente</li>
+                <li>Selecciona el curso para el cual crear el horario de examen</li>
               </ul>
             </div>
           </div>

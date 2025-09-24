@@ -21,17 +21,50 @@ export default function AgendarExamen() {
   const qaBypass = searchParams.get("qa") === "1"; // habilita agendar aunque el curso no esté completado
   const { user } = useAuth();
 
+  // dentro de AgendarExamen()
   const {
-    // NUEVAS funciones requeridas
-    resolveStudentCourseByCode,        // ← busca el curso del alumno por codigoCurso
-    fetchCourseExamSchedules,          // ← horarios activos/futuros del curso
-    selfScheduleExam,                  // ← agendar en un horario
-    fetchMyExamBookings,                // ← mis agendamientos por curso
+    resolveStudentCourseByCode,
+    fetchCourseExamSchedules,
+    selfScheduleExam,
+    fetchMyExamBookings,
     fetchExamTermsCurrent,
     getCourseProgress,
     toNum,
+    // 👇 NUEVO
+    cancelMyExamBooking,   // ← cancela un agendamiento del estudiante
   } = useFuncion();
 
+  const fnsRef = React.useRef({
+    resolveStudentCourseByCode,
+    fetchCourseExamSchedules,
+    selfScheduleExam,
+    fetchMyExamBookings,
+    fetchExamTermsCurrent,
+    getCourseProgress,
+    // 👇 NUEVO
+    cancelMyExamBooking,
+  });
+  useEffect(() => {
+    fnsRef.current = {
+      resolveStudentCourseByCode,
+      fetchCourseExamSchedules,
+      selfScheduleExam,
+      fetchMyExamBookings,
+      fetchExamTermsCurrent,
+      getCourseProgress,
+      // 👇 NUEVO
+      cancelMyExamBooking,
+    };
+  }, [
+    resolveStudentCourseByCode,
+    fetchCourseExamSchedules,
+    selfScheduleExam,
+    fetchMyExamBookings,
+    fetchExamTermsCurrent,
+    getCourseProgress,
+    // 👇 NUEVO
+    cancelMyExamBooking,
+  ]);
   // Datos del curso
   const [loadingCourse, setLoadingCourse] = useState(true);
   const [courseErr, setCourseErr] = useState("");
@@ -51,6 +84,7 @@ export default function AgendarExamen() {
   const [termsData, setTermsData] = useState(null); // {version, contenido,...}
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [pendingSchedule, setPendingSchedule] = useState(null);
+  const [cancelBusy, setCancelBusy] = useState({});
 
   const openTermsModal = async (schedule) => {
     try {
@@ -61,6 +95,64 @@ export default function AgendarExamen() {
       setTermsOpen(true);
     } catch (e) {
       setSchedulesErr(e?.message || "No se pudieron cargar los Términos y Condiciones.");
+    }
+  };
+
+
+  const CANCEL_CUTOFF_MINUTES = 60;
+
+  // ---- Helpers robustos de fecha/hora ----
+  function dateOnly(fecha) {
+    if (!fecha) return null;
+    // acepta: "YYYY-MM-DD" o "YYYY-MM-DDTHH:mm:ss(.sss)Z"
+    const m = String(fecha).match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : null;
+  }
+
+  function hhmmOnly(horaStr) {
+    if (!horaStr) return null;
+    const [hh, mm] = String(horaStr).split(':');
+    if (hh == null || mm == null) return null;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+
+
+  function toDateTime(fechaISOorTs, horaStr) {
+    const d = dateOnly(fechaISOorTs);
+    const hm = hhmmOnly(horaStr);
+    if (!d || !hm) return null;
+    const dt = new Date(`${d}T${hm}:00`);
+    return isNaN(dt.getTime()) ? null : dt; // local time
+  }
+
+  function canCancelBooking(b) {
+    const start = toDateTime(b.fecha_examen, b.hora_inicio);
+    if (!start) return false; // ⬅️ endurecer: si no podemos parsear, NO permitir cancelar
+    const cutoffTs = start.getTime() - CANCEL_CUTOFF_MINUTES * 60 * 1000;
+    return Date.now() < cutoffTs;
+  }
+  const handleCancelBooking = async (b) => {
+    if (!b?.booking_id || cancelBusy[b.booking_id] || busy) return;
+
+    if (!window.confirm(
+      `¿Cancelar tu agendamiento del ${formatDate(b.fecha_examen)} de ${formatTime(b.hora_inicio)} a ${formatTime(b.hora_fin)}?`
+    )) return;
+
+    setCancelBusy((m) => ({ ...m, [b.booking_id]: true }));
+    setToast("");
+    setSchedulesErr("");
+
+    try {
+      // Llamada a backend
+      await fnsRef.current.cancelMyExamBooking?.(Number(b.booking_id), Number(user.id));
+
+      setToast("✅ Agendamiento cancelado");
+      await loadData(course.id); // recargar horarios y mis agendamientos
+    } catch (e) {
+      setSchedulesErr(e?.message || "No se pudo cancelar el agendamiento.");
+    } finally {
+      setCancelBusy((m) => ({ ...m, [b.booking_id]: false }));
+      setTimeout(() => setToast(""), 2500);
     }
   };
 
@@ -97,10 +189,11 @@ export default function AgendarExamen() {
   // 1) Resolver curso por código para el estudiante actual
   useEffect(() => {
     let alive = true;
+    const ctrl = new AbortController();
     (async () => {
       try {
         setLoadingCourse(true); setCourseErr("");
-        const resolved = await resolveStudentCourseByCode?.(codigoCurso);
+        const resolved = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal });
         if (!alive) return;
         if (!resolved) {
           setCourseErr("Curso no encontrado o no estás inscrito");
@@ -113,24 +206,29 @@ export default function AgendarExamen() {
         setCourseErr(e?.message || "No se pudo cargar el curso");
       } finally { if (alive) setLoadingCourse(false); }
     })();
-    return () => { alive = false; };
-  }, [codigoCurso, resolveStudentCourseByCode]);
-  console.log(course)
+    return () => { alive = false; ctrl.abort(); };
+  }, [codigoCurso]);
+
+
   const courseCompleted = useMemo(() => {
     if (qaBypass) return true;
-    if (!course) return false;
+    if (!course?.id) return false;
 
-    const progress = getCourseProgress(course.id) || 0;
-    const min =
-      toNum(course?.porcentaje_minimo_examen ??
-        course?.porcentaje_minimo_aprobacion ??
-        100, 100);
+    // ✅ Cursos de solo examen se consideran completados
+    if (String(course?.tipo ?? "").toLowerCase() === "examen_solo") return true;
+
+    const progress = Number(getCourseProgress?.(course.id) || 0);
+    const min = toNum(
+      course?.porcentaje_minimo_examen ??
+      course?.porcentaje_minimo_aprobacion ??
+      100, 100
+    );
 
     return Boolean(course?.completado) || progress >= min;
-  }, [qaBypass, course, getCourseProgress, toNum]);
+  }, [qaBypass, course?.id, course?.tipo, course?.completado, getCourseProgress, toNum]);
 
   // 2) Cargar horarios y mis agendamientos cuando ya tengo el curso
-  const loadData = useCallback(async (cursoId) => {
+  const loadData = useCallback(async (cursoId, signal) => {
     if (!cursoId) {
       setSchedules([]);
       setMyBookings([]);
@@ -142,10 +240,7 @@ export default function AgendarExamen() {
 
     try {
       // Llamada API
-      const data = await fetchCourseExamSchedules?.(
-        Number(cursoId),
-        { status: "activo", upcoming: true }
-      );
+      const data = await fnsRef.current.fetchCourseExamSchedules?.(Number(cursoId), { status: "activo", upcoming: true, signal });
       console.log("📦 Schedules API:", data);
 
       // Extraer de la respuesta { schedules, pagination }
@@ -162,11 +257,7 @@ export default function AgendarExamen() {
 
       setSchedules(items);
       // Obtener mis reservas
-      const mine = await fetchMyExamBookings?.({
-        curso_id: Number(cursoId),
-        upcoming: true,
-        user_id: user?.id,        // 👈 aquí
-      });
+      const mine = await fnsRef.current.fetchMyExamBookings?.({ curso_id: Number(cursoId), upcoming: true, user_id: user?.id, signal });
       const my = Array.isArray(mine?.bookings) ? mine.bookings : (mine?.items || []);
       setMyBookings(my);
 
@@ -177,11 +268,15 @@ export default function AgendarExamen() {
     } finally {
       setLoadingSchedules(false);
     }
-  }, [fetchCourseExamSchedules, fetchMyExamBookings, user]);
+  }, [user?.id]);
 
 
-  useEffect(() => { if (course?.id) loadData(course.id); }, [course?.id, loadData]);
-
+  useEffect(() => { if (course?.id) loadData(course.id); }, [course?.id, loadData]); useEffect(() => {
+    if (!course?.id) { setSchedules([]); setMyBookings([]); return; }
+    const ctrl = new AbortController();
+    loadData(course.id, ctrl.signal);
+    return () => ctrl.abort();
+  }, [course?.id, loadData]);
   const alreadyBooked = useMemo(() => (myBookings?.length || 0) > 0, [myBookings]);
 
   const handleBook = async (schedule) => {
@@ -250,7 +345,6 @@ export default function AgendarExamen() {
               <div style={{ color: "#6b7280" }}>Código: {course.codigo_curso}</div>
             </div>
             <div>
-              {console.log(courseCompleted)}
               <span style={{ padding: "6px 12px", borderRadius: 999, background: courseCompleted ? "#ecfdf5" : "#fee2e2", color: courseCompleted ? "#065f46" : "#991b1b", fontWeight: 700 }}>
                 {courseCompleted ? "Curso completado" : "Curso incompleto"}
                 {qaBypass && !course?.completado && " (bypass)"}
@@ -274,8 +368,19 @@ export default function AgendarExamen() {
           ) : schedulesErr ? (
             <div style={{ padding: 12, border: "1px solid #fca5a5", background: "#fef2f2", color: "#b91c1c", borderRadius: 8 }}>{schedulesErr}</div>
           ) : alreadyBooked ? (
-            <div style={{ padding: 12, border: "1px solid #d1fae5", background: "#ecfdf5", color: "#065f46", borderRadius: 8 }}>
-              Ya estás agendado. Revisa la sección <strong>Mis agendamientos</strong> abajo.
+            <div style={{
+              padding: 12,
+              border: "1px solid #d1fae5",
+              background: "#ecfdf5",
+              color: "#065f46",
+              borderRadius: 8,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              flexWrap: "wrap"
+            }}>
+              <span>Ya tienes un agendamiento para este curso.</span>
             </div>
           ) : !schedules.length ? (
             <div style={{ padding: 12, border: "1px solid #e5e7eb", background: "#fafafa", color: "#6b7280", borderRadius: 8 }}>
@@ -354,28 +459,108 @@ export default function AgendarExamen() {
         </section>
       )}
 
+
       {/* MIS AGENDAMIENTOS */}
       {course && (
-        <section style={{ background: "white", padding: 16, borderRadius: 12, border: "1px solid #e5e7eb" }}>
-          <h3 style={{ marginTop: 0 }}>Mis agendamientos</h3>
-          {!myBookings.length ? (
-            <div style={{ padding: 12, border: "1px solid #e5e7eb", background: "#fafafa", color: "#6b7280", borderRadius: 8 }}>
+        <section id="mis-agendamientos" style={{ background: "white", padding: 16, borderRadius: 12, border: "1px solid #e5e7eb" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+            <h3 style={{ margin: 0 }}>Mis agendamientos</h3>
+          </div>
+
+          {loadingSchedules ? (
+            <div style={{ padding: 12, color: "#6b7280" }}>Cargando agendamientos…</div>
+          ) : !myBookings.length ? (
+            <div style={{
+              padding: 12, border: "1px solid #e5e7eb", background: "#fafafa",
+              color: "#6b7280", borderRadius: 8
+            }}>
               Aún no te has agendado.
             </div>
           ) : (
-            <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8 }}>
-              {myBookings.map(b => (
-                <li key={b.booking_id} style={{ border: "1px solid #e5e7eb", borderRadius: 10, padding: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{formatDate(b.fecha_examen)} — {formatTime(b.hora_inicio)}–{formatTime(b.hora_fin)}</div>
-                    <div style={{ fontSize: 12, color: "#6b7280" }}>Estado: {String(b.estado || "agendado").toUpperCase()}</div>
-                  </div>
-                </li>
-              ))}
+            <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 10 }}>
+              {myBookings.map((b) => {
+                const start = toDateTime(b.fecha_examen, b.hora_inicio);
+                const finished = start ? start.getTime() <= Date.now() : false;
+
+                // ✅ solo por tiempo
+                const mayCancel = canCancelBooking(b);
+                const isCancelling = !!cancelBusy[b.booking_id];
+
+                return (
+                  <li key={b.booking_id} style={{
+                    border: "1px solid #e5e7eb", borderRadius: 12, padding: 12,
+                    display: "grid", gridTemplateColumns: "1fr auto", gap: 10, alignItems: "center"
+                  }}>
+                    {/* IZQ: Info */}
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                      <div style={{
+                        width: 44, height: 44, borderRadius: 12, background: "#111827",
+                        color: "white", display: "grid", placeItems: "center", fontSize: 22, flexShrink: 0
+                      }}>🗓️</div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {formatDate(b.fecha_examen)} · {formatTime(b.hora_inicio)}–{formatTime(b.hora_fin)}
+                        </div>
+                        <div style={{ marginTop: 4, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          <span style={{
+                            padding: "2px 8px", borderRadius: 999,
+                            background: b.is_virtual ? "#eef2ff" : "#ecfdf5",
+                            color: b.is_virtual ? "#3730a3" : "#065f46",
+                            fontWeight: 700, fontSize: 12
+                          }}>
+                            {b.is_virtual ? "Virtual" : "Presencial"}
+                          </span>
+                          <span style={{
+                            padding: "2px 8px", borderRadius: 999,
+                            background: "#f3f4f6", color: "#374151",
+                            fontWeight: 700, fontSize: 12
+                          }}>
+                            {String(b.estado || "agendado").toUpperCase()}
+                          </span>
+                          {finished && (
+                            <span style={{
+                              padding: "2px 8px", borderRadius: 999,
+                              background: "#fee2e2", color: "#991b1b",
+                              fontWeight: 700, fontSize: 12
+                            }}>
+                              Finalizado
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* DER: Acciones */}
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <button
+                        onClick={() => handleCancelBooking(b)}
+                        disabled={!mayCancel || isCancelling}
+                        title={
+                          mayCancel
+                            ? "Cancelar agendamiento"
+                            : `Se puede cancelar hasta ${CANCEL_CUTOFF_MINUTES} min antes del inicio`
+                        }
+                        style={{
+                          border: "1px solid #ef4444",
+                          background: mayCancel && !isCancelling ? "#fef2f2" : "#ececec",
+                          color: mayCancel && !isCancelling ? "#b91c1c" : "#9ca3af",
+                          padding: "8px 12px",
+                          borderRadius: 8,
+                          fontWeight: 700,
+                          cursor: mayCancel && !isCancelling ? "pointer" : "not-allowed"
+                        }}
+                      >
+                        {isCancelling ? "Cancelando…" : "Cancelar"}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
       )}
+
 
       {termsOpen && (
         <div style={{

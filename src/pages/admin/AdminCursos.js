@@ -39,6 +39,7 @@ const AdminCursos = () => {
     porcentaje_minimo_examen: 70,
     activo: true,
     para_todos: false,
+    tipo: "regular",
   })
   const [formErrors, setFormErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
@@ -55,7 +56,7 @@ const AdminCursos = () => {
       setLoading(true)
       setError(null)
       // Obtener todos los cursos sin filtros de búsqueda
-      const data = await fetchCourses({ page: 1, limit: 1000 }) // Un límite alto para obtener todos
+      const data = await fetchCourses({ page: 1, limit: 1000, showAll: true });// Un límite alto para obtener todos
       // AJUSTE: Tu backend devuelve directamente un array
       const coursesArray = Array.isArray(data) ? data : data.courses || []
       setAllCourses(coursesArray)
@@ -179,6 +180,10 @@ const AdminCursos = () => {
     if (!formData.descripcion) {
       errors.descripcion = "Descripción es requerida"
     }
+
+    if (!["regular", "examen_solo"].includes(formData.tipo)) {
+      errors.tipo = "Selecciona un tipo de curso válido"
+    }
     if (formData.porcentaje_minimo_examen < 0 || formData.porcentaje_minimo_examen > 100) {
       errors.porcentaje_minimo_examen = "El porcentaje debe estar entre 0 y 100"
     }
@@ -237,6 +242,7 @@ const AdminCursos = () => {
       porcentaje_minimo_examen: course.porcentaje_minimo_examen || 70,
       activo: course.activo || false,
       para_todos: Boolean(course.para_todos),
+      tipo: course.tipo || "regular",
     })
     setShowEditModal(true)
   }
@@ -634,6 +640,29 @@ const AdminCursos = () => {
                       >
                         {getStatusText(curso.activo)}
                       </span>
+                      {curso.tipo === "examen_solo" ? (
+                        <span style={{
+                          background: "#6A1B9A",
+                          color: "white",
+                          padding: "4px 12px",
+                          borderRadius: "20px",
+                          fontSize: "12px",
+                          fontWeight: "700",
+                        }}>
+                          Curso sin curso
+                        </span>
+                      ) : (
+                        <span style={{
+                          background: "#455A64",
+                          color: "white",
+                          padding: "4px 12px",
+                          borderRadius: "20px",
+                          fontSize: "12px",
+                          fontWeight: "700",
+                        }}>
+                          Regular
+                        </span>
+                      )}
                       {curso.para_todos && (
                         <span
                           title="Se auto-inscribe a todos los estudiantes (existentes y nuevos)"
@@ -746,7 +775,7 @@ const AdminCursos = () => {
                       onMouseOver={(e) => (e.target.style.transform = "translateY(-1px)")}
                       onMouseOut={(e) => (e.target.style.transform = "translateY(0)")}
                     >
-                      🏗️ Gestionar
+                      {curso.tipo === "examen_solo" ? "🧩 Banco" : "🏗️ Gestionar"}
                     </Link>
                     <button
                       onClick={() => handleEdit(curso)}
@@ -977,6 +1006,7 @@ const AdminCursos = () => {
                   onChange={(e) => handleFormChange("porcentaje_minimo_examen", Number.parseFloat(e.target.value) || 0)}
                   placeholder="70"
                   className={formErrors.porcentaje_minimo_examen ? "input-error" : ""}
+                  disabled={formData.tipo === "examen_solo"}
                 />
                 {formErrors.porcentaje_minimo_examen && (
                   <div className="error-text">{formErrors.porcentaje_minimo_examen}</div>
@@ -992,6 +1022,26 @@ const AdminCursos = () => {
                   <span className="checkbox-text">Curso activo</span>
                 </label>
                 <small className="form-hint">Los cursos inactivos no serán visibles para estudiantes</small>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="tipo">Tipo de curso *</label>
+                <select
+                  id="tipo"
+                  value={formData.tipo}
+                  onChange={(e) => handleFormChange("tipo", e.target.value)}
+                  className={formErrors.tipo ? "input-error" : ""}
+                >
+                  <option value="regular">Regular (con estructura)</option>
+                  <option value="examen_solo">Curso sin curso (solo banco de preguntas)</option>
+                </select>
+                {formErrors.tipo && <div className="error-text">{formErrors.tipo}</div>}
+                {formData.tipo === "examen_solo" && (
+                  <small className="form-hint">
+                    Este curso no tendrá estructura (niveles/módulos). Gestiona su
+                    <b> banco de preguntas</b> desde “Gestionar”.
+                  </small>
+                )}
               </div>
               <div className="form-group checkbox-group" style={{ marginTop: 8 }}>
                 <label className="checkbox-label">

@@ -1,97 +1,158 @@
 // src/App.jsx
-import React, { useEffect, useState } from 'react';
-import { BrowserRouter as Router, Route, Routes, useParams } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
-import { FuncionProvider, useFuncion } from './context/FuncionContext';
-import { CourseStructureProvider } from './context/CourseStructureContext';
-import ProtectedRoute from './components/ProtectedRoute';
-import AdminRoute from './components/AdminRoute';
-import SessionExpiryModal from './components/SessionExpiryModal';
-import Header from './components/Header';
-import Footer from './components/Footer';
-import Home from './pages/Home';
-import Login from './pages/Login';
-import VerRecurso from './pages/verRecurso';
-import CursoDetalle from './pages/CursoDetalle';
-import ComponenteTareas from './pages/ComponenteTareas';
-import Examen from './pages/Examen';                 // ✅ Examen dentro de curso
+import React, { Suspense, lazy, useEffect, useState } from "react";
+import {
+  BrowserRouter as Router,
+  Route,
+  Routes,
+  Outlet,
+  useParams,
+} from "react-router-dom";
+
+import { AuthProvider } from "./context/AuthContext";
+import { FuncionProvider, useFuncion } from "./context/FuncionContext";
+import { CourseStructureProvider } from "./context/CourseStructureContext";
+
+import ProtectedRoute from "./components/ProtectedRoute";
+import AdminRoute from "./components/AdminRoute";
+import CourseEnrolledRoute from "./components/CourseEnrolledRoute";
+
+import SessionExpiryModal from "./components/SessionExpiryModal";
+import Header from "./components/Header";
+import Footer from "./components/Footer";
+
+// Páginas (no-admin)
+import Home from "./pages/Home";
+import Login from "./pages/Login";
+import VerRecurso from "./pages/verRecurso";
+import CursoDetalle from "./pages/CursoDetalle";
+import ComponenteTareas from "./pages/ComponenteTareas";
+import Examen from "./pages/Examen";                  // usado por ExamGate
 import ResolverTarea from "./pages/tareas/ResolverTarea";
-import AgendarExamen from "./pages/AgendarExamen";   // ✅ Agendar dentro de curso
+import AgendarExamen from "./pages/AgendarExamen";    // usado por ExamGate o ruta directa
 import ModuloRecursos from "./pages/ModuloRecursos";
-import Ayuda from './pages/Ayuda';
-import ProfileView from "./pages/profile/ProfileView"; // VER PERFIL
+import Ayuda from "./pages/Ayuda";
+import ProfileView from "./pages/profile/ProfileView";
+import NivelTest from "./pages/NivelTest";
 
-// Admin
-import AdminDashboard from './pages/admin/AdminDashboard';
-import AdminUsuarios from './pages/admin/AdminUsuarios';
-import AdminCursos from './pages/admin/AdminCursos';
-import AdminDocentes from './pages/admin/AdminDocentes';
-import AdminEstudiantes from './pages/admin/AdminEstudiantes';
-import AdminReportes from './pages/admin/AdminReportes';
-import AdminConfiguracion from './pages/admin/AdminConfiguracion';
-import AdminExamenes from './pages/admin/AdminExamenes';
-import GestionarCurso from './pages/admin/GestionarCurso';
-import NivelTest from './pages/NivelTest';
+// Admin (carga diferida para optimizar)
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminUsuarios = lazy(() => import("./pages/admin/AdminUsuarios"));
+const AdminCursos = lazy(() => import("./pages/admin/AdminCursos"));
+const GestionarCurso = lazy(() => import("./pages/admin/GestionarCurso"));
+const AdminDocentes = lazy(() => import("./pages/admin/AdminDocentes"));
+const AdminEstudiantes = lazy(() => import("./pages/admin/AdminEstudiantes"));
+const AdminReportes = lazy(() => import("./pages/admin/AdminReportes"));
+const AdminConfiguracion = lazy(() => import("./pages/admin/AdminConfiguracion"));
+const AdminExamenes = lazy(() => import("./pages/admin/AdminExamenes"));
 
-import './App.css';
-
+/**
+ * ExamGate:
+ * - Resuelve el curso por código
+ * - Si hay agendamiento próximo => renderiza <Examen />
+ * - Si no, muestra <AgendarExamen />
+ * (Se coloca DENTRO de CourseEnrolledRoute para exigir inscripción a estudiantes)
+ */
 function ExamGate() {
   const { codigoCurso } = useParams();
   const { resolveStudentCourseByCode, fetchMyExamBookings } = useFuncion();
 
+  const fnsRef = React.useRef({ resolveStudentCourseByCode, fetchMyExamBookings });
+  useEffect(() => {
+    fnsRef.current = { resolveStudentCourseByCode, fetchMyExamBookings };
+  }, [resolveStudentCourseByCode, fetchMyExamBookings]);
+
   const [loading, setLoading] = useState(true);
-  const [isAgendado, setIsAgendado] = useState(false);
+  const [canStartExam, setCanStartExam] = useState(false); // <- antes isAgendado
   const [err, setErr] = useState("");
+
+  // Helpers robustos para fecha/hora locales
+  const ymd = (d) => {
+    const dt = d instanceof Date ? d : new Date(d);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const da = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${da}`;
+  };
+  const parseHHMMSS = (t) => {
+    if (!t) return null;
+    const [hh, mm, ss = "0"] = String(t).split(":");
+    const h = parseInt(hh, 10); const m = parseInt(mm, 10); const s = parseInt(ss, 10);
+    if (Number.isNaN(h) || Number.isNaN(m) || Number.isNaN(s)) return null;
+    return h * 3600 + m * 60 + s;
+  };
+  const nowSeconds = () => {
+    const n = new Date();
+    return n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds();
+  };
 
   useEffect(() => {
     let alive = true;
+    const ctrl = new AbortController();
+
     (async () => {
       try {
-        setLoading(true); setErr("");
+        setLoading(true);
+        setErr("");
 
-        // 1) Resolver curso por código
-        const course = await resolveStudentCourseByCode?.(codigoCurso);
-        console.log("Course resolved:", course); // 🔍 Debug
-
+        const course = await fnsRef.current.resolveStudentCourseByCode?.(
+          codigoCurso,
+          { signal: ctrl.signal }
+        );
         const courseId = Number(course?.id);
         if (!courseId) {
-          if (alive) { setIsAgendado(false); setLoading(false); }
+          if (alive) {
+            setCanStartExam(false);
+            setLoading(false);
+          }
           return;
         }
 
-        // 2) Buscar mis agendamientos próximos para este curso
-        console.log("Fetching bookings for courseId:", courseId); // 🔍 Debug
-        const res = await fetchMyExamBookings?.({ curso_id: courseId, upcoming: true });
-        console.log("Bookings response:", res); // 🔍 Debug
+        // Traemos SOLO próximos; hoy debería venir incluido por lo general
+        const res = await fnsRef.current.fetchMyExamBookings?.({
+          curso_id: courseId,
+          upcoming: true,
+          signal: ctrl.signal
+        });
 
-        const bookings = Array.isArray(res?.bookings) ? res.bookings : (res?.items || []);
-        const hasBooking = bookings && bookings.length > 0;
+        const bookings = Array.isArray(res?.bookings)
+          ? res.bookings
+          : (res?.items || []);
+
+        // 1) Filtra a los agendamientos cuya fecha_examen sea HOY (local)
+        const today = ymd(new Date());
+        const todayBookings = bookings.filter(b => ymd(b?.fecha_examen) === today);
+
+        // 2) ¿Alguno con hora_actual entre hora_inicio y hora_fin?
+        const nowS = nowSeconds();
+        const isWindowOpen = todayBookings.some(b => {
+          const start = parseHHMMSS(b?.hora_inicio);
+          const end = parseHHMMSS(b?.hora_fin);
+          if (start == null || end == null) return false;
+          return nowS >= start && nowS <= end;
+        });
 
         if (alive) {
-          setIsAgendado(!!hasBooking);
+          setCanStartExam(Boolean(isWindowOpen));
           setLoading(false);
         }
       } catch (e) {
-        console.error("❌ Error in ExamGate:", e); // 🔍 Debug detallado
-        if (alive) {
+        if (alive && e?.name !== "AbortError") {
           setErr(e?.message || "No se pudo determinar tu agendamiento.");
-          setIsAgendado(false);
+          setCanStartExam(false);
           setLoading(false);
         }
       }
     })();
-    return () => { alive = false; };
-  }, [codigoCurso, resolveStudentCourseByCode, fetchMyExamBookings]);
 
-  // 🔍 Mostrar el error si existe
+    return () => { alive = false; ctrl.abort(); };
+  }, [codigoCurso]); // <- sólo cuando cambia el código del curso
+
   if (err) {
     return (
       <div style={{ padding: 24, textAlign: "center", color: "#ef4444" }}>
         <h3>Error:</h3>
         <p>{err}</p>
-        <button onClick={() => window.location.reload()}>
-          Recargar página
-        </button>
+        <button onClick={() => window.location.reload()}>Recargar página</button>
       </div>
     );
   }
@@ -104,146 +165,143 @@ function ExamGate() {
     );
   }
 
-  return isAgendado ? <Examen /> : <AgendarExamen />;
+  // Solo mostramos <Examen /> si HOY && dentro de la ventana (inicio-fin).
+  return canStartExam ? <Examen /> : <AgendarExamen />;
 }
+
+/**
+ * Layout con Header/Footer y el modal de sesión
+ */
+function ChromeLayout() {
+  return (
+    <div className="app">
+      <div id="chrome-header"><Header /></div>
+      <Outlet />
+      <div id="chrome-footer"><Footer /></div>
+      <SessionExpiryModal />
+    </div>
+  );
+}
+
+/**
+ * Agrupa rutas que requieren:
+ * - Sesión activa (ProtectedRoute)
+ * - Estar inscrito en el curso (CourseEnrolledRoute) excepto admin/docente (permitidos)
+ */
+function CourseLayout() {
+  return (
+    <ProtectedRoute>
+      <CourseEnrolledRoute>
+        <Outlet />
+      </CourseEnrolledRoute>
+    </ProtectedRoute>
+  );
+}
+
+/**
+ * Agrupa rutas de administración con protección y rol admin
+ */
+function AdminLayout() {
+  return (
+    <ProtectedRoute>
+      <AdminRoute>
+        <Outlet />
+      </AdminRoute>
+    </ProtectedRoute>
+  );
+}
+
 const App = () => {
   return (
     <Router>
       <AuthProvider>
         <FuncionProvider>
           <CourseStructureProvider>
-            <div className="app">
-              <div id="chrome-header"><Header /></div>      {/* <-- agregar envoltorio */}
+            <Suspense
+              fallback={
+                <div style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>
+                  Cargando…
+                </div>
+              }
+            >
               <Routes>
-                <Route path="/login" element={<Login />} />
+                {/* Layout principal con header/footer */}
+                <Route element={<ChromeLayout />}>
+                  {/* Públicas */}
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/ayuda" element={<Ayuda />} />
 
-                <Route
-                  path="/"
-                  element={<ProtectedRoute><Home /></ProtectedRoute>}
-                />
+                  {/* Inicio y vistas generales protegidas */}
+                  <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+                  <Route path="/perfil" element={<ProtectedRoute><ProfileView /></ProtectedRoute>} />
+                  <Route path="/visualizar" element={<ProtectedRoute><VerRecurso /></ProtectedRoute>} />
 
-                {/* VER PERFIL*/}
-                <Route
-                  path="/perfil"
-                  element={<ProtectedRoute><ProfileView /></ProtectedRoute>}
-                />
+                  {/* ===== Grupo de rutas del curso (aplica CourseEnrolledRoute) ===== */}
+                  <Route path="/curso/:codigoCurso" element={<CourseLayout />}>
+                    {/* Overview del curso */}
+                    <Route index element={<CursoDetalle />} />
 
-                {/* Ayuda global */}
-                <Route
-                  path="/ayuda"
-                  element={<Ayuda />}
-                />
+                    {/* Ayuda dentro del curso */}
+                    <Route path="ayuda" element={<Ayuda />} />
 
+                    {/* Examen (gatea por agendamiento) */}
+                    <Route path="examen" element={<ExamGate />} />
 
-                {/* Ayuda dentro del curso */}
-                <Route
-                  path="/curso/:codigoCurso/ayuda"
-                  element={<ProtectedRoute><Ayuda /></ProtectedRoute>}
-                />
-                <Route
-                  path="/visualizar"
-                  element={<ProtectedRoute><VerRecurso /></ProtectedRoute>}
-                />
+                    {/* Agendar examen (también exige estar inscrito) */}
+                    <Route path="agendar-examen" element={<AgendarExamen />} />
 
-                {/* Curso overview */}
-                <Route
-                  path="/curso/:codigoCurso"
-                  element={<ProtectedRoute><CursoDetalle /></ProtectedRoute>}
-                />
+                    {/* Tareas */}
+                    <Route path="tarea/:structureId" element={<ComponenteTareas />} />
+                    <Route path="tarea/:tareaId/resolver" element={<ResolverTarea />} />
 
-                {/* ✅ Examen solo dentro de un curso */}
-                <Route
-                  path="/curso/:codigoCurso/examen"
-                  element={<ProtectedRoute><ExamGate /></ProtectedRoute>}
-                />
+                    {/* Recursos de módulo */}
+                    <Route path="modulo/:moduloId/recursos" element={<ModuloRecursos />} />
 
-                {/* ✅ Agendar examen solo dentro de un curso */}
-                <Route
-                  path="/curso/:codigoCurso/agendar-examen"
-                  element={<ProtectedRoute><AgendarExamen /></ProtectedRoute>}
-                />
+                    {/* Test de nivel */}
+                    <Route path="nivel/:nivelId/test/:presentacionId" element={<NivelTest />} />
+                  </Route>
 
-                {/* Tareas de un componente */}
-                <Route
-                  path="/curso/:codigoCurso/tarea/:structureId"
-                  element={<ProtectedRoute><ComponenteTareas /></ProtectedRoute>}
-                />
+                  {/* ===== Grupo de rutas Admin ===== */}
+                  <Route path="/admin" element={<AdminLayout />}>
+                    <Route index element={<AdminDashboard />} />
+                    <Route path="usuarios" element={<AdminUsuarios />} />
+                    <Route path="cursos" element={<AdminCursos />} />
+                    <Route path="cursos/:cursoId/gestionar" element={<GestionarCurso />} />
+                    <Route path="docentes" element={<AdminDocentes />} />
+                    <Route path="estudiantes" element={<AdminEstudiantes />} />
+                    <Route path="reportes" element={<AdminReportes />} />
+                    <Route path="configuracion" element={<AdminConfiguracion />} />
+                    <Route path="examenes" element={<AdminExamenes />} />
+                  </Route>
 
-                {/* Resolver Tareas */}
-                <Route
-                  path="/curso/:codigoCurso/tarea/:tareaId/resolver"
-                  element={<ProtectedRoute><ResolverTarea /></ProtectedRoute>}
-                />
-
-                <Route
-                  path="/curso/:codigoCurso/modulo/:moduloId/recursos"
-                  element={<ProtectedRoute><ModuloRecursos /></ProtectedRoute>}
-                />
-
-                <Route
-                  path="/curso/:codigoCurso/nivel/:nivelId/test/:presentacionId"
-                  element={<ProtectedRoute><NivelTest /></ProtectedRoute>}
-                />
-
-                {/* Admin */}
-                <Route
-                  path="/admin"
-                  element={<ProtectedRoute><AdminRoute><AdminDashboard /></AdminRoute></ProtectedRoute>}
-                />
-                <Route
-                  path="/admin/usuarios"
-                  element={<ProtectedRoute><AdminRoute><AdminUsuarios /></AdminRoute></ProtectedRoute>}
-                />
-                <Route
-                  path="/admin/cursos"
-                  element={<ProtectedRoute><AdminRoute><AdminCursos /></AdminRoute></ProtectedRoute>}
-                />
-                <Route
-                  path="/admin/cursos/:cursoId/gestionar"
-                  element={<ProtectedRoute><AdminRoute><GestionarCurso /></AdminRoute></ProtectedRoute>}
-                />
-                <Route
-                  path="/admin/docentes"
-                  element={<ProtectedRoute><AdminRoute><AdminDocentes /></AdminRoute></ProtectedRoute>}
-                />
-                <Route
-                  path="/admin/estudiantes"
-                  element={<ProtectedRoute><AdminRoute><AdminEstudiantes /></AdminRoute></ProtectedRoute>}
-                />
-                <Route
-                  path="/admin/reportes"
-                  element={<ProtectedRoute><AdminRoute><AdminReportes /></AdminRoute></ProtectedRoute>}
-                />
-                <Route
-                  path="/admin/configuracion"
-                  element={<ProtectedRoute><AdminRoute><AdminConfiguracion /></AdminRoute></ProtectedRoute>}
-                />
-                <Route
-                  path="/admin/examenes"
-                  element={<ProtectedRoute><AdminRoute><AdminExamenes /></AdminRoute></ProtectedRoute>}
-                />
-
-                {/* 404 */}
-                <Route
-                  path="*"
-                  element={
-                    <ProtectedRoute>
-                      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', flexDirection: 'column' }}>
-                        <h1>404 - Página no encontrada</h1>
-                        <p>La página que buscas no existe.</p>
-                      </div>
-                    </ProtectedRoute>
-                  }
-                />
+                  {/* 404 */}
+                  <Route
+                    path="*"
+                    element={
+                      <ProtectedRoute>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "center",
+                            alignItems: "center",
+                            minHeight: "60vh",
+                            flexDirection: "column",
+                          }}
+                        >
+                          <h1>404 - Página no encontrada</h1>
+                          <p>La página que buscas no existe.</p>
+                        </div>
+                      </ProtectedRoute>
+                    }
+                  />
+                </Route>
               </Routes>
-              <div id="chrome-footer"><Footer /></div>      {/* <-- agregar envoltorio */}
-              <SessionExpiryModal />
-            </div>
+            </Suspense>
           </CourseStructureProvider>
         </FuncionProvider>
       </AuthProvider>
     </Router>
-  )
-}
+  );
+};
 
 export default App;

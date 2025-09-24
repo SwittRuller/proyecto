@@ -1,6 +1,7 @@
 // src/components/examenes/ScheduleManager.jsx
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useFuncion } from "../../context/FuncionContext";
+import { useAuth } from "../../context/AuthContext";
 import LoadingSpinner from "../LoadingSpinner";
 
 import ExamFilters from "./ExamFilters";
@@ -11,19 +12,20 @@ import AddScheduleModal from "./AddScheduleModal";
 import StudentsModal from "./StudentsModal";
 import AddStudentModal from "./AddStudentModal";
 
+const GLOBAL = 0; // 👈 marcador para "sin curso"
+
 export default function ScheduleManager() {
   const ITEMS_PER_PAGE = 10;
+  const { user } = useAuth();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [filterDate, setFilterDate] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
-  // ===== NUEVOS FILTROS =====
-  const [courseFilter, setCourseFilter] = useState("");
-  const [examFrom, setExamFrom] = useState("");   // YYYY-MM-DD
+  const [courseFilter, setCourseFilter] = useState("");     // "" | id | GLOBAL
+  const [examFrom, setExamFrom] = useState("");
   const [examTo, setExamTo] = useState("");
 
   const [currentPage, setCurrentPage] = useState(1);
-
   const [loading, setLoading] = useState(true);
   const [, setError] = useState(null);
 
@@ -57,49 +59,48 @@ export default function ScheduleManager() {
     fetchExamStudents, fetchAvailableStudents, addStudentToExam, removeStudentFromExam, updateStudentExamStatus, setStudentExamEnabled, fetchCourses
   } = useFuncion();
 
-
+  // Cargar cursos (para armar el selector del filtro y el modal)
   useEffect(() => {
     const loadCourses = async () => {
-      const parametros = { page: 1, limit: 20, search: '' }; // ✅ con ":"
-      const data = await fetchCourses(parametros); // le pasas parámetros
-      setCourses(data);
+      const parametros = { page: 1, limit: 100, search: "" };
+      const data = await fetchCourses(parametros);
+      // admite data como {courses: [...]} o array
+      const arr = Array.isArray(data) ? data : (data?.courses || []);
+      setCourses(arr);
     };
     loadCourses();
   }, [fetchCourses]);
 
+  // Opciones de curso para el filtro (incluye Global al inicio)
+  const courseOptions = useMemo(() => [
+    ...(courses || []).map(c => ({
+      value: String(c.id),
+      label: `${c.nombre}${c.codigo_curso ? ` (${c.codigo_curso})` : ""}${c.tipo === "examen_solo" ? " (Sin curso)" : ""}`,
+    }))
+  ], [courses]);
 
-  // Opciones de CURSO para el select del filtro
-  const courseOptions = useMemo(() => {
-    const map = new Map();
-    (examsData.exams || []).forEach(ex => {
-      const value = ex.curso_id != null ? String(ex.curso_id) : String(ex.codigo_curso || "");
-      const label = ex.curso_nombre
-        ? `${ex.curso_nombre}${ex.codigo_curso ? ` (${ex.codigo_curso})` : ""}`
-        : (ex.codigo_curso || "Curso sin nombre");
-      if (value && !map.has(value)) map.set(value, { value, label });
-    });
-    return Array.from(map.values());
-  }, [examsData.exams]);
-
-  // Carga con filtros (incluye curso y creación)
+  // Cargar horarios con filtros (ahora soporta GLOBAL/null)
   const loadExams = useCallback(async (
     page = 1, search = "", dateFilter = "", status = "", course = "", fFrom = "", fTo = ""
   ) => {
     try {
       setLoading(true); setError(null);
       const params = { page, limit: ITEMS_PER_PAGE };
-      if (search?.trim()) params.search = search.trim();
-      if (dateFilter?.trim()) params.fecha = dateFilter.trim();       // fecha exacta (opcional)
-      if (status?.trim()) params.status = status.trim();
 
-      if (course?.trim()) {
+      if (search?.trim()) params.search = search.trim();
+      if (dateFilter?.trim()) params.fecha = dateFilter.trim();
+      if (status?.trim()) params.status = status.trim();
+      if (fFrom?.trim()) params.fecha_desde = fFrom.trim();
+      if (fTo?.trim()) params.fecha_hasta = fTo.trim();
+
+      // 👇 clave: filtrar por curso numérico, por GLOBAL (sin curso) o por nada (todos)
+      if (course === GLOBAL) {
+        params.curso_id = 0;           // 👈 clave
+      } else if (course?.trim()) {
         const asNum = Number(course);
         if (!Number.isNaN(asNum) && String(asNum) === course) params.curso_id = asNum;
-        else params.codigo_curso = course;
+        else params.codigo_curso = course; // si filtras por código
       }
-
-      if (fFrom?.trim()) params.fecha_desde = fFrom.trim();           // Rango de EXAMEN
-      if (fTo?.trim()) params.fecha_hasta = fTo.trim();
 
       const data = await fetchExamSchedules(params);
       setExamsData({
@@ -120,7 +121,7 @@ export default function ScheduleManager() {
   const handleToggleEnable = async (studentId, nextEnabled) => {
     setStudentsLoading(true);
     try {
-      await setStudentExamEnabled(selectedExam.id, studentId, nextEnabled);
+      await setStudentExamEnabled(selectedExam.id, studentId, nextEnabled, user?.id);
       // refrescamos la lista del modal
       setExamStudents(await fetchExamStudents(selectedExam.id) || []);
       // refrescamos stats/lista si quieres:
@@ -169,7 +170,7 @@ export default function ScheduleManager() {
     setSubmitting(true);
     try {
       console.log(formData)
-      await createExamSchedule(formData);
+      await createExamSchedule(formData); // aquí puede venir curso_id: null
       setShowAddModal(false);
       setFormData({ fecha_examen: "", hora_inicio: "", hora_fin: "", cupos_disponibles: 20 });
       setFormErrors({});
@@ -256,7 +257,6 @@ export default function ScheduleManager() {
         <h2 style={{ margin: 0, color: "#111827", fontSize: "1.25rem" }}>Horarios de examen</h2>
         <p style={{ color: "#6b7280", marginTop: 6 }}>Administra fechas, cupos y estudiantes agendados.</p>
       </div>
-
       <ExamFilters
         searchTerm={searchTerm} setSearchTerm={setSearchTerm}
         filterDate={filterDate} setFilterDate={setFilterDate}
@@ -302,7 +302,7 @@ export default function ScheduleManager() {
           onChange={handleFormChange}
           onSubmit={handleSubmit}
           onClose={() => { setShowAddModal(false); setFormData({ fecha_examen: "", hora_inicio: "", hora_fin: "", cupos_disponibles: 20 }); setFormErrors({}); }}
-          course={courses.courses}
+          course={courses}   // 👈 le pasamos array; el modal ya normaliza
         />
       )}
 

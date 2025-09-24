@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback } from "react";
 import { useFuncion } from "../../../context/FuncionContext";
 
 const base = {
-  curso_id: "",
-  horario_examen_id: "",     // 👈 NUEVO
+  curso_id: 0,                // 0 => curso global por defecto
+  horario_examen_id: "",
   nombre: "",
   descripcion: "",
   numero_preguntas: 10,
@@ -13,7 +13,7 @@ const base = {
 };
 
 export default function ExamFormModal({ exam, onClose, onSubmit }) {
-  const { fetchCourses, fetchExamSchedulesByCourse } = useFuncion(); // 👈 NUEVO
+  const { fetchCourses, fetchExamSchedulesByCourse, fetchGlobalExamSchedules } = useFuncion();
 
   const [values, setValues] = useState(base);
   const [errors, setErrors] = useState({});
@@ -23,7 +23,7 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
   const [coursesLoading, setCoursesLoading] = useState(false);
   const [coursesErr, setCoursesErr] = useState(null);
 
-  const [schedules, setSchedules] = useState([]);               // 👈 NUEVO
+  const [schedules, setSchedules] = useState([]);
   const [schedulesLoading, setSchedulesLoading] = useState(false);
   const [schedulesErr, setSchedulesErr] = useState(null);
 
@@ -45,35 +45,38 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
   }, [fetchCourses]);
 
   // Cargar horarios por curso
-  const loadSchedules = useCallback(async (cursoId) => {
-    if (!cursoId) { setSchedules([]); return []; }
-    try {
-      setSchedulesLoading(true);
-      setSchedulesErr(null);
-      const data = await fetchExamSchedulesByCourse(Number(cursoId));
-      const items = data?.schedules || [];
-      setSchedules(items);
-      // Si el horario seleccionado ya no está, reset
-      if (items.length && values.horario_examen_id) {
-        const ok = items.some(h => String(h.id) === String(values.horario_examen_id));
-        if (!ok) setValues(v => ({ ...v, horario_examen_id: "" }));
+  const loadSchedules = useCallback(
+    async (cursoId) => {
+      if (!cursoId && cursoId !== 0) { setSchedules([]); return []; }
+      try {
+        setSchedulesLoading(true);
+        setSchedulesErr(null);
+        const data = await fetchExamSchedulesByCourse(Number(cursoId));
+        const items = data?.schedules || Array.isArray(data) ? data?.schedules ?? data : [];
+        setSchedules(items);
+
+        // si el horario seleccionado ya no aparece en la lista, resetea
+        if (values.horario_examen_id && !items.some(h => String(h.id) === String(values.horario_examen_id))) {
+          setValues(v => ({ ...v, horario_examen_id: "" }));
+        }
+        return items;
+      } catch (e) {
+        setSchedulesErr(e?.message || "Error cargando horarios");
+        setSchedules([]);
+        return [];
+      } finally {
+        setSchedulesLoading(false);
       }
-      return items;
-    } catch (e) {
-      setSchedulesErr(e?.message || "Error cargando horarios");
-      setSchedules([]);
-      return [];
-    } finally {
-      setSchedulesLoading(false);
-    }
-  }, [fetchExamSchedulesByCourse, values.horario_examen_id]);
+    },
+    [fetchExamSchedulesByCourse, values.horario_examen_id]
+  );
 
   // Inicializa valores del form
   useEffect(() => {
     if (exam) {
       setValues({
-        curso_id: exam.curso_id ?? "",
-        horario_examen_id: exam.horario_examen_id ?? "",   // 👈 NUEVO
+        curso_id: exam.curso_id ?? 0,                   // null/undefined => 0
+        horario_examen_id: exam.horario_examen_id ?? "",
         nombre: exam.nombre ?? "",
         descripcion: exam.descripcion ?? "",
         numero_preguntas: exam.numero_preguntas ?? 10,
@@ -86,7 +89,7 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
     }
   }, [exam]);
 
-  // Carga cursos y asegura el curso actual
+  // Carga cursos y asegura el curso actual (si vino set)
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -100,15 +103,15 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
     return () => { mounted = false; };
   }, [exam?.curso_id, exam?.curso_nombre, loadCourses]);
 
-  // Cuando cambia el curso, recargar horarios
+  // Cuando cambia curso_id, recargar horarios
   useEffect(() => {
     loadSchedules(values.curso_id);
   }, [values.curso_id, loadSchedules]);
 
   const validate = () => {
     const e = {};
-    if (!values.curso_id) e.curso_id = "Curso es requerido";
-    if (!values.horario_examen_id) e.horario_examen_id = "Horario es requerido";   // 👈 NUEVO
+    if (!values.curso_id && values.curso_id !== 0) e.curso_id = "Curso es requerido";
+    if (!values.horario_examen_id) e.horario_examen_id = "Horario es requerido";
     if (!values.nombre?.trim()) e.nombre = "Nombre es requerido";
     if (values.numero_preguntas < 1) e.numero_preguntas = "Debe ser ≥ 1";
     if (values.tiempo_limite_minutos < 1) e.tiempo_limite_minutos = "Debe ser ≥ 1";
@@ -126,7 +129,7 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
       await onSubmit({
         ...values,
         curso_id: Number(values.curso_id),
-        horario_examen_id: Number(values.horario_examen_id),  // 👈 NUEVO
+        horario_examen_id: Number(values.horario_examen_id),
       });
     } finally {
       setSubmitting(false);
@@ -149,13 +152,15 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
               <label style={{ fontWeight: 600 }}>Curso *</label>
               <select
                 value={values.curso_id}
-                onChange={(e) => set("curso_id", e.target.value)}
+                onChange={(e) => set("curso_id", Number(e.target.value))}
                 disabled={coursesLoading}
                 style={{ width: "100%", padding: 10, borderRadius: 8, border: `2px solid ${errors.curso_id ? "#f44336" : "#e9ecef"}`, background: "#fff" }}
               >
                 <option value="">{coursesLoading ? "Cargando..." : "Selecciona un curso"}</option>
                 {courses.map(c => (
-                  <option key={c.id} value={c.id}>{c.nombre ?? `Curso #${c.id}`}</option>
+                  <option key={c.id} value={c.id}>
+                    {c.nombre ?? `Curso #${c.id}`}{c.tipo === "examen_solo" ? " (Sin curso)" : ""}
+                  </option>
                 ))}
               </select>
               {coursesErr && <div style={{ color: "#f59e0b", fontSize: 12, marginTop: 4 }}>⚠ {coursesErr}</div>}
@@ -167,10 +172,16 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
               <select
                 value={values.horario_examen_id}
                 onChange={(e) => set("horario_examen_id", e.target.value)}
-                disabled={!values.curso_id || schedulesLoading}
+                disabled={!values.curso_id && values.curso_id !== 0 || schedulesLoading}
                 style={{ width: "100%", padding: 10, borderRadius: 8, border: `2px solid ${errors.horario_examen_id ? "#f44336" : "#e9ecef"}`, background: "#fff" }}
               >
-                <option value="">{!values.curso_id ? "Selecciona un curso primero" : (schedulesLoading ? "Cargando..." : "Selecciona un horario")}</option>
+                <option value="">
+                  {!values.curso_id && values.curso_id !== 0
+                    ? "Selecciona un curso primero"
+                    : schedulesLoading
+                      ? "Cargando..."
+                      : "Selecciona un horario"}
+                </option>
                 {schedules.map(h => (
                   <option key={h.id} value={h.id}>{fmtHorario(h)}</option>
                 ))}

@@ -39,8 +39,12 @@ export const funcionService = {
   // === FUNCIONES EXISTENTES ===
 
   // Admin: Obtener todos los cursos
-  async fetchCourses({ page = 1, limit = 20, search = '' }) {
-    const params = new URLSearchParams({ page, limit, search });
+  async fetchCourses({ page = 1, limit = 20, showAll = true }) {
+    const params = new URLSearchParams({
+      page,
+      limit,
+      showAll // ✅ enviar al backend
+    });
     return authenticatedRequest(`/api/courses?${params.toString()}`);
   },
 
@@ -393,10 +397,10 @@ export const funcionService = {
     }
   },
 
-  async setStudentExamEnabled(examId, studentId, habilitado) {
+  async setStudentExamEnabled(examId, studentId, habilitado, userid) {
     return authenticatedRequest(`/api/admin/exam-schedules/${examId}/students/${studentId}/habilitar`, {
-      method: 'PATCH',
-      body: JSON.stringify({ habilitado }),
+      method: 'POST',
+      body: JSON.stringify({ habilitado, userid }),
     });
   },
 
@@ -447,28 +451,6 @@ export const funcionService = {
     }
   },
 
-  // Usa la ruta que SÍ existe: /api/courses/student
-  async getMyEligibleCourses() {
-    const res = await authService.authenticatedRequest(`/api/courses/student?page=1&limit=200`);
-    const data = await handleResponse(res);
-
-    const raw = Array.isArray(data?.items)
-      ? data.items
-      : Array.isArray(data)
-        ? data
-        : (data?.courses || []);
-
-    const normalized = (raw || []).map(c => ({
-      id: c.id ?? c.curso_id ?? c.courseId,
-      codigo_curso: c.codigo_curso ?? c.codigo ?? c.code ?? '',
-      nombre: c.nombre ?? c.curso_nombre ?? c.title ?? '',
-      completado:
-        (typeof c.estado === 'string' && c.estado.toLowerCase() === 'aprobado') ||
-        c.completado === true
-    }));
-
-    return normalized;
-  },
 
   async fetchCourseExamSchedules(cursoId, opts = {}) {
     const params = new URLSearchParams();
@@ -509,14 +491,15 @@ export const funcionService = {
     });
   },
 
+
   async getExamTermsCurrent() {
     return authenticatedRequest(`/api/exams/terms/current`);
   },
 
-  async cancelMyExamBooking(bookingId) {
-    const res = await authService.authenticatedRequest(`/api/student/exam-bookings/${bookingId}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error(await res.text());
-    return res.json();
+  async cancelMyExamBooking(bookingId, userID) {
+    return authenticatedRequest(`/api/users/student/exam-bookings/${Number(bookingId)}/${Number(userID)}`, {
+      method: 'DELETE',
+    });
   },
 
   // === GESTIÓN DE ESTUDIANTES EN EXÁMENES ===
@@ -585,14 +568,14 @@ export const funcionService = {
       String(c.codigo_curso || c.codigo || c.code || '').toLowerCase() === String(codigoCurso).toLowerCase()
     );
     if (!found) return null;
-    console.log(found)
     return {
       id: found.id ?? found.curso_id ?? found.courseId,
       codigo_curso: found.codigo_curso ?? found.codigo ?? found.code ?? String(codigoCurso).toUpperCase(),
       nombre: found.nombre ?? found.curso_nombre ?? found.title ?? 'Curso',
       completado:
         (typeof found.estado === 'string' && found.estado.toLowerCase() === 'aprobado') ||
-        found.completado === true
+        found.completado === true,
+      tipo: found.tipo,
     };
   },
 
@@ -943,11 +926,33 @@ export const funcionService = {
     return authenticatedRequest(`/api/exams/schedules?curso_id=${cursoId}&solo_activos=${soloActivos}`);
   },
 
+  // Permite pools desde estructura O desde banco
   async createExamQuestionPool(examId, payload) {
-    // payload: { fuente, estructura_id, include_subtree, cantidad, criterios }
+    // payload puede traer:
+    //  - fuente: 'estructura_preguntas' | 'banco_preguntas'
+    //  - estructura_id (si fuente=estructura_preguntas)
+    //  - bank_id (si fuente=banco_preguntas)
+    //  - include_subtree (true en estructura, false en banco)
+    //  - cantidad
+    //  - criterios (obj)
+    //  - scope (opcional: 'modulo'|'componente'|'banco')
+
+    const body = {
+      fuente: payload.fuente ?? 'estructura_preguntas',
+      cantidad: Number(payload.cantidad),
+      criterios: payload.criterios ?? null,
+      // en banco no aplica subtree; en estructura respeta lo que venga
+      include_subtree:
+        (payload.fuente === 'banco_preguntas') ? false : !!payload.include_subtree,
+      ...(payload.estructura_id != null ? { estructura_id: Number(payload.estructura_id) } : {}),
+      ...(payload.bank_id != null ? { bank_id: Number(payload.bank_id) } : {}),
+      ...(payload.scope ? { scope: payload.scope } : {}),
+    };
+
     return authenticatedRequest(`/api/exams/${examId}/question-pools`, {
       method: 'POST',
-      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     });
   },
 
@@ -979,8 +984,9 @@ export const funcionService = {
     return handleResponse(res);
   },
 
-  async browseStructureMeta() {
-    const res = await authService.authenticatedRequest(`/api/exams/sources/estructura_meta`);
+  async browseStructureMeta(cursoId) {
+    const qs = cursoId ? `?cursoId=${encodeURIComponent(cursoId)}` : '';
+    const res = await authService.authenticatedRequest(`/api/exams/sources/estructura_meta${qs}`);
     return handleResponse(res);
   },
 
@@ -1328,5 +1334,125 @@ export const funcionService = {
     const qs = include ? `?include=${encodeURIComponent(include)}` : "";
     return authenticatedRequest(`/api/users/profile/overview${qs}`);
   },
+
+  async getBankQuestions(cursoId, bankId, { page = 1, limit = 50, search = '', tipo = '', nivel = '', activo = '' } = {}) {
+    const qs = new URLSearchParams({ page, limit, search, tipo, nivel, activo });
+    const url = `/api/admin/${encodeURIComponent(cursoId)}/banks/${encodeURIComponent(bankId)}/questions?${qs.toString()}`;
+    const res = await authService.authenticatedRequest(url, { method: "GET" });
+    return handleResponse(res); // espera { items|questions, pagination }
+  },
+
+  async createBankQuestion(cursoId, bankId, data = {}) {
+    const {
+      media_file, media_type, media_alt, media_caption, ...payload
+    } = data;
+    const url = `/api/admin/${encodeURIComponent(cursoId)}/banks/${encodeURIComponent(bankId)}/questions`;
+
+    try {
+      if (media_file && typeof window !== "undefined") {
+        const form = new FormData();
+        form.append("pregunta", payload.pregunta || "");
+        form.append("tipo_pregunta", payload.tipo_pregunta || "respuesta_corta");
+        form.append("opciones", JSON.stringify(payload.opciones || {}));
+        form.append("respuesta_correcta", JSON.stringify(payload.respuesta_correcta || {}));
+        form.append("explicacion", payload.explicacion ?? "");
+        form.append("nivel_dificultad", payload.nivel_dificultad || "medio");
+        form.append("puntos", String(payload.puntos ?? 1));
+        form.append("tiempo_limite_segundos", payload.tiempo_limite_segundos != null ? String(payload.tiempo_limite_segundos) : "");
+        form.append("activo", String(payload.activo ?? true));
+        if (media_type) form.append("media_type", media_type);
+        if (media_alt != null) form.append("media_alt", media_alt);
+        if (media_caption != null) form.append("media_caption", media_caption);
+        form.append("media_file", media_file, media_file.name);
+
+        const res = await authService.authenticatedRequest(url, { method: "POST", body: form });
+        return handleResponse(res);
+      }
+
+      const res = await authService.authenticatedRequest(url, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      return handleResponse(res);
+    } catch (error) {
+      console.error("Error en createBankQuestion:", error);
+      throw error;
+    }
+  },
+  // Banco de preguntas por curso (usa tus enums del backend)
+  async getCourseBankQuestions(cursoId, { page = 1, limit = 50, search = '', tipo = '', nivel = '', activo = '' } = {}) {
+    const qs = new URLSearchParams({ page, limit, search, tipo, nivel, activo });
+    return authenticatedRequest(`/api/admin/${cursoId}/bank/questions?${qs.toString()}`);
+  },
+  async updateBankQuestion(cursoId, bankId, questionId, data = {}) {
+    const {
+      media_file, media_type, media_alt, media_caption, remove_media, ...payload
+    } = data;
+    const url = `/api/admin/${encodeURIComponent(cursoId)}/banks/${encodeURIComponent(bankId)}/questions/${encodeURIComponent(questionId)}`;
+
+    if (media_file && typeof window !== "undefined") {
+      const form = new FormData();
+      Object.entries(payload).forEach(([k, v]) => {
+        if (v === undefined || v === null) return;
+        if (k === "opciones" || k === "respuesta_correcta") form.append(k, JSON.stringify(v));
+        else form.append(k, String(v));
+      });
+      if (media_type) form.append("media_type", media_type);
+      if (media_alt != null) form.append("media_alt", media_alt);
+      if (media_caption != null) form.append("media_caption", media_caption);
+      if (remove_media != null) form.append("remove_media", String(remove_media));
+      form.append("media_file", media_file, media_file.name);
+
+      const res = await authService.authenticatedRequest(url, { method: "PUT", body: form });
+      return handleResponse(res);
+    }
+
+    const res = await authService.authenticatedRequest(url, {
+      method: "PUT",
+      body: JSON.stringify({ ...payload, remove_media }),
+    });
+    return handleResponse(res);
+  },
+
+  async deleteBankQuestion(cursoId, bankId, questionId) {
+    const url = `/api/admin/${encodeURIComponent(cursoId)}/banks/${encodeURIComponent(bankId)}/questions/${encodeURIComponent(questionId)}`;
+    const res = await authService.authenticatedRequest(url, { method: 'DELETE' });
+    return handleResponse(res);
+  },
+
+  async getCourseBanks(cursoId, { include_counts = true, activo = '' } = {}) {
+    const qs = new URLSearchParams();
+    if (include_counts) qs.set('include_counts', 'true');
+    if (activo !== '') qs.set('activo', String(activo));
+    const url = `/api/admin/${encodeURIComponent(cursoId)}/banks?${qs.toString()}`;
+    const res = await authService.authenticatedRequest(url, { method: 'GET' });
+    return handleResponse(res); // ← importante
+  },
+
+  async createCourseBank(cursoId, data) {
+    const url = `/api/admin/${encodeURIComponent(cursoId)}/banks`;
+    const res = await authService.authenticatedRequest(url, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    return handleResponse(res);
+  },
+
+  async updateCourseBank(cursoId, bankId, data) {
+    const url = `/api/admin/${encodeURIComponent(cursoId)}/banks/${encodeURIComponent(bankId)}`;
+    const res = await authService.authenticatedRequest(url, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+    return handleResponse(res);
+  },
+
+  async deleteCourseBank(cursoId, bankId) {
+    const url = `/api/admin/${encodeURIComponent(cursoId)}/banks/${encodeURIComponent(bankId)}`;
+    const res = await authService.authenticatedRequest(url, { method: 'DELETE' });
+    return handleResponse(res);
+  },
+
+
 
 };

@@ -47,10 +47,13 @@ export default function ActivityQuestionsModal({
   });
 
 
+  const absUrl = (u) =>
+    typeof toAbsoluteUrlA === "function" ? toAbsoluteUrlA(u) : u
+
   const getQuestionMedia = (q) => q?.media || q?.opciones?.media || null;
 
   const loadQuestionData = useCallback((question) => {
-    setPregunta(question.nombre || "");
+    setPregunta(question.pregunta || question.enunciado || question.nombre || "");
     setTipo(question.tipo_pregunta || "respuesta_corta");
     setExplicacion(question.explicacion || "");
     setNivel(question.nivel_dificultad || "medio");
@@ -67,7 +70,7 @@ export default function ActivityQuestionsModal({
       setMediaCaption(m.caption || "");
       if (m.url) {
         // ✅ Corregir el nombre de la función
-        const abs = toAbsoluteUrlA(m.url); // Era: toAbsoluteUrlA
+        const abs = absUrl(m.url);// Era: toAbsoluteUrlA
 
         // importante: esto NO es blob URL, así que no se debe revocar
         setMediaPreview(abs);
@@ -376,9 +379,10 @@ export default function ActivityQuestionsModal({
       };
     }
 
-    const payload = {
+    const isBank = !parentId;
+
+    const basePayload = {
       ...(selectedQuestion && { id: selectedQuestion.id }),
-      estructura_id: parentId,
       pregunta,
       tipo_pregunta: tipo,
       opciones: opcionesFinales,
@@ -396,7 +400,10 @@ export default function ActivityQuestionsModal({
       media_file: mediaFile || null,
       remove_media: mediaRemoved && !mediaFile
     };
-    
+
+    // 👇 Solo estructura cuando hay parentId; si no, es banco.
+    const payload = isBank ? basePayload : { estructura_id: parentId, ...basePayload };
+
     onSubmit(payload);
     onClose();
   };
