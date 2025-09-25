@@ -197,7 +197,7 @@ export const funcionService = {
   },
 
   async generateReport(reportType, params = {}) {
-    return authenticatedRequest(`/api/admin/reports/generate`, {
+    return authenticatedRequest(`/api/reports/generate`, {
       method: 'POST',
       body: JSON.stringify({ type: reportType, parameters: params }),
     });
@@ -1328,5 +1328,74 @@ export const funcionService = {
     const qs = include ? `?include=${encodeURIComponent(include)}` : "";
     return authenticatedRequest(`/api/users/profile/overview${qs}`);
   },
+  
+// === REPORTES  ===
+async getOverview() {
+  return authenticatedRequest(`/api/reports/overview`);
+},
+async getCoursesSummary(courseIds = []) {
+  const qs = courseIds.map(id => 'curso_id=' + encodeURIComponent(id)).join('&');
+  return authenticatedRequest(`/api/reports/courses${qs ? `?${qs}` : ''}`);
+},
+async getCourseStudentsReport(cursoId) {
+  return authenticatedRequest(`/api/reports/course/${cursoId}/students`);
+},
+async getStudentReport(usuarioId) {
+  return authenticatedRequest(`/api/reports/students/${usuarioId}`);
+},
+async getTeacherReport(usuarioId) {
+  return authenticatedRequest(`/api/reports/teachers/${usuarioId}`);
+},
+// === HELPERS DE BÚSQUEDA RÁPIDA (redirigen a lookups nuevos) ================
+async searchStudents(term, { limit = 10 } = {}) {
+  const res = await this.quickSearchStudents({ page: 1, limit, search: term }).catch(() => ({ items: [] }));
+  const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
+  return (items || []).map(s => ({
+    id: s.id ?? s.user_id ?? s.estudiante_id,
+    label: s.nombre ||
+      ((((s.apellidos ?? '') + ' ' + (s.nombres ?? '')).trim()) || s.displayName || 'Estudiante'),
+    email: s.email || s.correo || ''
+  }));
+},
+
+async searchTeachers(term, { limit = 10 } = {}) {
+  const res = await this.quickSearchTeachers({ page: 1, limit, search: term }).catch(() => ({ items: [] }));
+  const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
+  return (items || []).map(t => ({
+    id: t.id ?? t.user_id ?? t.docente_id,
+    label: t.nombre ||
+      ((((t.apellidos ?? '') + ' ' + (t.nombres ?? '')).trim()) || t.displayName || 'Docente'),
+    email: t.email || t.correo || ''
+  }));
+},
+
+
+// Cursos a los que está inscrito un estudiante (normalizado)
+async getStudentEnrolledCourses(studentId) {
+  const res = await this.getStudentCourses(studentId, { page: 1, limit: 200 }).catch(() => ({ items: [] }));
+  const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
+  return (items || []).map(c => ({
+    id: c.curso_id ?? c.id ?? c.courseId,
+    codigo_curso: c.codigo_curso ?? c.codigo ?? c.code ?? '',
+    nombre: c.curso_nombre ?? c.nombre ?? c.title ?? 'Curso'
+  }));
+},
+
+// === NUEVOS LOOKUPS RÁPIDOS (no rompen lo demás) ============================
+async quickSearchStudents({ page = 1, limit = 10, search = '' } = {}) {
+  const params = new URLSearchParams();
+  params.set('page', String(page));
+  params.set('limit', String(limit));
+  if (search) params.set('search', search);
+  return authenticatedRequest(`/api/admin/lookups/students?${params.toString()}`);
+},
+
+async quickSearchTeachers({ page = 1, limit = 10, search = '' } = {}) {
+  const params = new URLSearchParams();
+  params.set('page', String(page));
+  params.set('limit', String(limit));
+  if (search) params.set('search', search);
+  return authenticatedRequest(`/api/admin/lookups/teachers?${params.toString()}`);
+},
 
 };
