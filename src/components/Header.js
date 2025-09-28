@@ -120,7 +120,7 @@ const Header = () => {
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target) &&
-          avatarRef.current && !avatarRef.current.contains(event.target)) {
+        avatarRef.current && !avatarRef.current.contains(event.target)) {
         setDropdownOpen(false);
       }
       if (adminDropdownRef.current && !adminDropdownRef.current.contains(event.target)) {
@@ -183,6 +183,17 @@ const Header = () => {
             <span className="pill-label">Preguntas</span>
             <span className="pill-underline" />
           </SafeNavLink>
+
+          {user && (
+            <SafeNavLink
+              to="/store"
+              onClick={handleLinkClick}
+              className="pill-link"
+            >
+              <span className="pill-label">Tienda</span>
+              <span className="pill-underline" />
+            </SafeNavLink>
+          )}
 
           {user && (
             <>
@@ -338,13 +349,22 @@ const Header = () => {
                     <div className="dropdown-divider"></div>
 
                     <SafeNavLink
-                    to="/perfil"
-                    className="dropdown-button"
-                    onClick={() => setDropdownOpen(false)}
-                    end
-                  >
-                    <span className="dropdown-icon">👤</span>Ver perfil
-                  </SafeNavLink>
+                      to="/perfil"
+                      className="dropdown-button"
+                      onClick={() => setDropdownOpen(false)}
+                      end
+                    >
+                      <span className="dropdown-icon">👤</span>Ver perfil
+                    </SafeNavLink>
+
+                    <SafeNavLink
+                      to="/store"
+                      className="dropdown-button"
+                      onClick={() => setDropdownOpen(false)}
+                      end
+                    >
+                      <span className="dropdown-icon">🛍️</span>Ver tienda
+                    </SafeNavLink>
 
                     {isAdmin() && (
                       <SafeNavLink to="/admin" className="dropdown-button admin-button" onClick={() => setDropdownOpen(false)} end>

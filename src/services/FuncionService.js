@@ -1334,75 +1334,75 @@ export const funcionService = {
     const qs = include ? `?include=${encodeURIComponent(include)}` : "";
     return authenticatedRequest(`/api/users/profile/overview${qs}`);
   },
-  
-// === REPORTES  ===
-async getOverview() {
-  return authenticatedRequest(`/api/reports/overview`);
-},
-async getCoursesSummary(courseIds = []) {
-  const qs = courseIds.map(id => 'curso_id=' + encodeURIComponent(id)).join('&');
-  return authenticatedRequest(`/api/reports/courses${qs ? `?${qs}` : ''}`);
-},
-async getCourseStudentsReport(cursoId) {
-  return authenticatedRequest(`/api/reports/course/${cursoId}/students`);
-},
-async getStudentReport(usuarioId) {
-  return authenticatedRequest(`/api/reports/students/${usuarioId}`);
-},
-async getTeacherReport(usuarioId) {
-  return authenticatedRequest(`/api/reports/teachers/${usuarioId}`);
-},
-// === HELPERS DE BÚSQUEDA RÁPIDA (redirigen a lookups nuevos) ================
-async searchStudents(term, { limit = 10 } = {}) {
-  const res = await this.quickSearchStudents({ page: 1, limit, search: term }).catch(() => ({ items: [] }));
-  const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
-  return (items || []).map(s => ({
-    id: s.id ?? s.user_id ?? s.estudiante_id,
-    label: s.nombre ||
-      ((((s.apellidos ?? '') + ' ' + (s.nombres ?? '')).trim()) || s.displayName || 'Estudiante'),
-    email: s.email || s.correo || ''
-  }));
-},
 
-async searchTeachers(term, { limit = 10 } = {}) {
-  const res = await this.quickSearchTeachers({ page: 1, limit, search: term }).catch(() => ({ items: [] }));
-  const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
-  return (items || []).map(t => ({
-    id: t.id ?? t.user_id ?? t.docente_id,
-    label: t.nombre ||
-      ((((t.apellidos ?? '') + ' ' + (t.nombres ?? '')).trim()) || t.displayName || 'Docente'),
-    email: t.email || t.correo || ''
-  }));
-},
+  // === REPORTES  ===
+  async getOverview() {
+    return authenticatedRequest(`/api/reports/overview`);
+  },
+  async getCoursesSummary(courseIds = []) {
+    const qs = courseIds.map(id => 'curso_id=' + encodeURIComponent(id)).join('&');
+    return authenticatedRequest(`/api/reports/courses${qs ? `?${qs}` : ''}`);
+  },
+  async getCourseStudentsReport(cursoId) {
+    return authenticatedRequest(`/api/reports/course/${cursoId}/students`);
+  },
+  async getStudentReport(usuarioId) {
+    return authenticatedRequest(`/api/reports/students/${usuarioId}`);
+  },
+  async getTeacherReport(usuarioId) {
+    return authenticatedRequest(`/api/reports/teachers/${usuarioId}`);
+  },
+  // === HELPERS DE BÚSQUEDA RÁPIDA (redirigen a lookups nuevos) ================
+  async searchStudents(term, { limit = 10 } = {}) {
+    const res = await this.quickSearchStudents({ page: 1, limit, search: term }).catch(() => ({ items: [] }));
+    const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
+    return (items || []).map(s => ({
+      id: s.id ?? s.user_id ?? s.estudiante_id,
+      label: s.nombre ||
+        ((((s.apellidos ?? '') + ' ' + (s.nombres ?? '')).trim()) || s.displayName || 'Estudiante'),
+      email: s.email || s.correo || ''
+    }));
+  },
+
+  async searchTeachers(term, { limit = 10 } = {}) {
+    const res = await this.quickSearchTeachers({ page: 1, limit, search: term }).catch(() => ({ items: [] }));
+    const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
+    return (items || []).map(t => ({
+      id: t.id ?? t.user_id ?? t.docente_id,
+      label: t.nombre ||
+        ((((t.apellidos ?? '') + ' ' + (t.nombres ?? '')).trim()) || t.displayName || 'Docente'),
+      email: t.email || t.correo || ''
+    }));
+  },
 
 
-// Cursos a los que está inscrito un estudiante (normalizado)
-async getStudentEnrolledCourses(studentId) {
-  const res = await this.getStudentCourses(studentId, { page: 1, limit: 200 }).catch(() => ({ items: [] }));
-  const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
-  return (items || []).map(c => ({
-    id: c.curso_id ?? c.id ?? c.courseId,
-    codigo_curso: c.codigo_curso ?? c.codigo ?? c.code ?? '',
-    nombre: c.curso_nombre ?? c.nombre ?? c.title ?? 'Curso'
-  }));
-},
+  // Cursos a los que está inscrito un estudiante (normalizado)
+  async getStudentEnrolledCourses(studentId) {
+    const res = await this.getStudentCourses(studentId, { page: 1, limit: 200 }).catch(() => ({ items: [] }));
+    const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
+    return (items || []).map(c => ({
+      id: c.curso_id ?? c.id ?? c.courseId,
+      codigo_curso: c.codigo_curso ?? c.codigo ?? c.code ?? '',
+      nombre: c.curso_nombre ?? c.nombre ?? c.title ?? 'Curso'
+    }));
+  },
 
-// === NUEVOS LOOKUPS RÁPIDOS (no rompen lo demás) ============================
-async quickSearchStudents({ page = 1, limit = 10, search = '' } = {}) {
-  const params = new URLSearchParams();
-  params.set('page', String(page));
-  params.set('limit', String(limit));
-  if (search) params.set('search', search);
-  return authenticatedRequest(`/api/admin/lookups/students?${params.toString()}`);
-},
+  // === NUEVOS LOOKUPS RÁPIDOS (no rompen lo demás) ============================
+  async quickSearchStudents({ page = 1, limit = 10, search = '' } = {}) {
+    const params = new URLSearchParams();
+    params.set('page', String(page));
+    params.set('limit', String(limit));
+    if (search) params.set('search', search);
+    return authenticatedRequest(`/api/admin/lookups/students?${params.toString()}`);
+  },
 
-async quickSearchTeachers({ page = 1, limit = 10, search = '' } = {}) {
-  const params = new URLSearchParams();
-  params.set('page', String(page));
-  params.set('limit', String(limit));
-  if (search) params.set('search', search);
-  return authenticatedRequest(`/api/admin/lookups/teachers?${params.toString()}`);
-},
+  async quickSearchTeachers({ page = 1, limit = 10, search = '' } = {}) {
+    const params = new URLSearchParams();
+    params.set('page', String(page));
+    params.set('limit', String(limit));
+    if (search) params.set('search', search);
+    return authenticatedRequest(`/api/admin/lookups/teachers?${params.toString()}`);
+  },
 
   async getBankQuestions(cursoId, bankId, { page = 1, limit = 50, search = '', tipo = '', nivel = '', activo = '' } = {}) {
     const qs = new URLSearchParams({ page, limit, search, tipo, nivel, activo });
@@ -1521,6 +1521,68 @@ async quickSearchTeachers({ page = 1, limit = 10, search = '' } = {}) {
     const res = await authService.authenticatedRequest(url, { method: 'DELETE' });
     return handleResponse(res);
   },
+
+  // ===== TIENDA =====
+  async getStoreItems({ page = 1, limit = 20, search = '', category = '', sort = 'popular', onlyActive = true } = {}) {
+    const qs = new URLSearchParams({
+      page, limit,
+      ...(search && { search }),
+      ...(category && { category }),
+      ...(sort && { sort }),
+      ...(onlyActive ? { activo: '1' } : {})
+    });
+    return authenticatedRequest(`/api/store/items?${qs.toString()}`);
+  },
+
+  async getStoreItem(itemId) {
+    return authenticatedRequest(`/api/store/items/${encodeURIComponent(itemId)}`);
+  },
+
+  // (opcional pero útil) Previsualiza la compra: total, impuestos, si alcanza saldo, etc.
+  async previewStorePurchase({ item_id, quantity = 1 }) {
+    return authenticatedRequest(`/api/store/checkout/preview`, {
+      method: 'POST',
+      body: JSON.stringify({ item_id: Number(item_id), quantity: Number(quantity) })
+    });
+  },
+
+  // Comprar con UTMCoins (el backend descuenta el saldo)
+  async buyStoreItem({ item_id, quantity = 1 }) {
+    return authenticatedRequest(`/api/store/purchase`, {
+      method: 'POST',
+      body: JSON.stringify({ item_id: Number(item_id), quantity: Number(quantity) })
+    });
+  },
+
+  // Mis compras (historial)
+  async getMyStorePurchases({ page = 1, limit = 20, status = '' } = {}) {
+    const qs = new URLSearchParams({
+      page, limit,
+      ...(status && { status })
+    });
+    return authenticatedRequest(`/api/store/purchases?${qs.toString()}`);
+  },
+
+  // (opcional) detalle de una compra
+  async getStorePurchase(purchaseId) {
+    return authenticatedRequest(`/api/store/purchases/${encodeURIComponent(purchaseId)}`);
+  },
+
+  // (opcional) canje de códigos / cupones de la tienda
+  async redeemStoreCode(code) {
+    return authenticatedRequest(`/api/store/redeem`, {
+      method: 'POST',
+      body: JSON.stringify({ code: String(code || '').trim() })
+    });
+  },
+
+  // Inicializar comodines si no existen
+  async initComodinIfAbsent(tareaId) {
+    return authenticatedRequest(`/api/courses/tasks/${encodeURIComponent(tareaId)}/comodines/init`, {
+      method: 'POST',
+      body: JSON.stringify({}) // cuerpo vacío (no se necesita más)
+    });
+  }
 
 
 

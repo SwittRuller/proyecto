@@ -33,6 +33,7 @@ import ModuloRecursos from "./pages/ModuloRecursos";
 import Ayuda from "./pages/Ayuda";
 import ProfileView from "./pages/profile/ProfileView";
 import NivelTest from "./pages/NivelTest";
+import Store from "./pages/Store";
 
 // Admin (carga diferida para optimizar)
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
@@ -235,7 +236,7 @@ const App = () => {
                   <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
                   <Route path="/perfil" element={<ProtectedRoute><ProfileView /></ProtectedRoute>} />
                   <Route path="/visualizar" element={<ProtectedRoute><VerRecurso /></ProtectedRoute>} />
-
+                  <Route path="/store" element={<ProtectedRoute><Store /></ProtectedRoute>} />
                   {/* ===== Grupo de rutas del curso (aplica CourseEnrolledRoute) ===== */}
                   <Route path="/curso/:codigoCurso" element={<CourseLayout />}>
                     {/* Overview del curso */}
