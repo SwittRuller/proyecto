@@ -1,5 +1,7 @@
 // src/App.jsx
 import React, { Suspense, lazy, useEffect, useState } from "react";
+import { OutageProvider } from "./context/OutageContext";
+import GlobalOutageOverlay from "./components/GlobalOutageOverlay";
 import {
   BrowserRouter as Router,
   Route,
@@ -216,93 +218,92 @@ const App = () => {
   return (
     <Router>
       <AuthProvider>
-        <FuncionProvider>
-          <CourseStructureProvider>
-            <Suspense
-              fallback={
-                <div style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>
-                  Cargando…
-                </div>
-              }
-            >
-              <Routes>
-                {/* Layout principal con header/footer */}
-                <Route element={<ChromeLayout />}>
-                  {/* Públicas */}
-                  <Route path="/login" element={<Login />} />
-                  <Route path="/ayuda" element={<Ayuda />} />
+        <OutageProvider>
+          <FuncionProvider>
+            <CourseStructureProvider>
+              <Suspense fallback={<div style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>Cargando…</div>}>
+                {/* 👇 Overlay global */}
+                <GlobalOutageOverlay />
+                <Routes>
+                  {/* Layout principal con header/footer */}
+                  <Route element={<ChromeLayout />}>
+                    {/* Públicas */}
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/ayuda" element={<Ayuda />} />
 
-                  {/* Inicio y vistas generales protegidas */}
-                  <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
-                  <Route path="/perfil" element={<ProtectedRoute><ProfileView /></ProtectedRoute>} />
-                  <Route path="/visualizar" element={<ProtectedRoute><VerRecurso /></ProtectedRoute>} />
-                  <Route path="/store" element={<ProtectedRoute><Store /></ProtectedRoute>} />
-                  {/* ===== Grupo de rutas del curso (aplica CourseEnrolledRoute) ===== */}
-                  <Route path="/curso/:codigoCurso" element={<CourseLayout />}>
-                    {/* Overview del curso */}
-                    <Route index element={<CursoDetalle />} />
+                    {/* Inicio y vistas generales protegidas */}
+                    <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+                    <Route path="/perfil" element={<ProtectedRoute><ProfileView /></ProtectedRoute>} />
+                    <Route path="/visualizar" element={<ProtectedRoute><VerRecurso /></ProtectedRoute>} />
+                    <Route path="/store" element={<ProtectedRoute><Store /></ProtectedRoute>} />
+                    {/* ===== Grupo de rutas del curso (aplica CourseEnrolledRoute) ===== */}
+                    <Route path="/curso/:codigoCurso" element={<CourseLayout />}>
+                      {/* Overview del curso */}
+                      <Route index element={<CursoDetalle />} />
 
-                    {/* Ayuda dentro del curso */}
-                    <Route path="ayuda" element={<Ayuda />} />
+                      {/* Ayuda dentro del curso */}
+                      <Route path="ayuda" element={<Ayuda />} />
 
-                    {/* Examen (gatea por agendamiento) */}
-                    <Route path="examen" element={<ExamGate />} />
+                      {/* Examen (gatea por agendamiento) */}
+                      <Route path="examen" element={<ExamGate />} />
 
-                    {/* Agendar examen (también exige estar inscrito) */}
-                    <Route path="agendar-examen" element={<AgendarExamen />} />
+                      {/* Agendar examen (también exige estar inscrito) */}
+                      <Route path="agendar-examen" element={<AgendarExamen />} />
 
-                    {/* Tareas */}
-                    <Route path="tarea/:structureId" element={<ComponenteTareas />} />
-                    <Route path="tarea/:tareaId/resolver" element={<ResolverTarea />} />
+                      {/* Tareas */}
+                      <Route path="tarea/:structureId" element={<ComponenteTareas />} />
+                      <Route path="tarea/:tareaId/resolver" element={<ResolverTarea />} />
 
-                    {/* Recursos de módulo */}
-                    <Route path="modulo/:moduloId/recursos" element={<ModuloRecursos />} />
+                      {/* Recursos de módulo */}
+                      <Route path="modulo/:moduloId/recursos" element={<ModuloRecursos />} />
 
-                    {/* Test de nivel */}
-                    <Route path="nivel/:nivelId/test/:presentacionId" element={<NivelTest />} />
+                      {/* Test de nivel */}
+                      <Route path="nivel/:nivelId/test/:presentacionId" element={<NivelTest />} />
+                    </Route>
+
+                    {/* ===== Grupo de rutas Admin ===== */}
+                    <Route path="/admin" element={<AdminLayout />}>
+                      <Route index element={<AdminDashboard />} />
+                      <Route path="usuarios" element={<AdminUsuarios />} />
+                      <Route path="cursos" element={<AdminCursos />} />
+                      <Route path="cursos/:cursoId/gestionar" element={<GestionarCurso />} />
+                      <Route path="docentes" element={<AdminDocentes />} />
+                      <Route path="estudiantes" element={<AdminEstudiantes />} />
+                      <Route path="reportes" element={<AdminReportes />} />
+                      <Route path="configuracion" element={<AdminConfiguracion />} />
+                      <Route path="examenes" element={<AdminExamenes />} />
+                    </Route>
+
+                    {/* 404 */}
+                    <Route
+                      path="*"
+                      element={
+                        <ProtectedRoute>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "center",
+                              alignItems: "center",
+                              minHeight: "60vh",
+                              flexDirection: "column",
+                            }}
+                          >
+                            <h1>404 - Página no encontrada</h1>
+                            <p>La página que buscas no existe.</p>
+                          </div>
+                        </ProtectedRoute>
+                      }
+                    />
                   </Route>
-
-                  {/* ===== Grupo de rutas Admin ===== */}
-                  <Route path="/admin" element={<AdminLayout />}>
-                    <Route index element={<AdminDashboard />} />
-                    <Route path="usuarios" element={<AdminUsuarios />} />
-                    <Route path="cursos" element={<AdminCursos />} />
-                    <Route path="cursos/:cursoId/gestionar" element={<GestionarCurso />} />
-                    <Route path="docentes" element={<AdminDocentes />} />
-                    <Route path="estudiantes" element={<AdminEstudiantes />} />
-                    <Route path="reportes" element={<AdminReportes />} />
-                    <Route path="configuracion" element={<AdminConfiguracion />} />
-                    <Route path="examenes" element={<AdminExamenes />} />
-                  </Route>
-
-                  {/* 404 */}
-                  <Route
-                    path="*"
-                    element={
-                      <ProtectedRoute>
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "center",
-                            alignItems: "center",
-                            minHeight: "60vh",
-                            flexDirection: "column",
-                          }}
-                        >
-                          <h1>404 - Página no encontrada</h1>
-                          <p>La página que buscas no existe.</p>
-                        </div>
-                      </ProtectedRoute>
-                    }
-                  />
-                </Route>
-              </Routes>
-            </Suspense>
-          </CourseStructureProvider>
-        </FuncionProvider>
+                </Routes>
+              </Suspense>
+            </CourseStructureProvider>
+          </FuncionProvider>
+        </OutageProvider>
       </AuthProvider>
     </Router>
   );
 };
+
 
 export default App;

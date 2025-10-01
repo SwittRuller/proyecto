@@ -1,6 +1,23 @@
 const API_BASE_URL = process.env.REACT_APP_API_URL;
 const API_KEY = process.env.REACT_APP_API_KEY;
 
+class ControlledHttpError extends Error {
+  constructor(message, status, payload) {
+    super(message);
+    this.name = 'ControlledHttpError';
+    this.status = status;
+    this.payload = payload;
+  }
+}
+
+const notifyOutage = (response) => {
+  const retryAfter = response.headers.get('Retry-After');
+  const secs = retryAfter ? (isNaN(Number(retryAfter)) ? Math.max(0, Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000)) : Number(retryAfter)) : 30;
+  const until = Date.now() + secs * 1000;
+  const reason = response.status === 429 ? 'rate-limit' : 'service-unavailable';
+  window.dispatchEvent(new CustomEvent('app:outage', { detail: { until, reason } }));
+};
+
 class AuthService {
   // Hacer login
   async login(email, password) {
@@ -125,17 +142,16 @@ class AuthService {
       throw error;
     }
   }
-  
+
 
   // Hacer peticiones autenticadas
   async authenticatedRequest(url, options = {}) {
-    // ---- Single-flight & 429 retry helpers ----
     const inFlight = this.__inFlight || (this.__inFlight = new Map());
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const parseRetryAfter = (h) => {
       if (!h) return null;
-      const secs = Number(h);
-      if (!Number.isNaN(secs)) return secs * 1000;
+      const n = Number(h);
+      if (!Number.isNaN(n)) return n * 1000;
       const ts = Date.parse(h);
       return Number.isNaN(ts) ? null : Math.max(0, ts - Date.now());
     };
@@ -147,50 +163,33 @@ class AuthService {
     };
 
     const token = localStorage.getItem('token');
-
-    // Permite pasar URL absoluta o relativa
     const finalUrl = /^https?:\/\//i.test(url) ? url : `${API_BASE_URL}${url}`;
 
-    // Construye headers sin pisar FormData
     const headers = {
       'x-api-key': API_KEY,
       ...(options.headers || {}),
     };
     const isFormData = typeof FormData !== 'undefined' && (options.body instanceof FormData);
-    if (!isFormData && !headers['Content-Type']) {
-      headers['Content-Type'] = 'application/json';
-    }
+    if (!isFormData && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const config = {
-      ...options,
-      headers,
-      // Si algún día pasas cookies httpOnly, deja esto:
-      // credentials: 'include',
-    };
-
-    // Clave para coalescer (método + url + cuerpo)
+    const config = { ...options, headers };
     const method = (config.method || 'GET').toUpperCase();
-    const dedupeEnabled = options.dedupe !== false; // permite desactivar si se quisiera
+    const dedupeEnabled = options.dedupe !== false;
     const key = `${method} ${finalUrl} :: ${bodyToKey(config.body)}`;
 
-    // Si ya hay una igual en vuelo, encadénate y devuelve un clone del Response
-    if (dedupeEnabled && inFlight.has(key)) {
-      return inFlight.get(key).then(resp => resp.clone());
-    }
+    if (dedupeEnabled && inFlight.has(key)) return inFlight.get(key).then(r => r.clone());
 
     const doFetchWithRetry = async () => {
       const maxRetries = Number.isInteger(options.maxRetries) ? options.maxRetries : 2;
       let attempt = 0;
-      let response;
 
       while (true) {
-        response = await fetch(finalUrl, config);
+        let response = await fetch(finalUrl, config);
 
-        // 401 -> refresh single-flight y reintento 1 vez
+        // 401 -> intenta refresh una sola vez
         if (response.status === 401) {
           try {
-            // Single-flight para refresh
             if (!this.__refreshPromise) {
               this.__refreshPromise = this.refreshToken().finally(() => { this.__refreshPromise = null; });
             }
@@ -199,44 +198,58 @@ class AuthService {
             const retryHeaders = { ...headers };
             if (newToken) retryHeaders.Authorization = `Bearer ${newToken}`;
             response = await fetch(finalUrl, { ...config, headers: retryHeaders });
-          } catch (refreshError) {
-            localStorage.removeItem('token');
-            localStorage.removeItem('refreshToken');
-            throw refreshError;
+          } catch (e) {
+            localStorage.removeItem('token'); localStorage.removeItem('refreshToken');
+            throw e;
           }
         }
 
-        if (response.status !== 429) {
-          return response;
+        // 429 o 503 -> backoff y, si persiste, activa overlay global
+        if (response.status === 429 || response.status === 503) {
+          if (attempt >= maxRetries) {
+            // Notifica overlay y devuelve error CONTROLADO (sin console.error)
+            notifyOutage(response);
+            throw new ControlledHttpError('OUTAGE', response.status, await safeJson(response));
+          }
+          const ra = parseRetryAfter(response.headers.get('Retry-After'));
+          const base = ra != null ? ra : (500 * Math.pow(2, attempt)); // 500ms, 1s, 2s...
+          const jitter = Math.floor(Math.random() * 300);
+          await sleep(base + jitter);
+          attempt++;
+          continue;
         }
 
-        if (attempt >= maxRetries) {
-          return response; // devolver el 429 al caller tras agotar reintentos
-        }
-
-        // Backoff respetando Retry-After si viene
-        const ra = parseRetryAfter(response.headers.get('Retry-After'));
-        const base = ra != null ? ra : (500 * Math.pow(2, attempt)); // 500ms, 1s, 2s...
-        const jitter = Math.floor(Math.random() * 300);
-        await sleep(base + jitter);
-        attempt++;
+        return response;
       }
     };
 
-    try {
+    const safeJson = async (resp) => {
+      try { return await resp.clone().json(); } catch { return null; }
+    };
 
-      // Registra la promesa en vuelo para coalescer
+    try {
       const p = doFetchWithRetry();
       if (dedupeEnabled) inFlight.set(key, p);
       const resp = await p;
       return resp;
     } catch (error) {
-      console.error('Error en petición autenticada:', error);
+      // 👇 Evita spamear la consola con 429/503
+      if (error instanceof ControlledHttpError && (error.status === 429 || error.status === 503)) {
+        // Silencioso: no console.error. Deja que el caller decida UI.
+        // Además ya disparamos el overlay.
+        throw error;
+      }
+      // Para otros errores, sigue registrando en dev:
+      if (process.env.NODE_ENV !== 'production') {
+        // eslint-disable-next-line no-console
+        console.error('Error en petición autenticada:', error);
+      }
       throw error;
     } finally {
       if (dedupeEnabled) inFlight.delete(key);
     }
   }
+
   // Logout
   logout() {
     localStorage.removeItem('token');

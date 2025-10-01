@@ -1,5 +1,6 @@
 // src/services/funcionService.js
 import authService from './authService';
+import { makeKey, getCached, setCached, isFresh, touch, singleFlight } from './cacheService';
 
 // -------------------------
 // Helpers
@@ -49,11 +50,45 @@ export const funcionService = {
   },
 
   // Estudiante: Obtener cursos inscritos
-  async fetchStudentCourses({ page = 1, limit = 20, search = '' }) {
-    const params = new URLSearchParams({ page, limit, search });
-    return authenticatedRequest(`/api/courses/student?${params.toString()}`);
-  },
+  async fetchStudentCourses({ page = 1, limit = 20, search = '' } = {}, { ttlMs = 120_000 } = {}) {
+    const params = new URLSearchParams();
+    params.set('page', String(page));
+    params.set('limit', String(limit));
+    if (search) params.set('search', String(search));
 
+    const url = `/api/courses/student?${params.toString()}`;
+    // Si tienes user en memoria, úsalo; si no, 'me' para particionar cache por usuario actual
+    const userId = (authService.getCurrentUser && authService.getCurrentUser()?.id) ?? 'me';
+
+    const cacheKey = makeKey({ url, userId });
+    const cached = getCached(cacheKey);
+
+    if (isFresh(cached)) return cached.data;
+
+    return singleFlight(cacheKey, async () => {
+      const extraHeaders = {};
+      if (cached?.etag) extraHeaders['If-None-Match'] = cached.etag;
+
+      const res = await authService.authenticatedRequest(url, { headers: extraHeaders });
+
+      if (res.status === 304 && cached?.data) {
+        // Nada cambió: renovar timestamp y servir desde cache
+        touch(cacheKey);
+        return cached.data;
+      }
+
+      if (res.status === 404) {
+        const data = { items: [] };
+        setCached(cacheKey, { data, etag: res.headers.get('ETag'), ttlMs });
+        return data;
+      }
+
+      const data = await handleResponse(res);
+      setCached(cacheKey, { data, etag: res.headers.get('ETag'), ttlMs });
+      return data;
+    });
+  },
+  
   // Docente: Obtener cursos asignados
   async fetchTeacherCourses({ page = 1, limit = 20, search = '' }) {
     const params = new URLSearchParams({ page, limit, search });
@@ -463,7 +498,7 @@ export const funcionService = {
     return handleResponse(res);
   },
 
-  async fetchMyExamBookings(params = {}) {
+  async fetchMyExamBookings(params = {}, { ttlMs = 60_000 } = {}) {
     const qp = new URLSearchParams();
     if (params.curso_id != null) qp.set('curso_id', String(params.curso_id));
     if (params.upcoming != null) qp.set('upcoming', params.upcoming ? '1' : '0');
@@ -475,10 +510,46 @@ export const funcionService = {
     const basePath = `/api/users/student/exam-bookings`;
     const url = qp.toString() ? `${basePath}?${qp.toString()}` : basePath;
 
-    const res = await authService.authenticatedRequest(url);
-    if (res.status === 404) return { items: [] };
-    return handleResponse(res);
+    const userId = params.user_id ?? 'me'; // fallback
+    const cacheKey = makeKey({ url, userId });
+    const cached = getCached(cacheKey);
+
+    // 1) Si está fresco, devolver inmediato (casi gratis)
+    if (isFresh(cached)) return cached.data;
+
+    // 2) Single-flight para no duplicar peticiones simultáneas
+    return singleFlight(cacheKey, async () => {
+      const extraHeaders = {};
+      if (cached?.etag) extraHeaders['If-None-Match'] = cached.etag;
+
+      const res = await authService.authenticatedRequest(url, { headers: extraHeaders });
+
+      // 304: nada cambió → refrescamos timestamp y devolvemos desde caché
+      if (res.status === 304 && cached?.data) {
+        touch(cacheKey);
+        return cached.data;
+      }
+
+      if (res.status === 404) {
+        const data = { items: [] };
+        setCached(cacheKey, { data, etag: res.headers.get('ETag'), ttlMs });
+        return data;
+      }
+
+      const data = await handleResponse(res);
+      setCached(cacheKey, { data, etag: res.headers.get('ETag'), ttlMs });
+      return data;
+    });
   },
+
+  // Llama a esto después de crear/cancelar agendamientos para no servir datos viejos
+  invalidateExamBookingsCache(userId) {
+    const prefix = `examBookings:${userId}:`;
+    // import on-demand to avoid circular:
+    const { invalidateByPrefix } = require('./cacheService');
+    invalidateByPrefix(prefix);
+  },
+
 
   async selfScheduleExam(horarioId, userId, acceptTerms = false) {
     const payload = { horario_examen_id: Number(horarioId) };
