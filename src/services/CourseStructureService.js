@@ -9,7 +9,7 @@ const API_BASE_URL = process.env.REACT_APP_API_URL;
 // ============================
 
 // Manejo de respuestas (ahora soporta 204 y no-JSON)
-const handleResponse = async (response) => {
+export const handleResponse = async (response) => {
   if (!response.ok) {
     if (response.status === 401) {
       // Si el wrapper ya refrescó y aún es 401, forzamos logout

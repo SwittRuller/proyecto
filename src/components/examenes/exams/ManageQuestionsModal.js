@@ -143,18 +143,17 @@ export default function ManageQuestionsModal({ exam, onClose }) {
   const handlePickerConfirm = async (payload) => {
     try {
       if (payload?.mode === 'pool') {
-        const { fuente, estructura_id, include_subtree, cantidad, criterios } = payload;
-        await createExamQuestionPool(exam.id, {
-          fuente,
-          estructura_id,
-          include_subtree,
-          cantidad,
-          criterios,
-        });
+        // pásalo tal cual; el service ya normaliza
+        await createExamQuestionPool(exam.id, payload);
       } else {
         const { fuente, ids } = payload;
         await Promise.all(ids.map((id) =>
-          cloneExamQuestion(exam.id, { fuente, fuente_id: id })
+          cloneExamQuestion(exam.id, {
+            fuente,
+            fuente_id: id,
+            // si tu backend lo requiere para banco en clonación individual, deja esta línea:
+            ...(fuente === 'banco_preguntas' && payload.bank_id ? { bank_id: payload.bank_id } : {})
+          })
         ));
       }
       await load();
@@ -304,7 +303,7 @@ export default function ManageQuestionsModal({ exam, onClose }) {
         onSubmit={handleBuilderSubmit}
         onSwitchToAI={() => alert("Luego integramos IA aquí 😄")}
       />
-
+      {console.log(exam)}
       {/* Picker modal */}
       <CloneQuestionPicker
         isOpen={isPickerOpen}
@@ -312,6 +311,8 @@ export default function ManageQuestionsModal({ exam, onClose }) {
         onConfirm={handlePickerConfirm}
         excludeIds={excludeIds}   // ⬅️ NUEVO: oculta duplicadas
         examId={exam.id}
+        cursoId={exam.curso_id}
+        cursoTipo={exam.curso_tipo}
       />
     </div>
   );

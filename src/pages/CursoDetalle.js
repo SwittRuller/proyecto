@@ -4,7 +4,7 @@ import { useParams, useNavigate } from "react-router-dom"
 import { useFuncion } from "../context/FuncionContext"
 import {
   BookOpen, Layers, Package, CheckSquare, Play, Trophy, Coins, Zap, Lock,
-  ChevronDown, ChevronUp, Filter, Info, FolderOpen
+  ChevronDown, ChevronUp, Filter, Info, FolderOpen, ChevronRight
 } from "lucide-react"
 
 const toNumber = (v, d = 0) => {
@@ -28,7 +28,6 @@ const CursoDetalle = () => {
     getCourseProgress,
   } = useFuncion()
 
-
   const [curso, setCurso] = useState(null)
   const [estructura, setEstructura] = useState([])
   const [loading, setLoading] = useState(true)
@@ -38,12 +37,13 @@ const CursoDetalle = () => {
   const [openModules, setOpenModules] = useState({})
   const [filter, setFilter] = useState("all") // all | unlocked | completed
 
+
   useEffect(() => {
     if (!utmCoins || !studentStreak) initializeStudentData()
   }, [utmCoins, studentStreak, initializeStudentData])
 
   useEffect(() => {
-    // fuerza un refresh ligero de stats al entrar al detalle del curso
+    // refresco ligero al entrar al detalle
     initializeStudentData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codigoCurso]);
@@ -56,9 +56,17 @@ const CursoDetalle = () => {
           const courseData = await fetchCourses({ search: codigoCurso })
           if (!isMounted) return
           const found = courseData.courses.find(c => c.codigo_curso === codigoCurso)
+          console.log(found)
           setCurso(found || null)
 
           if (found) {
+            // Si es examen_solo, NO cargar estructura
+            if (String(found.tipo) === "examen_solo") {
+              setEstructura([])
+              return
+            }
+
+            // Caso normal: cargar estructura
             const structureData = await getCourseStructureStudent(found.id)
             if (!isMounted) return
 
@@ -89,12 +97,10 @@ const CursoDetalle = () => {
     return isElementUnlocked(curso.id, item.id)
   }
 
-
   const isLevelCompleted = (nivel) => {
     if (!curso) return false
     return isElementCompleted(curso.id, nivel.id) || calculateRealProgress(nivel) >= 100
   }
-
 
   const getIcon = (type) => ({
     nivel: <BookOpen className="w-4 h-4" />,
@@ -259,7 +265,6 @@ const CursoDetalle = () => {
     )
   }
 
-
   const LevelTestGate = ({ nivel, onStart }) => {
     const navigate = useNavigate();
     const { getLevelTestStatus, startLevelTest } = useFuncion();
@@ -293,7 +298,6 @@ const CursoDetalle = () => {
               Continuar intento
             </button>
             <span className="muted">{state.restantes} / {state.intentosMax} intentos</span>
-            {console.log(state)}
             <span className={`pill ${state.eligibleCoins ? 'win' : 'lock'}`}>
               {state.eligibleCoins ? 'Con UTMCoins' : 'Sin UTMCoins'}
             </span>
@@ -331,7 +335,6 @@ const CursoDetalle = () => {
     );
   };
 
-
   const renderLevel = (nivel) => {
     const progress = calculateRealProgress(nivel)
     const t = typeStyle[nivel.tipo] || {}
@@ -350,7 +353,6 @@ const CursoDetalle = () => {
             <span className="progress-text">{progress}%</span>
           </div>
         </header>
-
 
         {isLevelCompleted(nivel) && (
           <LevelTestGate
@@ -418,6 +420,237 @@ const CursoDetalle = () => {
     return <div className="error-container"><p>Curso no encontrado</p></div>
   }
 
+  // ===== Vista especial para cursos SOLO EXAMEN =====
+  if (String(curso?.tipo) === "examen_solo") {
+    return (
+      <div className="exSolo-wrap" aria-live="polite" role="region" aria-label="Curso solo examen">
+        <section className="exSolo-hero" aria-labelledby="exSolo-title">
+          <div className="exSolo-decorGrid" aria-hidden="true" />
+          <div className="exSolo-orb orb-1" aria-hidden="true" />
+          <div className="exSolo-orb orb-2" aria-hidden="true" />
+          <div className="exSolo-sheen" aria-hidden="true" />
+
+          <header className="exSolo-head">
+            <span className="exSolo-ribbon">
+              <Trophy size={16} aria-hidden="true" />
+              Examen único
+            </span>
+
+            <span className="exSolo-code" title="Código del curso">
+              {curso?.codigo_curso || codigoCurso}
+            </span>
+
+            <h1 id="exSolo-title" className="exSolo-title">
+              {curso?.nombre || "Curso con evaluación única"}
+            </h1>
+
+            <p className="exSolo-sub">
+              Este curso se evalúa mediante un <strong>único examen</strong>.
+            </p>
+          </header>
+
+          <div className="exSolo-ctaRow">
+            <button
+              className="exSolo-btn exSolo-btn--primary"
+              onClick={() => navigate(`/curso/${codigoCurso}/examen`)}
+              aria-label="Ir al examen"
+            >
+              Ir al examen
+            </button>
+
+            <div className="exSolo-hint" role="note">
+              <span className="exSolo-icon"><Info size={16} aria-hidden="true" /></span>
+              <span>Agenda o rinde tu examen desde la siguiente pantalla.</span>
+            </div>
+          </div>
+        </section>
+
+        <style>{`
+  /* ===== Paleta y tokens ===== */
+  :root{
+    --ex-bg-1:#0b1220;
+    --ex-bg-2:#0e162a;
+    --ex-bg-3:#111827;
+    --ex-emerald:#22c55e;
+    --ex-emerald-dark:#16a34a;
+    --ex-purple:#7c3aed;
+    --ex-sky:#60a5fa;
+    --ex-card:#0c1220cc; /* glass */
+    --ex-border:rgba(255,255,255,.12);
+    --ex-text:#e6edf6;
+    --ex-text-dim:#c7d2fe;
+  }
+
+  .exSolo-wrap{
+    padding: 20px 16px 34px;
+    display:flex; flex-direction:column; gap:16px;
+    min-height: calc(100svh - var(--footer-h, 0px));
+  }
+  .exam-focus .exSolo-wrap{ min-height:100svh!important; }
+
+  /* ===== HERO ===== */
+  .exSolo-hero{
+    position:relative;
+    display:grid;
+    place-items:center;
+    margin-block:auto;
+    border-radius:28px;
+    padding: clamp(24px, 4vw, 48px);
+    color: var(--ex-text);
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgba(34,197,94,0.12), transparent 60%),
+      radial-gradient(1000px 520px at 100% 0%, rgba(124,58,237,0.12), transparent 55%),
+      linear-gradient(180deg, var(--ex-bg-2), var(--ex-bg-3));
+    box-shadow:
+      0 30px 80px rgba(0,0,0,.45),
+      inset 0 1px 0 rgba(255,255,255,.06);
+    overflow:hidden;
+    isolation:isolate;
+  }
+
+  /* Glass card interna para texto, mejora legibilidad sobre fondos vivos */
+  .exSolo-head{
+    position:relative; z-index:2;
+    width:min(900px, 100%);
+    padding: clamp(16px, 2.5vw, 28px);
+    border-radius:22px;
+    background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+    border:1px solid var(--ex-border);
+    backdrop-filter: blur(10px) saturate(120%);
+    display:flex; flex-direction:column; gap:12px;
+  }
+
+  /* Ribbon */
+  .exSolo-ribbon{
+    align-self:flex-start;
+    display:inline-flex; gap:8px; align-items:center;
+    font-weight:800; letter-spacing:.2px; font-size:12px;
+    padding:6px 10px; border-radius:999px;
+    color:#05130a;
+    background: linear-gradient(135deg, var(--ex-emerald), #a7f3d0);
+    box-shadow: 0 6px 18px rgba(34,197,94,.35), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+
+  .exSolo-code{
+    align-self:flex-start;
+    font-weight:800; letter-spacing:.4px; font-size:12px;
+    padding:6px 10px; border-radius:999px;
+    color: var(--ex-text);
+    background: rgba(255,255,255,.08);
+    border:1px solid var(--ex-border);
+    backdrop-filter: blur(6px);
+  }
+
+  .exSolo-title{
+    margin:4px 0 0;
+    font-weight:900;
+    font-size: clamp(24px, 2.8vw + 12px, 44px);
+    line-height:1.12;
+    letter-spacing:.2px;
+    text-wrap:balance;
+    text-shadow: 0 2px 14px rgba(0,0,0,.35);
+  }
+
+  .exSolo-sub{
+    margin:2px 0 0;
+    font-size: clamp(14px, 1.1vw + 10px, 18px);
+    color: var(--ex-text-dim);
+  }
+
+  .exSolo-ctaRow{
+    position:relative; z-index:2;
+    width:min(900px, 100%);
+    margin-top: clamp(12px, 2.5vw, 20px);
+    display:flex; align-items:center; flex-wrap:wrap; gap:12px;
+  }
+
+  .exSolo-btn{
+    display:inline-flex; align-items:center; justify-content:center;
+    height:44px; padding:0 18px;
+    border-radius:14px; border:1px solid transparent; cursor:pointer;
+    font-weight:900; font-size:14px; letter-spacing:.2px;
+    transition: transform .12s ease, box-shadow .2s ease, filter .2s ease, border-color .2s ease;
+    outline-offset:2px;
+  }
+  .exSolo-btn--primary{
+    background: linear-gradient(135deg, var(--ex-emerald), var(--ex-emerald-dark));
+    color:#07150b;
+    box-shadow: 0 12px 26px rgba(34,197,94,.35), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .exSolo-btn--primary:hover{ transform: translateY(-1px); filter: brightness(1.05); box-shadow: 0 12px 30px rgba(34,197,94,.42); }
+  .exSolo-btn--ghost{
+    background: rgba(255,255,255,.06);
+    border-color: var(--ex-border);
+    color: var(--ex-text);
+  }
+  .exSolo-btn--ghost:hover{ transform: translateY(-1px); border-color: rgba(255,255,255,.28); }
+
+  .exSolo-hint{
+    margin-left:auto;
+    display:inline-flex; align-items:center; gap:8px;
+    padding:8px 10px; border-radius:12px; font-size:13px; color:#dbe7ff;
+    background: rgba(255,255,255,.06);
+    border:1px solid var(--ex-border);
+  }
+  .exSolo-icon{
+    width:22px; height:22px; border-radius:999px; display:inline-flex; align-items:center; justify-content:center;
+    background: rgba(255,255,255,.10); border:1px solid var(--ex-border);
+    color:#cfe0ff;
+  }
+
+  /* ===== Decorativos ===== */
+  .exSolo-decorGrid{
+    position:absolute; inset:0; z-index:0; pointer-events:none;
+    background-image:
+      linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+    background-size: 28px 28px, 28px 28px;
+    mask-image: radial-gradient(60% 60% at 50% 40%, #000 60%, transparent 100%);
+  }
+  .exSolo-orb{
+    position:absolute; z-index:1; filter: blur(28px); opacity:.55; pointer-events:none;
+    mix-blend-mode: screen;
+  }
+  .exSolo-orb.orb-1{
+    width:420px; height:420px; border-radius:50%;
+    background: radial-gradient(circle at 30% 30%, rgba(124,58,237,.55), transparent 60%),
+                radial-gradient(circle at 70% 70%, rgba(96,165,250,.55), transparent 60%);
+    top:-120px; right:-120px;
+  }
+  .exSolo-orb.orb-2{
+    width:360px; height:360px; border-radius:50%;
+    background: radial-gradient(circle at 30% 30%, rgba(34,197,94,.55), transparent 60%),
+                radial-gradient(circle at 70% 70%, rgba(16,185,129,.45), transparent 60%);
+    bottom:-120px; left:-100px;
+  }
+  .exSolo-sheen{
+    position:absolute; inset:-2px; z-index:1; pointer-events:none; opacity:.6;
+    background: radial-gradient(900px 260px at 10% -10%, rgba(34,197,94,.18), transparent 60%),
+                radial-gradient(900px 260px at 100% 0%, rgba(124,58,237,.18), transparent 55%);
+  }
+
+  /* ===== Accesibilidad movimiento ===== */
+  @media (prefers-reduced-motion: reduce){
+    .exSolo-btn:hover{ transform:none; }
+    .exSolo-orb{ filter: blur(18px); }
+  }
+
+  /* ===== Responsive ===== */
+  @media (max-width: 760px){
+    .exSolo-hero{ padding:22px 16px; border-radius:22px; }
+    .exSolo-btn{ width:100%; }
+    .exSolo-hint{ width:100%; margin-left:0; justify-content:center; }
+  }
+`}</style>
+
+      </div>
+    );
+  }
+
+
+
+
+  // ===== Vista normal (no examen_solo) =====
   return (
     <div className="course-detail">
       {/* HERO */}
@@ -568,6 +801,7 @@ const CursoDetalle = () => {
         }
         .chip:hover{ transform: translateY(-1px); box-shadow: var(--shadow-1); }
         .chip.active{ border-color:#c7d2fe; background:#eef2ff; color:#3730a3; font-weight:600; }
+        .chip.primary{ border-color:#2563eb; background:#2563eb; color:#fff; font-weight:700; }
 
         /* MODULE */
         .modules-list{ display:grid; gap:14px; }
@@ -681,16 +915,15 @@ const CursoDetalle = () => {
         }
 
         .test-gate{
-  margin: 10px 0 14px; padding: 10px 12px;
-  border: 1px dashed var(--border); border-radius: 12px;
-  background: #fff; display:flex; align-items:center; justify-content:space-between; gap:12px;
-}
-.tg-left{ display:flex; align-items:center; gap:10px; }
-.tg-icon{ width:30px; height:30px; border-radius:999px; background:#f1f5ff; display:flex; align-items:center; justify-content:center; }
-.tg-text{ display:flex; flex-direction:column; line-height:1.2; }
-.tg-right{ display:flex; align-items:center; gap:10px; }
-.tg-actions{ display:flex; align-items:center; gap:10px; }
-.chip.primary{ border-color:#2563eb; background:#2563eb; color:#fff; font-weight:700; }
+          margin: 10px 0 14px; padding: 10px 12px;
+          border: 1px dashed var(--border); border-radius: 12px;
+          background: #fff; display:flex; align-items:center; justify-content:space-between; gap:12px;
+        }
+        .tg-left{ display:flex; align-items:center; gap:10px; }
+        .tg-icon{ width:30px; height:30px; border-radius:999px; background:#f1f5ff; display:flex; align-items:center; justify-content:center; }
+        .tg-text{ display:flex; flex-direction:column; line-height:1.2; }
+        .tg-right{ display:flex; align-items:center; gap:10px; }
+        .tg-actions{ display:flex; align-items:center; gap:10px; }
       `}</style>
     </div>
   )

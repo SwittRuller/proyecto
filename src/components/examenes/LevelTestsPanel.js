@@ -133,7 +133,7 @@ export default function LevelTestsPanel() {
         let alive = true;
         (async () => {
             try {
-                const data = await fetchCourses({});
+                const data = await fetchCourses({ page: 1, limit: 1000, showAll: false });
                 if (!alive) return;
                 const list = data?.courses || [];
                 setCourses(list);
@@ -517,11 +517,13 @@ export default function LevelTestsPanel() {
                     onChange={(e) => setCourseId(Number(e.target.value))}
                     style={{ padding: "8px 10px", border: "1px solid #e5e7eb", borderRadius: 8, background: "#fff" }}
                 >
-                    {courses.map((c) => (
-                        <option key={c.id} value={c.id}>
-                            {c.nombre} ({c.codigo_curso})
-                        </option>
-                    ))}
+                    {courses
+                        .filter((c) => c.tipo !== "examen_solo")
+                        .map((c) => (
+                            <option key={c.id} value={c.id}>
+                                {c.nombre} ({c.codigo_curso})
+                            </option>
+                        ))}
                 </select>
             </div>
 

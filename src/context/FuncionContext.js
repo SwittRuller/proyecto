@@ -23,6 +23,11 @@ export const FuncionProvider = ({ children }) => {
   const [courseStructureCache, setCourseStructureCache] = useState({});   // { [courseId]: structure[] }
   const [courseProgressMap, setCourseProgressMap] = useState({});
 
+  // ===== TIENDA (estado cache simple) =====
+  const [storeItemsCache, setStoreItemsCache] = useState([]);  // último listado
+  const [storePurchasesCache, setStorePurchasesCache] = useState([]); // mis compras
+  const [storeLoading, setStoreLoading] = useState(false);
+
 
   // === FUNCIONES EXISTENTES ===
 
@@ -803,6 +808,8 @@ export const FuncionProvider = ({ children }) => {
     setStudentStreak(null);
     setCourseProgressMap({});
     setCourseStructureCache({});
+    setStoreItemsCache([]);
+    setStorePurchasesCache([]);
   };
   // Inicializar datos del estudiante (al hacer login)
   const initializeStudentData = useCallback(async () => {
@@ -855,7 +862,6 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.reportTaskCompletion(payload);
   };
 
-  const getMyEligibleCourses = async () => funcionService.getMyEligibleCourses();
   const fetchCourseExamSchedules = async (cursoId, opts) => funcionService.fetchCourseExamSchedules(cursoId, opts);
   const fetchMyExamBookings = async (params) => {
     // Incluir automáticamente el user_id del usuario logueado
@@ -866,9 +872,9 @@ export const FuncionProvider = ({ children }) => {
 
     return funcionService.fetchMyExamBookings(paramsWithUserId);
   };
-  const cancelMyExamBooking = async (bookingId) => funcionService.cancelMyExamBooking(bookingId);
-  const setStudentExamEnabled = async (examId, studentId, habilitado) => {
-    return await funcionService.setStudentExamEnabled(examId, studentId, habilitado);
+  const cancelMyExamBooking = async (bookingId, userID) => funcionService.cancelMyExamBooking(bookingId, userID);
+  const setStudentExamEnabled = async (examId, studentId, habilitado, userid) => {
+    return await funcionService.setStudentExamEnabled(examId, studentId, habilitado, userid);
   };
 
   const getTaskSubmission = async (courseId, tareaId) => {
@@ -985,8 +991,105 @@ export const FuncionProvider = ({ children }) => {
   const deleteLevelTestRef = async (testId, refId) =>
     await funcionService.deleteLevelTestRef(testId, refId);
 
+  const getCourseBanks = (cursoId) => funcionService.getCourseBanks(cursoId);
+  const createCourseBank = (cursoId, payload) => funcionService.createCourseBank(cursoId, payload);
+  const updateCourseBank = (cursoId, bankId, payload) => funcionService.updateCourseBank(cursoId, bankId, payload);
+  const deleteCourseBank = (cursoId, bankId) => funcionService.deleteCourseBank(cursoId, bankId);
+
+  // preguntas por banco
+  const getBankQuestions = (cursoId, bankId, opts = {}) => funcionService.getBankQuestions(cursoId, bankId, opts);
+  const createBankQuestion = (cursoId, bankId, payload) => funcionService.createBankQuestion(cursoId, bankId, payload);
+  const updateBankQuestion = (cId, bId, qId, payload) => funcionService.updateBankQuestion(cId, bId, qId, payload);
+  const deleteBankQuestion = (cId, bId, qId) => funcionService.deleteBankQuestion(cId, bId, qId);
+
+  // (opcional) compat si alguna vista antigua sigue llamando sin bankId:
+  const getCourseBankQuestions = (cursoId, opts, bankId = null) => funcionService.getCourseBankQuestions(cursoId, opts, bankId);
+
+  // ===== TIENDA: helpers =====
+  const fetchStoreItems = useCallback(async (params = {}) => {
+    try {
+      setStoreLoading(true);
+      const data = await funcionService.getStoreItems(params);
+      // el backend puede devolver {items} o {products}
+      const list = Array.isArray(data?.items) ? data.items : (data?.products || []);
+      setStoreItemsCache(list);
+      return data;
+    } finally {
+      setStoreLoading(false);
+    }
+  }, []);
+
+  const getStoreItem = useCallback(async (itemId) => {
+    return funcionService.getStoreItem(itemId);
+  }, []);
+
+  // Útil para mostrar “¿te alcanza?” sin comprar todavía
+  const previewStorePurchase = useCallback(async ({ itemId, quantity = 1 }) => {
+    return funcionService.previewStorePurchase({ item_id: itemId, quantity });
+  }, []);
+
+  const buyStoreItem = useCallback(async ({ itemId, quantity = 1 }) => {
+    // Compra y refresca saldo de UTMCoins
+    const res = await funcionService.buyStoreItem({ item_id: itemId, quantity });
+    await refreshUTMCoins();
+    // Si el backend devuelve la compra realizada, actualiza cache
+    const purchase = res?.purchase || res?.data || res;
+    if (purchase) setStorePurchasesCache(prev => [purchase, ...(prev || [])]);
+    return res;
+  }, [refreshUTMCoins]);
+
+  const getMyStorePurchases = useCallback(async (params = {}) => {
+    const data = await funcionService.getMyStorePurchases(params);
+    const list = Array.isArray(data?.items) ? data.items : (data?.purchases || []);
+    setStorePurchasesCache(list);
+    return data;
+  }, []);
+
+  const getStorePurchase = useCallback(async (purchaseId) => {
+    return funcionService.getStorePurchase(purchaseId);
+  }, []);
+
+  const redeemStoreCode = useCallback(async (code) => {
+    const res = await funcionService.redeemStoreCode(code);
+    // tras canjear, el saldo puede cambiar
+    await refreshUTMCoins();
+    return res;
+  }, [refreshUTMCoins]);
+
+  // Pequeño helper para la UI de tienda
+  const canAfford = useCallback((price) => {
+    const saldo = Number(utmCoins?.cantidad_actual ?? utmCoins?.balance ?? 0);
+    return saldo >= Number(price || 0);
+  }, [utmCoins]);
+
+  const initComodinIfAbsent = useCallback(async (tareaId) => {
+    const res = await funcionService.initComodinIfAbsent(tareaId);
+    // tras inicializar comodines, puede que el saldo cambie
+    await refreshUTMCoins();
+    return res;
+  }, [refreshUTMCoins]);
+
+
   return (
     <FuncionContext.Provider value={{
+      // ===== TIENDA =====
+      initComodinIfAbsent,
+      fetchStoreItems,
+      getStoreItem,
+      previewStorePurchase,
+      buyStoreItem,
+      getMyStorePurchases,
+      getStorePurchase,
+      redeemStoreCode,
+      canAfford,
+      storeItemsCache,
+      storePurchasesCache,
+      storeLoading,
+      getCourseBanks, createCourseBank, updateCourseBank, deleteCourseBank, getBankQuestions,
+      getCourseBankQuestions,
+      createBankQuestion,
+      updateBankQuestion,
+      deleteBankQuestion,
       toNum,
       courseProgressMap,
       getCourseProgress,
@@ -1079,7 +1182,6 @@ export const FuncionProvider = ({ children }) => {
       createExam,
       updateExam,
       deleteExam,
-      getMyEligibleCourses,
       fetchCourseExamSchedules,
       selfScheduleExam,
       fetchMyExamBookings,

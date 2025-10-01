@@ -125,9 +125,27 @@ class AuthService {
       throw error;
     }
   }
+  
 
   // Hacer peticiones autenticadas
   async authenticatedRequest(url, options = {}) {
+    // ---- Single-flight & 429 retry helpers ----
+    const inFlight = this.__inFlight || (this.__inFlight = new Map());
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const parseRetryAfter = (h) => {
+      if (!h) return null;
+      const secs = Number(h);
+      if (!Number.isNaN(secs)) return secs * 1000;
+      const ts = Date.parse(h);
+      return Number.isNaN(ts) ? null : Math.max(0, ts - Date.now());
+    };
+    const bodyToKey = (b) => {
+      if (!b) return "";
+      if (typeof FormData !== "undefined" && b instanceof FormData) return "[[FormData]]";
+      if (typeof b === "string") return b;
+      try { return JSON.stringify(b); } catch { return "[[UnserializableBody]]"; }
+    };
+
     const token = localStorage.getItem('token');
 
     // Permite pasar URL absoluta o relativa
@@ -151,34 +169,74 @@ class AuthService {
       // credentials: 'include',
     };
 
-    try {
-      let response = await fetch(finalUrl, config);
+    // Clave para coalescer (método + url + cuerpo)
+    const method = (config.method || 'GET').toUpperCase();
+    const dedupeEnabled = options.dedupe !== false; // permite desactivar si se quisiera
+    const key = `${method} ${finalUrl} :: ${bodyToKey(config.body)}`;
 
-      // Un 401 dispara refresh UNA vez
-      if (response.status === 401) {
-        try {
-          await this.refreshToken();
-          const newToken = localStorage.getItem('token');
+    // Si ya hay una igual en vuelo, encadénate y devuelve un clone del Response
+    if (dedupeEnabled && inFlight.has(key)) {
+      return inFlight.get(key).then(resp => resp.clone());
+    }
 
-          const retryHeaders = { ...headers };
-          if (newToken) retryHeaders.Authorization = `Bearer ${newToken}`;
+    const doFetchWithRetry = async () => {
+      const maxRetries = Number.isInteger(options.maxRetries) ? options.maxRetries : 2;
+      let attempt = 0;
+      let response;
 
-          response = await fetch(finalUrl, { ...config, headers: retryHeaders });
-        } catch (refreshError) {
-          localStorage.removeItem('token');
-          localStorage.removeItem('refreshToken');
-          // Evita redirigir aquí; deja que lo maneje el caller si quiere.
-          throw refreshError;
+      while (true) {
+        response = await fetch(finalUrl, config);
+
+        // 401 -> refresh single-flight y reintento 1 vez
+        if (response.status === 401) {
+          try {
+            // Single-flight para refresh
+            if (!this.__refreshPromise) {
+              this.__refreshPromise = this.refreshToken().finally(() => { this.__refreshPromise = null; });
+            }
+            await this.__refreshPromise;
+            const newToken = localStorage.getItem('token');
+            const retryHeaders = { ...headers };
+            if (newToken) retryHeaders.Authorization = `Bearer ${newToken}`;
+            response = await fetch(finalUrl, { ...config, headers: retryHeaders });
+          } catch (refreshError) {
+            localStorage.removeItem('token');
+            localStorage.removeItem('refreshToken');
+            throw refreshError;
+          }
         }
-      }
 
-      return response;
+        if (response.status !== 429) {
+          return response;
+        }
+
+        if (attempt >= maxRetries) {
+          return response; // devolver el 429 al caller tras agotar reintentos
+        }
+
+        // Backoff respetando Retry-After si viene
+        const ra = parseRetryAfter(response.headers.get('Retry-After'));
+        const base = ra != null ? ra : (500 * Math.pow(2, attempt)); // 500ms, 1s, 2s...
+        const jitter = Math.floor(Math.random() * 300);
+        await sleep(base + jitter);
+        attempt++;
+      }
+    };
+
+    try {
+
+      // Registra la promesa en vuelo para coalescer
+      const p = doFetchWithRetry();
+      if (dedupeEnabled) inFlight.set(key, p);
+      const resp = await p;
+      return resp;
     } catch (error) {
       console.error('Error en petición autenticada:', error);
       throw error;
+    } finally {
+      if (dedupeEnabled) inFlight.delete(key);
     }
   }
-
   // Logout
   logout() {
     localStorage.removeItem('token');

@@ -111,6 +111,29 @@ export default function Examen() {
     finishExam,
   } = useFuncion();
 
+  const fnsRef = React.useRef({
+    resolveStudentCourseByCode,
+    fetchMyExamBookings,
+    fetchCourseExams,
+    startExam,
+    getExamWithQuestions,
+    resumeRunningExamAttempt,
+    saveExamProgress,
+    finishExam,
+  });
+  useEffect(() => {
+    fnsRef.current = {
+      resolveStudentCourseByCode,
+      fetchMyExamBookings,
+      fetchCourseExams,
+      startExam,
+      getExamWithQuestions,
+      resumeRunningExamAttempt,
+      saveExamProgress,
+      finishExam,
+    };
+  }, [resolveStudentCourseByCode, fetchMyExamBookings, fetchCourseExams, startExam, getExamWithQuestions, resumeRunningExamAttempt, saveExamProgress, finishExam]);
+
   // --------------------- State principal ---------------------
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -398,16 +421,16 @@ export default function Examen() {
 
   // --------------------- Cargar curso + mi horario ---------------------
   useEffect(() => {
-    let alive = true;
+    let alive = true; const ctrl = new AbortController();
     (async () => {
       try {
         setLoading(true); setError("");
-        const c = await resolveStudentCourseByCode?.(codigoCurso);
+        const c = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal });
         if (!alive) return;
         if (!c?.id) { setError("Curso no encontrado o no estás inscrito."); setCourse(null); return; }
         setCourse(c);
 
-        const mine = await fetchMyExamBookings?.({ curso_id: Number(c.id), upcoming: true, user_id: user?.id });
+        const mine = await fnsRef.current.fetchMyExamBookings?.({ curso_id: Number(c.id), upcoming: true, user_id: user?.id, signal: ctrl.signal });
         const list = Array.isArray(mine?.bookings) ? mine.bookings : (mine?.items || []);
         const b = list[0] || null;
         if (!alive) return;
@@ -434,8 +457,8 @@ export default function Examen() {
         setError(e?.message || "No se pudo cargar tu horario."); setMySchedule(null);
       } finally { if (alive) setLoading(false); }
     })();
-    return () => { alive = false; };
-  }, [codigoCurso, resolveStudentCourseByCode, fetchMyExamBookings, user?.id]);
+    return () => { alive = false; ctrl.abort(); };
+  }, [codigoCurso, user?.id]);
 
   // --------------------- Elegir examen aleatorio del curso ---------------------
   useEffect(() => {

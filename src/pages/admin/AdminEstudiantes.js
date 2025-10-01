@@ -226,7 +226,7 @@ const AdminEstudiantes = () => {
     // Cargar cursos disponibles para inscripción
     const loadAvailableCourses = useCallback(async () => {
         try {
-            const coursesData = await fetchCourses({ page: 1, limit: 1000 })
+            const coursesData = await fetchCourses({ page: 1, limit: 1000, showAll: false })
             const coursesArray = Array.isArray(coursesData) ? coursesData : coursesData.courses || []
             setAllCourses(coursesArray.filter((c) => c.activo))
         } catch (err) {

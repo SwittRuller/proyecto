@@ -105,6 +105,7 @@ const ComponenteTareas = () => {
     getTaskActivityProgress,
     utmCoins,
     studentStreak,
+    initComodinIfAbsent,
   } = useFuncion();
 
   const [curso, setCurso] = useState(null);
@@ -305,14 +306,16 @@ const ComponenteTareas = () => {
   const closeTaskModal = useCallback(() => setTaskModal({ open: false, tarea: null, actividades: [] }), []);
 
   const handleStartTask = useCallback(
-    (tarea, mode = "start") => {
+    async (tarea, mode = "start") => {
       if (!tarea) return;
+      // Inicializa saldo si no existe (deja 3 por defecto)
+      try { await initComodinIfAbsent?.(tarea.id); } catch { }
       const actividadesVM = buildActividadesVM(tarea);
       navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
         state: { cursoId: curso?.id, componentId: selectedComponent?.id, tarea, actividades: actividadesVM, mode },
       });
     },
-    [navigate, codigoCurso, curso?.id, selectedComponent?.id, buildActividadesVM]
+    [navigate, codigoCurso, curso?.id, selectedComponent?.id, buildActividadesVM, initComodinIfAbsent]
   );
 
   const handleReviewTask = useCallback(
