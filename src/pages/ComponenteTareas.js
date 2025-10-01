@@ -14,7 +14,7 @@ import {
   Play,
   Eye,
 } from "lucide-react";
-import TareasModal from "../components/tareas/tareasmodal";
+import TareasModal, { StartActivityButton } from "../components/tareas/tareasmodal";
 
 /* ===== Funciones/Componentes de PROGRESO ===== */
 const getProgressColor = (p) =>
@@ -498,26 +498,12 @@ const ComponenteTareas = () => {
                       Revisar tarea
                     </button>
                   ) : (
-                    <button
-                      className="btn btn-primary"
-                      onClick={() => handleStartTask(tarea)}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: "10px 14px",
-                        borderRadius: 10,
-                        border: "none",
-                        background: "#207418ff",
-                        color: "#fff",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                      title="Iniciar actividades"
-                    >
-                      <Play className="w-4 h-4" />
-                      Iniciar actividades
-                    </button>
+                    <StartActivityButton
+                      onStart={() => handleStartTask(tarea)}
+                      label="Iniciar actividades"
+                    // Si quieres mantener el verde del botón exterior, descomenta el style:
+                    // style={{ background: "#207418ff", border: "1px solid #207418ff" }}
+                    />
                   )}
 
                   <button

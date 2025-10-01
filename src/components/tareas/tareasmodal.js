@@ -1,19 +1,144 @@
 // src/components/tareas/tareasModal.js
-import React, { useEffect, useRef } from "react";
-import { X, Package, Check } from "lucide-react";
+import React, { useEffect, useRef, useState, forwardRef } from "react";
+import { createPortal } from "react-dom";
+import { X, CheckCircle } from "lucide-react";
+
+/** Clave única para guardar la preferencia del recordatorio */
+const REMINDER_KEY = "tareas:ocultar_recordatorio";
+
+/** Estilo primario compartido entre botones "Iniciar actividad" */
+const primaryBtnStyle = {
+  padding: "10px 16px",
+  borderRadius: 10,
+  border: "1px solid #31bf52ff",
+  background: "#349f38ff",
+  color: "white",
+  cursor: "pointer",
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 8
+};
 
 /**
- * Modal para TAREA:
- * - Muestra actividades (pregunta/juego) con estado de completado por actividad.
+ * Botón reutilizable que muestra el recordatorio (si no fue desactivado).
+ * Úsalo tanto fuera como dentro del modal.
  *
  * Props:
- * - open: boolean
- * - onClose: () => void
- * - tarea: { id, nombre, descripcion }
- * - actividades: Array<{ id, nombre, descripcion, tipo, _label?: string, _completed?: boolean }>
  * - onStart: () => void
+ * - label?: string (default: "Iniciar actividad")
+ * - className?: string
+ * - style?: React.CSSProperties (se mezcla con primaryBtnStyle)
  */
-export default function TareasModal({ open, onClose, tarea, actividades = [], onStart }) {
+export const StartActivityButton = forwardRef(function StartActivityButton(
+  { onStart, label = "Iniciar actividad", className, style },
+  ref
+) {
+  const [showReminder, setShowReminder] = useState(false);
+  const [dontShowAgain, setDontShowAgain] = useState(false);
+
+  // Evita que el body scrollee mientras el recordatorio está abierto
+  useEffect(() => {
+    if (!showReminder) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [showReminder]);
+
+  const handleStartClick = () => {
+    const skip = localStorage.getItem(REMINDER_KEY) === "1";
+    if (skip) {
+      onStart?.();
+      return;
+    }
+    setShowReminder(true);
+  };
+
+  const confirmReminder = () => {
+    if (dontShowAgain) {
+      try { localStorage.setItem(REMINDER_KEY, "1"); } catch {}
+    }
+    setShowReminder(false);
+    onStart?.();
+  };
+
+  const isBrowser = typeof document !== "undefined";
+
+  return (
+    <>
+      <button
+        type="button"                // ← clave: evita submit en formularios
+        ref={ref}
+        onClick={handleStartClick}
+        className={className}
+        style={{ ...primaryBtnStyle, ...(style || {}) }}
+      >
+        <CheckCircle size={18} /> {label}
+      </button>
+
+      {showReminder && isBrowser && createPortal(
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          onClick={() => setShowReminder(false)}
+          style={{
+            position: "fixed", inset: 0, background: "rgba(0,0,0,.35)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            zIndex: 3000, padding: 16
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "white", width: "min(560px, 95vw)", borderRadius: 14,
+              boxShadow: "0 12px 30px rgba(0,0,0,.2)", padding: 20
+            }}
+          >
+            <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 8 }}>RECORDATORIO</div>
+            <p style={{ margin: "0 0 12px 0", color: "#374151" }}>
+              En esta tarea puedes conseguir <b>UTMcoins</b> y tienes <b>3</b> usos de comodines como
+              <b> Pista</b> y <b>Reintentar</b>. Si gastas los comodines <b>no podrás ganar las monedas</b>.
+            </p>
+
+            <label style={{ display: "flex", alignItems: "center", gap: 8, color: "#000000ff", marginBottom: 14 }}>
+              <input
+                type="checkbox"
+                checked={dontShowAgain}
+                onChange={(e) => setDontShowAgain(e.target.checked)}
+              />
+              No mostrar de nuevo
+            </label>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setShowReminder(false)}
+                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmReminder}
+                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#36a14fff", color: "white", cursor: "pointer" }}
+              >
+                Iniciar actividad
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+});
+
+/**
+ * Modal de tarea (detalles simplificados):
+ * - Muestra título y descripción.
+ * - Abajo a la derecha: botón "Iniciar actividad" (mismo estilo que el exterior).
+ * - El recordatorio se maneja dentro del StartActivityButton.
+ */
+export default function TareasModal({ open, onClose, tarea, onStart }) {
   const startBtnRef = useRef(null);
 
   useEffect(() => {
@@ -38,7 +163,7 @@ export default function TareasModal({ open, onClose, tarea, actividades = [], on
       style={{
         position: "fixed", inset: 0, background: "rgba(0,0,0,.5)",
         display: "flex", alignItems: "center", justifyContent: "center",
-        zIndex: 1000, padding: 20, backdropFilter: "blur(2px)"
+        zIndex: 2000, padding: 20, backdropFilter: "blur(2px)"
       }}
     >
       <div
@@ -46,13 +171,15 @@ export default function TareasModal({ open, onClose, tarea, actividades = [], on
         style={{
           background: "white", borderRadius: 16, padding: 24, width: "100%",
           maxWidth: 720, maxHeight: "90vh", overflowY: "auto",
-          boxShadow: "0 10px 30px rgba(0,0,0,.15)", animation: "modalIn .18s ease-out"
+          boxShadow: "0 10px 30px rgba(0,0,0,.15)", animation: "modalIn .18s ease-out",
+          display: "flex", flexDirection: "column", gap: 16
         }}
       >
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <h3 id="tareas-modal-title" style={{ margin: 0, color: "#2c3e50" }}>{tarea.nombre}</h3>
+          <h3 id="tareas-modal-title" style={{ margin: 0, color: "#000000ff" }}>{tarea.nombre}</h3>
           <button
+            type="button"
             aria-label="Cerrar"
             onClick={onClose}
             style={{ background: "transparent", border: 0, cursor: "pointer", padding: 6, borderRadius: 8 }}
@@ -64,81 +191,20 @@ export default function TareasModal({ open, onClose, tarea, actividades = [], on
         </div>
 
         {/* Descripción */}
-        {tarea.descripcion && <p style={{ color: "#666", marginTop: 8 }}>{tarea.descripcion}</p>}
+        {tarea.descripcion && (
+          <div style={{ background: "#fafafa", border: "1px solid #eee", borderRadius: 12, padding: 16 }}>
+            <h4 style={{ margin: "0 0 8px 0", fontSize: "0.98rem", color: "#374151" }}>Descripción</h4>
+            <p style={{ color: "#666", margin: 0 }}>{tarea.descripcion}</p>
+          </div>
+        )}
 
-        {/* Lista de actividades */}
-        <div style={{ background: "#fafafa", border: "1px solid #eee", borderRadius: 12, padding: 16, marginTop: 12 }}>
-          <h4 style={{ margin: "0 0 12px 0", fontSize: "0.98rem", color: "#374151" }}>Actividades incluidas</h4>
-
-          {actividades.length > 0 ? (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 }}>
-              {actividades.map((act, i) => {
-                // Label a mostrar: "Juego" o "Pregunta" (fallback a tipo/heurística)
-                const label =
-                  act._label ??
-                  (act.tipo === "juego" ? "Juego" :
-                  act.tipo === "pregunta" ? "Pregunta" :
-                  "Pregunta");
-
-                // Estado de completado por actividad (viene desde el padre)
-                const completed = !!act._completed;
-
-                return (
-                  <li
-                    key={act.id}
-                    style={{
-                      display: "flex", alignItems: "flex-start", justifyContent: "space-between",
-                      gap: 12, padding: 12, background: "#fff", border: "1px solid #eee", borderRadius: 10
-                    }}
-                  >
-                    {/* Izquierda: índice + label (Pregunta/Juego) + descripción */}
-                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-                      <div
-                        style={{
-                          width: 28, height: 28, borderRadius: 9999, background: "#efefef",
-                          display: "grid", placeItems: "center", fontWeight: 600
-                        }}
-                      >
-                        {i + 1}
-                      </div>
-                      <div>
-                        <div style={{ fontWeight: 700 }}>{label}</div>
-                        {act.descripcion && (
-                          <div style={{ color: "#6b7280", fontSize: ".92rem" }}>{act.descripcion}</div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Derecha: check circular de estado
-                    <div
-                      title={completed ? "Completada" : "Pendiente"}
-                      aria-label={completed ? "Completada" : "Pendiente"}
-                      style={{ display: "flex", alignItems: "center", gap: 8 }}
-                    >
-                      <div
-                        style={{
-                          width: 20, height: 20, borderRadius: 9999,
-                          border: `2px solid ${completed ? "#4CAF50" : "#cbd5e1"}`,
-                          background: completed ? "#4CAF50" : "transparent",
-                          display: "grid", placeItems: "center"
-                        }}
-                      >
-                        {completed && <Check size={12} color="#fff" />}
-                      </div>
-                      <span style={{ fontSize: 12, color: completed ? "#16a34a" : "#64748b", fontWeight: 600 }}>
-                        {completed ? "Completada" : "Pendiente"}
-                      </span>
-                    </div> */}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#6b7280" }}>
-              <Package className="w-5 h-5" />
-              <span>Esta tarea aún no tiene actividades.</span>
-            </div>
-          )}
+        {/* Footer con botón iniciar (abajo a la derecha) */}
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+          <StartActivityButton
+            ref={startBtnRef}
+            onStart={onStart}
+            label="Iniciar actividad"
+          />
         </div>
       </div>
 
