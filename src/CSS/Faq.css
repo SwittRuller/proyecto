@@ -1,0 +1,66 @@
+/* ===== Fondo y centrado general ===== */
+.faq-page {
+  background: #f3f5f9;                /* gris suave como la captura */
+  min-height: 100%;
+  padding: 32px 12px;
+}
+
+.faq-container {
+  max-width: 980px;                   /* ancho del “riel” */
+  margin: 0 auto;                     /* CENTRADO */
+}
+
+/* ===== Encabezado ===== */
+.faq-title {
+  margin: 0 0 6px;
+  text-align: center;
+  font-size: clamp(24px, 3.2vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+
+.faq-sub {
+  margin: 0 0 28px;
+  text-align: center;
+  color: #64748b;
+}
+
+/* ===== Pila de tarjetas ===== */
+.faq-stack {
+  display: grid;
+  gap: 22px;
+  justify-items: center;              /* CENTRA cada tarjeta */
+}
+
+/* Tarjeta centrada y ancha como en la imagen */
+.faq-card {
+  width: min(100%, 980px);            /* ancho fluido pero limitado */
+  background: #ffffff;
+  border: 1px solid rgba(2, 6, 23, 0.06);
+  box-shadow: 0 10px 28px rgba(2, 6, 23, 0.06);
+  border-radius: 16px;
+  padding: 20px 28px;
+  text-align: center;                 /* texto centrado */
+}
+
+/* Pregunta grande y fuerte */
+.faq-q {
+  margin: 0 0 14px;
+  font-size: clamp(18px, 2.6vw, 24px);
+  font-weight: 800;
+  color: #0f172a;
+}
+
+/* Respuesta debajo */
+.faq-a {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.7;
+  color: #334155;
+}
+
+/* Enlace de regreso */
+.faq-back { margin-top: 18px; text-align: center; }
+.faq-backLink { text-decoration: underline; color: inherit; }
+
