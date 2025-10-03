@@ -186,7 +186,7 @@ const Header = () => {
 
           {user && (
             <SafeNavLink
-              to="/store"
+              to={inCourse ? `/curso/${currentCodigoCurso}/store` : "/store"}
               onClick={handleLinkClick}
               className="pill-link"
             >
@@ -357,14 +357,6 @@ const Header = () => {
                       <span className="dropdown-icon">👤</span>Ver perfil
                     </SafeNavLink>
 
-                    <SafeNavLink
-                      to="/store"
-                      className="dropdown-button"
-                      onClick={() => setDropdownOpen(false)}
-                      end
-                    >
-                      <span className="dropdown-icon">🛍️</span>Ver tienda
-                    </SafeNavLink>
 
                     {isAdmin() && (
                       <SafeNavLink to="/admin" className="dropdown-button admin-button" onClick={() => setDropdownOpen(false)} end>

@@ -1,5 +1,5 @@
 // src/pages/tareas/renderers/PreguntaRenderer.js
-import React, { useMemo, useState, useEffect, useRef } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { Check, X, RotateCcw, Lightbulb, SkipForward, Coins } from "lucide-react";
 import { useCourseStructure } from "../../../context/CourseStructureContext";
 
@@ -57,50 +57,14 @@ function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
         <p style={{ color: "#4b5563", marginBottom: 20, fontSize: 15, lineHeight: 1.6 }}>
           Si saltas esta pregunta mientras está bloqueada, <b>todas las preguntas de la tarea quedarán bloqueadas</b> hasta que uses un comodín.
         </p>
-
-        <div style={{ 
-          background: "#dbeafe", 
-          padding: "12px", 
-          borderRadius: 8, 
-          marginBottom: 20, 
-          border: "1px solid #3b82f6" 
-        }}>
+        <div style={{ background: "#dbeafe", padding: "12px", borderRadius: 8, marginBottom: 20, border: "1px solid #3b82f6" }}>
           <div style={{ color: "#1e40af", fontSize: 13, lineHeight: 1.5 }}>
             💡 <b>Recomendación:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear esta pregunta sin afectar las demás
           </div>
         </div>
-
         <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
-          <button 
-            onClick={onClose} 
-            style={{ 
-              padding: "10px 20px", 
-              borderRadius: 10, 
-              border: "1px solid #d1d5db", 
-              background: "white", 
-              color: "#374151", 
-              cursor: "pointer",
-              fontSize: 14,
-              fontWeight: 500
-            }}
-          >
-            Cancelar
-          </button>
-          <button 
-            onClick={onConfirm} 
-            style={{ 
-              padding: "10px 20px", 
-              borderRadius: 10, 
-              border: "none", 
-              background: "#dc2626", 
-              color: "white", 
-              cursor: "pointer",
-              fontSize: 14,
-              fontWeight: 600
-            }}
-          >
-            Saltar y bloquear todo
-          </button>
+          <button onClick={onClose} style={{ padding: "10px 20px", borderRadius: 10, border: "1px solid #d1d5db", background: "white", color: "#374151", cursor: "pointer", fontSize: 14, fontWeight: 500 }}>Cancelar</button>
+          <button onClick={onConfirm} style={{ padding: "10px 20px", borderRadius: 10, border: "none", background: "#dc2626", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>Saltar y bloquear todo</button>
         </div>
       </div>
     </div>
@@ -121,17 +85,7 @@ function NoComodinesModal({ open, onClose }) {
             <span style={{ fontWeight: 600 }}>Sin posibilidad de ganar UTM Coins</span>
           </div>
         </div>
-        <button 
-          onClick={onClose} 
-          style={{ 
-            padding: "10px 16px", 
-            borderRadius: 10, 
-            border: "1px solid #e5e7eb", 
-            background: "#111827", 
-            color: "white", 
-            cursor: "pointer" 
-          }}
-        >
+        <button onClick={onClose} style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #e5e7eb", background: "#111827", color: "white", cursor: "pointer" }}>
           Continuar tarea
         </button>
       </div>
@@ -153,30 +107,12 @@ function SinGananciasModal({ open, onClose }) {
           Has agotado tus 3 comodines. Puedes continuar completando la tarea normalmente, 
           pero <b>no ganarás UTM Coins</b> por las respuestas correctas.
         </p>
-        <div style={{ 
-          background: "#fef3c7", 
-          padding: "16px", 
-          borderRadius: 12, 
-          marginBottom: 24, 
-          border: "1px solid #f59e0b" 
-        }}>
+        <div style={{ background: "#fef3c7", padding: "16px", borderRadius: 12, marginBottom: 24, border: "1px solid #f59e0b" }}>
           <div style={{ color: "#92400e", fontSize: 14 }}>
             💡 <b>Consejo:</b> En tu próxima tarea tendrás 3 comodines nuevos
           </div>
         </div>
-        <button 
-          onClick={onClose} 
-          style={{ 
-            padding: "12px 24px", 
-            borderRadius: 12, 
-            border: "none", 
-            background: "#dc2626", 
-            color: "white", 
-            cursor: "pointer",
-            fontSize: 16,
-            fontWeight: 600
-          }}
-        >
+        <button onClick={onClose} style={{ padding: "12px 24px", borderRadius: 12, border: "none", background: "#dc2626", color: "white", cursor: "pointer", fontSize: 16, fontWeight: 600 }}>
           Entendido, continuar
         </button>
       </div>
@@ -187,7 +123,6 @@ function SinGananciasModal({ open, onClose }) {
 /* ===== cabecera ===== */
 function CabeceraControles({ comodines, onPista, onReintentar, onSaltar }) {
   const sinComodines = comodines <= 0;
-  
   return (
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -198,38 +133,13 @@ function CabeceraControles({ comodines, onPista, onReintentar, onSaltar }) {
         }}>
           Comodines: <b>{comodines}</b>
         </span>
-        
-        <button 
-          onClick={onPista} 
-          style={{
-            ...btn(sinComodines ? "#f3f4f6" : "white"),
-            opacity: sinComodines ? 0.5 : 1,
-            cursor: sinComodines ? "not-allowed" : "pointer"
-          }} 
-          title={sinComodines ? "No hay comodines disponibles" : "Mostrar pista"} 
-          disabled={sinComodines}
-        >
+        <button onClick={onPista} style={{ ...btn(sinComodines ? "#f3f4f6" : "white"), opacity: sinComodines ? 0.5 : 1, cursor: sinComodines ? "not-allowed" : "pointer" }} title={sinComodines ? "No hay comodines disponibles" : "Mostrar pista"} disabled={sinComodines}>
           <Lightbulb size={16} /> Pista
         </button>
-        
-        <button 
-          onClick={onReintentar} 
-          style={{
-            ...btn(sinComodines ? "#f3f4f6" : "#f4f4f5"),
-            opacity: sinComodines ? 0.5 : 1,
-            cursor: sinComodines ? "not-allowed" : "pointer"
-          }} 
-          title={sinComodines ? "No hay comodines disponibles" : "Limpiar respuesta para reintentar"} 
-          disabled={sinComodines}
-        >
+        <button onClick={onReintentar} style={{ ...btn(sinComodines ? "#f3f4f6" : "#f4f4f5"), opacity: sinComodines ? 0.5 : 1, cursor: sinComodines ? "not-allowed" : "pointer" }} title={sinComodines ? "No hay comodines disponibles" : "Limpiar respuesta para reintentar"} disabled={sinComodines}>
           <RotateCcw size={16} /> Reintentar
         </button>
-        
-        <button 
-          onClick={onSaltar} 
-          style={btn("#0ea5e9", "white")} 
-          title="Saltar pregunta (no consume comodines)"
-        >
+        <button onClick={onSaltar} style={btn("#0ea5e9", "white")} title="Saltar pregunta (no consume comodines)">
           <SkipForward size={16} /> Saltar
         </button>
       </div>
@@ -244,7 +154,6 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
   const titulo = question?.pregunta || question?.nombre || "Pregunta";
   const puntos = Number(question?.puntos ?? 1) || 1;
 
-  // Pista de varias fuentes
   const hintText =
     question?.pista ||
     question?.opciones?.pista ||
@@ -254,20 +163,15 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
 
   const media = getQuestionMedia(question);
 
-  // scoring interno (solo para cálculo de puntos)
   const [intentos, setIntentos] = useState(0);
   const [pistas, setPistas] = useState(0);
 
-  // UI
   const [mostrarPista, setMostrarPista] = useState(false);
   const [resetKey, setResetKey] = useState("init");
   const [showSinGananciasModal, setShowSinGananciasModal] = useState(false);
   const [showSaltarBloqueadoModal, setShowSaltarBloqueadoModal] = useState(false);
 
-  // ====== Comodines (CON PERSISTENCIA DE SESIÓN) ======
   const COMODINES_MAX = 3;
-  
-  // Identificar la tarea actual para metadata y para el bloqueo global
   const tareaId =
     question?.parent_id ??
     question?.tarea_id ??
@@ -276,113 +180,58 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
     question?.curso_id ??
     "global";
 
-  const bloqueoGlobalKey = `bloqueo_global_${tareaId}`;
-  const comodinesKey = `comodines_${tareaId}`;
-  const sinGananciasKey = `sin_ganancias_${tareaId}`;
-
   const [comodines, setComodines] = useState(COMODINES_MAX);
   const [showNoComodines, setShowNoComodines] = useState(false);
   const [locked, setLocked] = useState(false);
   const [sinGanancias, setSinGanancias] = useState(false);
   const [bloqueadoGlobal, setBloqueadoGlobal] = useState(false);
 
-  // Inicializar comodines y estado (con persistencia en sesión)
+  // 🔄 Obtener estado inicial de comodines desde API
   useEffect(() => {
-    try {
-      // Recuperar comodines guardados
-      const comodinesGuardados = sessionStorage.getItem(comodinesKey);
-      const sinGananciasGuardado = sessionStorage.getItem(sinGananciasKey);
-      
-      if (comodinesGuardados !== null) {
-        const numComodines = parseInt(comodinesGuardados, 10);
-        setComodines(numComodines);
-        setSinGanancias(sinGananciasGuardado === "1");
-      } else {
-        // Primera vez en esta tarea
+    async function fetchState() {
+      try {
+        const res = await fetch(`/api/gamification/commodines/state?tarea_id=${tareaId}`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
+        });
+        if (!res.ok) throw new Error("Error cargando estado comodines");
+        const data = await res.json();
+        setComodines(data.comodines_restantes ?? COMODINES_MAX);
+        setSinGanancias(data.sin_ganancias ?? false);
+        setBloqueadoGlobal(data.bloqueado_global ?? false);
+      } catch (e) {
+        console.error("Error cargando estado de comodines:", e);
         setComodines(COMODINES_MAX);
         setSinGanancias(false);
-        sessionStorage.setItem(comodinesKey, String(COMODINES_MAX));
+        setBloqueadoGlobal(false);
       }
-      
-      // Verificar bloqueo global
-      const bloqueado = sessionStorage.getItem(bloqueoGlobalKey) === "1";
-      setBloqueadoGlobal(bloqueado);
-    } catch {
-      setComodines(COMODINES_MAX);
-      setSinGanancias(false);
-      setBloqueadoGlobal(false);
     }
-  }, [tareaId, bloqueoGlobalKey, comodinesKey, sinGananciasKey]);
+    fetchState();
+  }, [tareaId]);
 
-  // Al cambiar de pregunta, aplicar bloqueo si hay bloqueo global activo
-  useEffect(() => {
-    if (!question?.id) return;
-
-    // Verificar bloqueo global desde sessionStorage
-    try {
-      const bloqueado = sessionStorage.getItem(bloqueoGlobalKey) === "1";
-      if (bloqueado) {
-        setBloqueadoGlobal(true);
-        setLocked(true);
-      } else {
-        setLocked(false);
-      }
-    } catch {
-      setLocked(bloqueadoGlobal);
-    }
-    
-    setMostrarPista(false);
-    setIntentos(0);
-    setPistas(0);
-    setResetKey(`${question.id}_${Date.now()}`);
-  }, [question?.id, bloqueoGlobalKey]);
-
-  // Consumir comodín (con persistencia en sessionStorage)
   const consumirComodin = () => {
     setComodines((prev) => {
       const next = Math.max(0, prev - 1);
-      
-      // Guardar en sessionStorage
-      try {
-        sessionStorage.setItem(comodinesKey, String(next));
-      } catch {}
-      
-      // Si se acabaron los comodines, marcar sin ganancias y mostrar modal
       if (next === 0) {
         setSinGanancias(true);
         setShowSinGananciasModal(true);
-        try {
-          sessionStorage.setItem(sinGananciasKey, "1");
-        } catch {}
       }
-      
       return next;
     });
   };
 
   const sinComodines = comodines <= 0;
 
-  /* ===== BOTONES ===== */
   function pedirPista() {
     if (sinComodines) {
       setShowNoComodines(true);
       return;
     }
-    
     consumirComodin();
     setPistas((p) => p + 1);
     setMostrarPista(true);
-    
-    // Desbloquear pregunta y desactivar bloqueo global al usar comodín
     setLocked(false);
     setBloqueadoGlobal(false);
-    
-    // Limpiar cualquier feedback de error anterior
     setResetKey(`${question?.id}_pista_${Date.now()}`);
-    
-    try {
-      sessionStorage.removeItem(bloqueoGlobalKey);
-    } catch {}
   }
 
   function reintentar() {
@@ -390,59 +239,36 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
       setShowNoComodines(true);
       return;
     }
-    
     consumirComodin();
     setIntentos((i) => i + 1);
     setMostrarPista(false);
     setResetKey(`${question?.id}_${Date.now()}`);
-    
-    // Desbloquear pregunta y desactivar bloqueo global al usar comodín
     setLocked(false);
     setBloqueadoGlobal(false);
-    try {
-      sessionStorage.removeItem(bloqueoGlobalKey);
-    } catch {}
   }
 
   function handleSaltar() {
-    // Si está bloqueado (localmente o globalmente) y tiene comodines, mostrar advertencia
     if ((locked || bloqueadoGlobal) && !sinComodines) {
       setShowSaltarBloqueadoModal(true);
       return;
     }
-    
-    // Si NO está bloqueado o ya no hay comodines, saltar normalmente (sin consumir)
     onSkip?.();
   }
 
   function confirmarSaltar() {
-    // Cerrar modal
     setShowSaltarBloqueadoModal(false);
-    
-    // Activar el bloqueo global y guardarlo en sessionStorage
     setBloqueadoGlobal(true);
-    try {
-      sessionStorage.setItem(bloqueoGlobalKey, "1");
-    } catch {}
-    
-    // Proceder con el salto
     onSkip?.();
   }
 
   function handleChildResult(payload) {
     const correcto = !!payload?.correct;
-    
-    // Si la respuesta es incorrecta Y hay comodines disponibles, bloquear localmente
-    // Si ya hay bloqueo global, mantenerlo
     if (!correcto && !sinComodines) {
       setLocked(true);
     }
-
-    // Calcular puntos (0 si sin ganancias)
     const puntos_obtenidos = correcto && !sinGanancias 
       ? calcularPuntaje(intentos + 1, pistas, puntos) 
       : 0;
-
     const metaExtendida = {
       ...(payload?.meta || {}),
       explicacion: hintText,
@@ -461,7 +287,6 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
       puede_ganar_coins: !sinGanancias && correcto,
       bloqueado_global: bloqueadoGlobal
     };
-
     onResult?.({ ...payload, meta: metaExtendida });
   }
 
@@ -486,39 +311,15 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
         onSaltar={handleSaltar}
       />
 
-      {/* Aviso de bloqueo local (por respuesta incorrecta en esta pregunta) */}
       {locked && !bloqueadoGlobal && !sinComodines && (
-        <div style={{ 
-          marginBottom: 12, 
-          padding: "10px 12px", 
-          borderRadius: 8, 
-          border: "1px solid #fde68a", 
-          background: "#fffbeb", 
-          color: "#92400e",
-          display: "flex",
-          alignItems: "center",
-          gap: 8
-        }}>
+        <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 8, border: "1px solid #fde68a", background: "#fffbeb", color: "#92400e", display: "flex", alignItems: "center", gap: 8 }}>
           <X size={16} />
-          <div>
-            <b>Respuesta incorrecta.</b> Usa <b>Pista</b> o <b>Reintentar</b> para continuar.
-          </div>
+          <div><b>Respuesta incorrecta.</b> Usa <b>Pista</b> o <b>Reintentar</b> para continuar.</div>
         </div>
       )}
 
-      {/* Aviso de bloqueo global (por saltar pregunta bloqueada) */}
       {bloqueadoGlobal && !sinComodines && (
-        <div style={{ 
-          marginBottom: 12, 
-          padding: "12px 14px", 
-          borderRadius: 8, 
-          border: "2px solid #dc2626", 
-          background: "#fef2f2", 
-          color: "#991b1b",
-          display: "flex",
-          alignItems: "center",
-          gap: 10
-        }}>
+        <div style={{ marginBottom: 12, padding: "12px 14px", borderRadius: 8, border: "2px solid #dc2626", background: "#fef2f2", color: "#991b1b", display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ fontSize: 20 }}>🔒</div>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, marginBottom: 2 }}>Todas las preguntas están bloqueadas</div>
@@ -527,19 +328,8 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
         </div>
       )}
 
-      {/* Banner de PISTA */}
       {mostrarPista && hintText && (
-        <div style={{ 
-          marginBottom: 12, 
-          padding: "10px 12px", 
-          borderRadius: 8, 
-          border: "1px solid #93c5fd", 
-          background: "#eff6ff", 
-          color: "#1e40af",
-          display: "flex", 
-          alignItems: "center", 
-          gap: 8 
-        }}>
+        <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 8, border: "1px solid #93c5fd", background: "#eff6ff", color: "#1e40af", display: "flex", alignItems: "center", gap: 8 }}>
           <Lightbulb size={16} /> 
           <div><b>Pista:</b> {hintText}</div>
         </div>
@@ -547,6 +337,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
 
       {media ? <RenderMedia media={media} toAbsoluteUrl={toAbsoluteUrl} /> : null}
 
+      {/* === Tipos de preguntas (sin cambios) === */}
       {tipo === "respuesta_corta" && (
         <RespuestaCorta
           key={resetKey}
@@ -608,21 +399,9 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
         />
       )}
 
-      <SaltarBloqueadoModal
-        open={showSaltarBloqueadoModal}
-        onClose={() => setShowSaltarBloqueadoModal(false)}
-        onConfirm={confirmarSaltar}
-      />
-
-      <NoComodinesModal 
-        open={showNoComodines} 
-        onClose={() => setShowNoComodines(false)} 
-      />
-
-      <SinGananciasModal
-        open={showSinGananciasModal}
-        onClose={() => setShowSinGananciasModal(false)}
-      />
+      <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
+      <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
+      <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
     </div>
   );
 }

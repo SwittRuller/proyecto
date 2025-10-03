@@ -247,7 +247,7 @@ const App = () => {
                       {/* Examen (gatea por agendamiento) */}
                       <Route path="examen" element={<ExamGate />} />
 
-                      {/* Agendar examen (también exige estar inscrito) */}
+                      {/* Agendar examen */}
                       <Route path="agendar-examen" element={<AgendarExamen />} />
 
                       {/* Tareas */}
@@ -259,7 +259,11 @@ const App = () => {
 
                       {/* Test de nivel */}
                       <Route path="nivel/:nivelId/test/:presentacionId" element={<NivelTest />} />
+
+                      {/* 👇 NUEVO: Tienda dentro del curso */}
+                      <Route path="store" element={<Store />} />
                     </Route>
+
 
                     {/* ===== Grupo de rutas Admin ===== */}
                     <Route path="/admin" element={<AdminLayout />}>
