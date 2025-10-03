@@ -1069,10 +1069,28 @@ export const FuncionProvider = ({ children }) => {
     return res;
   }, [refreshUTMCoins]);
 
+  const getComodinesState = useCallback(async (tareaId) => {
+    const data = await funcionService.getComodinesState(tareaId);
+    console.log(data)
+    return {
+      comodines_restantes: Number.isFinite(data?.comodines_restantes) ? data.comodines_restantes : 3,
+      sin_ganancias: !!data?.sin_ganancias || (Number(data?.comodines_restantes) <= 0),
+      bloqueado_global: !!data?.bloqueado_global
+    };
+  }, []);
+
+  const useComodin = useCallback(async (tareaId, opts) => {
+    const res = await funcionService.useComodin(tareaId, opts);
+    await refreshUTMCoins?.(); // si los comodines afectarán coins después
+    return res;
+  }, [refreshUTMCoins]);
+
 
   return (
     <FuncionContext.Provider value={{
       // ===== TIENDA =====
+      useComodin,
+      getComodinesState,
       initComodinIfAbsent,
       fetchStoreItems,
       getStoreItem,

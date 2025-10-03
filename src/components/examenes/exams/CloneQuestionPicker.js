@@ -389,7 +389,7 @@ export default function CloneQuestionPicker({
               Individual
             </button>
             <button onClick={() => setMode("pool")} style={{ ...segItem, ...(mode === "pool" ? segItemActive : {}) }}>
-              Pool (random)
+              Pregunta aleatoria
             </button>
           </div>
         </div>

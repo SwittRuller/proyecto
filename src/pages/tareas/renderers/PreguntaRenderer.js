@@ -2,6 +2,7 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { Check, X, RotateCcw, Lightbulb, SkipForward, Coins } from "lucide-react";
 import { useCourseStructure } from "../../../context/CourseStructureContext";
+import { useFuncion } from "../../../context/FuncionContext";
 
 /* ===== helpers ===== */
 function normalize(s = "") {
@@ -104,7 +105,7 @@ function SinGananciasModal({ open, onClose }) {
           Sin UTM Coins para esta tarea
         </div>
         <p style={{ color: "#4b5563", marginBottom: 20, fontSize: 16, lineHeight: 1.5 }}>
-          Has agotado tus 3 comodines. Puedes continuar completando la tarea normalmente, 
+          Has agotado tus 3 comodines. Puedes continuar completando la tarea normalmente,
           pero <b>no ganarás UTM Coins</b> por las respuestas correctas.
         </p>
         <div style={{ background: "#fef3c7", padding: "16px", borderRadius: 12, marginBottom: 24, border: "1px solid #f59e0b" }}>
@@ -121,8 +122,8 @@ function SinGananciasModal({ open, onClose }) {
 }
 
 /* ===== cabecera ===== */
-function CabeceraControles({ comodines, onPista, onReintentar, onSaltar }) {
-  const sinComodines = comodines <= 0;
+function CabeceraControles({ comodines, onPista, onReintentar, onSaltar, busy }) {
+  const sinComodines = comodines <= 0 || !!busy;
   return (
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -150,6 +151,8 @@ function CabeceraControles({ comodines, onPista, onReintentar, onSaltar }) {
 /* ========================= PRINCIPAL ========================= */
 export default function PreguntaRenderer({ question, onResult, onSkip }) {
   const { toAbsoluteUrl } = useCourseStructure();
+  const { getComodinesState, useComodin: callComodin } = useFuncion();
+
   const tipo = question?.tipo_pregunta || "respuesta_corta";
   const titulo = question?.pregunta || question?.nombre || "Pregunta";
   const puntos = Number(question?.puntos ?? 1) || 1;
@@ -172,41 +175,95 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
   const [showSaltarBloqueadoModal, setShowSaltarBloqueadoModal] = useState(false);
 
   const COMODINES_MAX = 3;
-  const tareaId =
-    question?.parent_id ??
-    question?.tarea_id ??
-    question?.estructura_id ??
-    question?.grupo_id ??
-    question?.curso_id ??
-    "global";
+
+  // Id estable calculado a partir de posibles campos
+  const tareaIdNum = useMemo(() => {
+    const n = Number(
+      question?.parent_id ??
+      question?.tarea_id ??
+      question?.estructura_id ??
+      question?.grupo_id ??
+      question?.curso_id
+    );
+    return Number.isFinite(n) ? n : null;
+  }, [question?.parent_id, question?.tarea_id, question?.estructura_id, question?.grupo_id, question?.curso_id]);
 
   const [comodines, setComodines] = useState(COMODINES_MAX);
   const [showNoComodines, setShowNoComodines] = useState(false);
   const [locked, setLocked] = useState(false);
   const [sinGanancias, setSinGanancias] = useState(false);
   const [bloqueadoGlobal, setBloqueadoGlobal] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  // 🔄 Obtener estado inicial de comodines desde API
+
+  // ⛳ consumir comodín en backend (con fallback local si falla)
+  const consumirComodinServidor = async (kind) => {
+    if (!tareaIdNum || !callComodin) {
+      await consumirComodinServidor('pista');
+      return;
+    }
+    try {
+      setBusy(true);
+      // puedes ajustar el payload a lo que espere tu API
+      const data = await callComodin(String(tareaIdNum), { kind });
+
+      // actualizar desde backend si envía el nuevo estado
+      if (Number.isFinite(data?.comodines_restantes)) {
+        setComodines(data.comodines_restantes);
+      } else {
+        // si no vino saldo, asegúrate de no “perder” la acción
+        await consumirComodinServidor('pista');
+      }
+
+      // flags opcionales devueltos por API
+      const nextSin = Boolean(data?.sin_ganancias) || (Number.isFinite(data?.comodines_restantes) && data.comodines_restantes <= 0);
+      setSinGanancias(nextSin);
+      if (nextSin) setShowSinGananciasModal(true);
+      // en cuanto usas un comodín, se desbloquea
+      setLocked(false);
+      setBloqueadoGlobal(Boolean(data?.bloqueado_global) && !nextSin ? data.bloqueado_global : false);
+    } catch (e) {
+      console.error("Fallo al consumir comodín en servidor:", e);
+      // fallback local para no romper UX
+      await consumirComodinServidor('pista');
+      setLocked(false);
+      setBloqueadoGlobal(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // 🔄 Obtener estado inicial de comodines desde API (via useFuncion)
   useEffect(() => {
-    async function fetchState() {
+    const ctrl = new AbortController();
+
+    async function load() {
+      if (tareaIdNum == null) {
+        // Fallbacks seguros si no hay id válido
+        setComodines(COMODINES_MAX);
+        setSinGanancias(false);
+        setBloqueadoGlobal(false);
+        return;
+      }
+
       try {
-        const res = await fetch(`/api/gamification/commodines/state?tarea_id=${tareaId}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
-        });
-        if (!res.ok) throw new Error("Error cargando estado comodines");
-        const data = await res.json();
-        setComodines(data.comodines_restantes ?? COMODINES_MAX);
-        setSinGanancias(data.sin_ganancias ?? false);
-        setBloqueadoGlobal(data.bloqueado_global ?? false);
+        const data = await getComodinesState(String(tareaIdNum), { signal: ctrl.signal });
+        console.log(data)
+        setComodines(Number.isFinite(data?.comodines_restantes) ? data.comodines_restantes : COMODINES_MAX);
+        setSinGanancias(!!data?.sin_ganancias);
+        setBloqueadoGlobal(!!data?.bloqueado_global);
       } catch (e) {
+        if (e?.name === "AbortError") return; // 👈 no tratar abort como error
         console.error("Error cargando estado de comodines:", e);
+        // Fallbacks seguros si falla la API
         setComodines(COMODINES_MAX);
         setSinGanancias(false);
         setBloqueadoGlobal(false);
       }
     }
-    fetchState();
-  }, [tareaId]);
+
+    load();
+    return () => ctrl.abort();
+  }, [tareaIdNum, getComodinesState]);
 
   const consumirComodin = () => {
     setComodines((prev) => {
@@ -220,13 +277,12 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
   };
 
   const sinComodines = comodines <= 0;
-
-  function pedirPista() {
+  async function pedirPista() {
     if (sinComodines) {
       setShowNoComodines(true);
       return;
     }
-    consumirComodin();
+    await consumirComodinServidor('pista');
     setPistas((p) => p + 1);
     setMostrarPista(true);
     setLocked(false);
@@ -234,12 +290,12 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
     setResetKey(`${question?.id}_pista_${Date.now()}`);
   }
 
-  function reintentar() {
+  async function reintentar() {
     if (sinComodines) {
       setShowNoComodines(true);
       return;
     }
-    consumirComodin();
+    await consumirComodinServidor('reintentar');
     setIntentos((i) => i + 1);
     setMostrarPista(false);
     setResetKey(`${question?.id}_${Date.now()}`);
@@ -266,8 +322,8 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
     if (!correcto && !sinComodines) {
       setLocked(true);
     }
-    const puntos_obtenidos = correcto && !sinGanancias 
-      ? calcularPuntaje(intentos + 1, pistas, puntos) 
+    const puntos_obtenidos = correcto && !sinGanancias
+      ? calcularPuntaje(intentos + 1, pistas, puntos)
       : 0;
     const metaExtendida = {
       ...(payload?.meta || {}),
@@ -309,6 +365,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
         onPista={pedirPista}
         onReintentar={reintentar}
         onSaltar={handleSaltar}
+        busy={busy}
       />
 
       {locked && !bloqueadoGlobal && !sinComodines && (
@@ -330,14 +387,14 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
 
       {mostrarPista && hintText && (
         <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 8, border: "1px solid #93c5fd", background: "#eff6ff", color: "#1e40af", display: "flex", alignItems: "center", gap: 8 }}>
-          <Lightbulb size={16} /> 
+          <Lightbulb size={16} />
           <div><b>Pista:</b> {hintText}</div>
         </div>
       )}
 
       {media ? <RenderMedia media={media} toAbsoluteUrl={toAbsoluteUrl} /> : null}
 
-      {/* === Tipos de preguntas (sin cambios) === */}
+      {/* === Tipos de preguntas === */}
       {tipo === "respuesta_corta" && (
         <RespuestaCorta
           key={resetKey}
@@ -406,16 +463,16 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
   );
 }
 
-/* ===== COMPONENTES DE PREGUNTA (sin cambios significativos) ===== */
+/* ===== COMPONENTES DE PREGUNTA ===== */
 
 function RespuestaCorta({ question, onResult, hintText, showHint, locked }) {
   const [value, setValue] = useState("");
   const [feedback, setFeedback] = useState(null);
   const correct = question?.respuesta_correcta?.respuesta ?? "";
 
-  useEffect(() => { 
-    setValue(""); 
-    setFeedback(null); 
+  useEffect(() => {
+    setValue("");
+    setFeedback(null);
   }, [question?.id]);
 
   const handleSubmit = (e) => {
@@ -435,11 +492,11 @@ function RespuestaCorta({ question, onResult, hintText, showHint, locked }) {
           onChange={(e) => setValue(e.target.value)}
           placeholder="Escribe tu respuesta…"
           disabled={locked}
-          style={{ 
-            width: "100%", 
-            padding: 12, 
-            borderRadius: 8, 
-            border: "1px solid #e5e7eb", 
+          style={{
+            width: "80%",
+            padding: 12,
+            borderRadius: 8,
+            border: "1px solid #e5e7eb",
             opacity: locked ? 0.5 : 1,
             cursor: locked ? "not-allowed" : "text"
           }}
@@ -474,10 +531,10 @@ function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
   const [opciones, setOpciones] = useState(opcionesBase);
   const [selected, setSelected] = useState([]);
 
-  useEffect(() => { 
-    setSelected([]); 
-    setFeedback(null); 
-    setOpciones(opcionesBase); 
+  useEffect(() => {
+    setSelected([]);
+    setFeedback(null);
+    setOpciones(opcionesBase);
   }, [question?.id]);
 
   const toggle = (id) => {
@@ -492,7 +549,7 @@ function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
     const a = [...selected].sort((x, y) => String(x).localeCompare(String(y)));
     const b = [...correctIds].sort((x, y) => String(x).localeCompare(String(y)));
     const ok = JSON.stringify(a) === JSON.stringify(b);
-    setFeedback(ok ? "ok" : "bad"); // Mostrar feedback correcto o incorrecto
+    setFeedback(ok ? "ok" : "bad");
     onResult?.({ correct: !!ok, answer: selected, meta: { explicacion: hintText } });
   };
 
@@ -502,14 +559,14 @@ function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {opciones.map((op) => (
             <label key={op.id} style={{
-              display: "flex", 
-              alignItems: "center", 
-              gap: 8, 
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
               padding: 10,
-              border: "1px solid #e5e7eb", 
-              borderRadius: 8, 
+              border: "1px solid #e5e7eb",
+              borderRadius: 8,
               cursor: locked ? "not-allowed" : "pointer",
-              background: selected.includes(op.id) ? "#eef2ff" : "white", 
+              background: selected.includes(op.id) ? "#eef2ff" : "white",
               opacity: locked ? 0.5 : 1
             }}>
               <input
@@ -529,11 +586,11 @@ function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
             type="submit"
             disabled={selected.length === 0 || locked}
             style={{
-              padding: "10px 16px", 
-              borderRadius: 8, 
+              padding: "10px 16px",
+              borderRadius: 8,
               border: "none",
               background: (selected.length === 0 || locked) ? "#93c5fd" : "#2563eb",
-              color: "white", 
+              color: "white",
               cursor: (selected.length === 0 || locked) ? "not-allowed" : "pointer",
             }}
           >
@@ -552,16 +609,16 @@ function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
   const correct = question?.respuesta_correcta?.respuesta;
   const [value, setValue] = useState(null);
 
-  useEffect(() => { 
-    setValue(null); 
-    setFeedback(null); 
+  useEffect(() => {
+    setValue(null);
+    setFeedback(null);
   }, [question?.id]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (locked) return;
     const ok = value && normalize(value) === normalize(correct);
-    setFeedback(ok ? "ok" : "bad"); // Mostrar feedback correcto o incorrecto
+    setFeedback(ok ? "ok" : "bad");
     onResult?.({ correct: !!ok, answer: value, meta: { explicacion: hintText } });
   };
 
@@ -571,22 +628,22 @@ function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
         <div style={{ display: "flex", gap: 16 }}>
           {[{ texto: "Verdadero", valor: "verdadero" }, { texto: "Falso", valor: "falso" }].map((o) => (
             <label key={o.valor} style={{
-              display: "flex", 
-              alignItems: "center", 
-              gap: 8, 
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
               padding: 10,
-              border: "1px solid #e5e7eb", 
-              borderRadius: 8, 
-              cursor: locked ? "not-allowed" : "pointer", 
+              border: "1px solid #e5e7eb",
+              borderRadius: 8,
+              cursor: locked ? "not-allowed" : "pointer",
               opacity: locked ? 0.5 : 1,
               background: value === o.valor ? "#eef2ff" : "white"
             }}>
-              <input 
-                type="radio" 
-                name="vf" 
-                checked={value === o.valor} 
-                onChange={() => !locked && setValue(o.valor)} 
-                disabled={locked} 
+              <input
+                type="radio"
+                name="vf"
+                checked={value === o.valor}
+                onChange={() => !locked && setValue(o.valor)}
+                disabled={locked}
               />
               <span>{o.texto}</span>
             </label>
@@ -598,11 +655,11 @@ function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
             type="submit"
             disabled={!value || locked}
             style={{
-              padding: "10px 16px", 
-              borderRadius: 8, 
+              padding: "10px 16px",
+              borderRadius: 8,
               border: "none",
               background: (!value || locked) ? "#93c5fd" : "#2563eb",
-              color: "white", 
+              color: "white",
               cursor: (!value || locked) ? "not-allowed" : "pointer",
             }}
           >
@@ -624,20 +681,20 @@ function Completar({ question, onResult, hintText, showHint, locked }) {
   const blanksCount = Math.max(correct.length, blocks.length - 1, question?.opciones?.numero_espacios || 0);
   const [answers, setAnswers] = useState(Array.from({ length: blanksCount }, () => ""));
 
-  useEffect(() => { 
-    setAnswers(Array.from({ length: blanksCount }, () => "")); 
-    setFeedback(null); 
+  useEffect(() => {
+    setAnswers(Array.from({ length: blanksCount }, () => ""));
+    setFeedback(null);
   }, [question?.id, blanksCount]);
 
-  const handleChange = (i, v) => { 
-    if (!locked) setAnswers((prev) => prev.map((x, idx) => (idx === i ? v : x))); 
+  const handleChange = (i, v) => {
+    if (!locked) setAnswers((prev) => prev.map((x, idx) => (idx === i ? v : x)));
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (locked) return;
     const ok = answers.length === blanksCount && answers.every((ans, i) => normalize(ans) === normalize(correct[i] ?? ""));
-    setFeedback(ok ? "ok" : "bad"); // Mostrar feedback correcto o incorrecto
+    setFeedback(ok ? "ok" : "bad");
     onResult?.({ correct: !!ok, answer: answers, meta: { explicacion: hintText } });
   };
 
@@ -655,11 +712,11 @@ function Completar({ question, onResult, hintText, showHint, locked }) {
                 value={answers[i] || ""}
                 onChange={(e) => handleChange(i, e.target.value)}
                 disabled={locked}
-                style={{ 
-                  minWidth: 120, 
-                  padding: "4px 8px", 
-                  margin: "0 6px", 
-                  borderRadius: 6, 
+                style={{
+                  minWidth: 120,
+                  padding: "4px 8px",
+                  margin: "0 6px",
+                  borderRadius: 6,
                   border: "1px solid #e5e7eb",
                   cursor: locked ? "not-allowed" : "text"
                 }}
@@ -676,11 +733,11 @@ function Completar({ question, onResult, hintText, showHint, locked }) {
             type="submit"
             disabled={!allFilled || locked}
             style={{
-              padding: "10px 16px", 
-              borderRadius: 8, 
+              padding: "10px 16px",
+              borderRadius: 8,
               border: "none",
               background: (!allFilled || locked) ? "#93c5fd" : "#2563eb",
-              color: "white", 
+              color: "white",
               cursor: (!allFilled || locked) ? "not-allowed" : "pointer",
             }}
           >
@@ -700,9 +757,9 @@ function Ordenamiento({ question, onResult, hintText, showHint, locked }) {
   const correctOrder = question?.respuesta_correcta?.orden_correcto || [];
   const [items, setItems] = useState(opciones);
 
-  useEffect(() => { 
-    setItems(opciones); 
-    setFeedback(null); 
+  useEffect(() => {
+    setItems(opciones);
+    setFeedback(null);
   }, [question?.id]);
 
   const move = (idx, dir) => {
@@ -720,68 +777,68 @@ function Ordenamiento({ question, onResult, hintText, showHint, locked }) {
     if (locked) return;
     const ids = items.map((i) => i.id);
     const ok = JSON.stringify(ids) === JSON.stringify(correctOrder);
-    setFeedback(ok ? "ok" : "bad"); // Mostrar feedback correcto o incorrecto
+    setFeedback(ok ? "ok" : "bad");
     onResult?.({ correct: !!ok, answer: ids, meta: { explicacion: hintText } });
   };
 
   return (
     <>
-      <ul style={{ 
-        listStyle: "none", 
-        padding: 0, 
-        margin: 0, 
-        display: "flex", 
-        flexDirection: "column", 
-        gap: 8, 
-        opacity: locked ? 0.5 : 1 
+      <ul style={{
+        listStyle: "none",
+        padding: 0,
+        margin: 0,
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        opacity: locked ? 0.5 : 1
       }}>
         {items.map((it, index) => (
           <li key={it.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ 
-              background: "#eef2ff", 
-              color: "#3730a3", 
-              padding: "4px 8px", 
-              borderRadius: 6, 
-              fontSize: 12, 
-              minWidth: 28, 
-              textAlign: "center" 
+            <div style={{
+              background: "#eef2ff",
+              color: "#3730a3",
+              padding: "4px 8px",
+              borderRadius: 6,
+              fontSize: 12,
+              minWidth: 28,
+              textAlign: "center"
             }}>
               #{index + 1}
             </div>
-            <div style={{ 
-              flex: 1, 
-              border: "1px solid #e5e7eb", 
-              borderRadius: 8, 
-              padding: 10, 
-              background: "white" 
+            <div style={{
+              flex: 1,
+              border: "1px solid #e5e7eb",
+              borderRadius: 8,
+              padding: 10,
+              background: "white"
             }}>
               {it.texto}
             </div>
             <div style={{ display: "flex", gap: 6 }}>
-              <button 
-                type="button" 
-                onClick={() => move(index, -1)} 
-                disabled={locked} 
-                style={{ 
-                  padding: "6px 10px", 
-                  borderRadius: 6, 
-                  border: "1px solid #e5e7eb", 
-                  background: "white", 
-                  cursor: locked ? "not-allowed" : "pointer" 
+              <button
+                type="button"
+                onClick={() => move(index, -1)}
+                disabled={locked}
+                style={{
+                  padding: "6px 10px",
+                  borderRadius: 6,
+                  border: "1px solid #e5e7eb",
+                  background: "white",
+                  cursor: locked ? "not-allowed" : "pointer"
                 }}
               >
                 ↑
               </button>
-              <button 
-                type="button" 
-                onClick={() => move(index, +1)} 
-                disabled={locked} 
-                style={{ 
-                  padding: "6px 10px", 
-                  borderRadius: 6, 
-                  border: "1px solid #e5e7eb", 
-                  background: "white", 
-                  cursor: locked ? "not-allowed" : "pointer" 
+              <button
+                type="button"
+                onClick={() => move(index, +1)}
+                disabled={locked}
+                style={{
+                  padding: "6px 10px",
+                  borderRadius: 6,
+                  border: "1px solid #e5e7eb",
+                  background: "white",
+                  cursor: locked ? "not-allowed" : "pointer"
                 }}
               >
                 ↓
@@ -793,16 +850,16 @@ function Ordenamiento({ question, onResult, hintText, showHint, locked }) {
 
       <form onSubmit={handleSubmit} style={{ marginTop: 12 }}>
         <div style={{ display: "flex", gap: 8 }}>
-          <button 
-            type="submit" 
-            disabled={locked} 
-            style={{ 
-              padding: "10px 16px", 
-              borderRadius: 8, 
-              border: "none", 
-              background: locked ? "#93c5fd" : "#2563eb", 
-              color: "white", 
-              cursor: locked ? "not-allowed" : "pointer" 
+          <button
+            type="submit"
+            disabled={locked}
+            style={{
+              padding: "10px 16px",
+              borderRadius: 8,
+              border: "none",
+              background: locked ? "#93c5fd" : "#2563eb",
+              color: "white",
+              cursor: locked ? "not-allowed" : "pointer"
             }}
           >
             Comprobar
@@ -831,8 +888,8 @@ function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
   });
 
   const [mapping, setMapping] = useState(() => {
-    const init = {}; 
-    colA.forEach((a) => { init[a.id] = ""; }); 
+    const init = {};
+    colA.forEach((a) => { init[a.id] = ""; });
     return init;
   });
 
@@ -843,14 +900,14 @@ function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
     setBOptions(shuffled);
-    const init = {}; 
-    colA.forEach((a) => { init[a.id] = ""; }); 
+    const init = {};
+    colA.forEach((a) => { init[a.id] = ""; });
     setMapping(init);
     setFeedback(null);
   }, [question?.id]);
 
-  const handleChange = (aId, bId) => { 
-    if (!locked) setMapping((prev) => ({ ...prev, [aId]: bId })); 
+  const handleChange = (aId, bId) => {
+    if (!locked) setMapping((prev) => ({ ...prev, [aId]: bId }));
   };
 
   const handleSubmit = (e) => {
@@ -868,23 +925,23 @@ function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
 
   return (
     <>
-      <div style={{ 
-        display: "grid", 
-        gridTemplateColumns: "1fr 1fr", 
-        gap: 12, 
-        alignItems: "start", 
-        opacity: locked ? 0.5 : 1 
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "1fr 1fr",
+        gap: 12,
+        alignItems: "start",
+        opacity: locked ? 0.5 : 1
       }}>
         <div style={{ fontWeight: 600, color: "#374151" }}>Columna A</div>
         <div style={{ fontWeight: 600, color: "#374151" }}>Columna B</div>
 
         {colA.map((a) => (
           <React.Fragment key={a.id}>
-            <div style={{ 
-              padding: 10, 
-              border: "1px solid #e5e7eb", 
-              borderRadius: 8, 
-              background: "#f8fafc" 
+            <div style={{
+              padding: 10,
+              border: "1px solid #e5e7eb",
+              borderRadius: 8,
+              background: "#f8fafc"
             }}>
               {a.texto}
             </div>
@@ -893,11 +950,11 @@ function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
                 value={mapping[a.id] || ""}
                 onChange={(e) => handleChange(a.id, e.target.value)}
                 disabled={locked}
-                style={{ 
-                  width: "100%", 
-                  padding: 10, 
-                  borderRadius: 8, 
-                  border: "1px solid #e5e7eb", 
+                style={{
+                  width: "100%",
+                  padding: 10,
+                  borderRadius: 8,
+                  border: "1px solid #e5e7eb",
                   background: "white",
                   cursor: locked ? "not-allowed" : "pointer"
                 }}
@@ -917,13 +974,13 @@ function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
           <button
             type="submit"
             disabled={!allSelected || locked}
-            style={{ 
-              padding: "10px 16px", 
-              borderRadius: 8, 
-              border: "none", 
-              background: (!allSelected || locked) ? "#93c5fd" : "#2563eb", 
-              color: "white", 
-              cursor: (!allSelected || locked) ? "not-allowed" : "pointer" 
+            style={{
+              padding: "10px 16px",
+              borderRadius: 8,
+              border: "none",
+              background: (!allSelected || locked) ? "#93c5fd" : "#2563eb",
+              color: "white",
+              cursor: (!allSelected || locked) ? "not-allowed" : "pointer"
             }}
           >
             Comprobar
@@ -939,10 +996,8 @@ function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
 function Feedback({ feedback, hintText, showHint, locked }) {
   if (!feedback) return null;
   const ok = feedback === "ok";
-  
-  // Si está bloqueado (tiene comodines), no mostrar feedback de error (se maneja arriba)
   if (feedback === "bad" && locked) return null;
-  
+
   return (
     <div
       style={{
@@ -962,7 +1017,6 @@ function Feedback({ feedback, hintText, showHint, locked }) {
       <div style={{ fontWeight: 600 }}>
         {ok ? "¡Correcto!" : "Respuesta incorrecta"}
       </div>
-      {/* Solo mostrar pista en feedback si es correcto y hay pista activa */}
       {ok && showHint && hintText && (
         <div style={{ color: "#374151", fontWeight: 400, marginLeft: 8 }}>
           — {hintText}

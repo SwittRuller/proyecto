@@ -233,15 +233,18 @@ class AuthService {
       const resp = await p;
       return resp;
     } catch (error) {
-      // 👇 Evita spamear la consola con 429/503
+      // 👇 Si fue cancelación, no lo loguees ni lo envuelvas
+      if (error?.name === 'AbortError') {
+        // Silencioso: el caller puede ignorarlo si quiere
+        throw error; // (o return Promise.reject(error);)
+      }
+
       if (error instanceof ControlledHttpError && (error.status === 429 || error.status === 503)) {
-        // Silencioso: no console.error. Deja que el caller decida UI.
-        // Además ya disparamos el overlay.
+        // Silencioso: ya mostramos overlay en notifyOutage
         throw error;
       }
-      // Para otros errores, sigue registrando en dev:
+
       if (process.env.NODE_ENV !== 'production') {
-        // eslint-disable-next-line no-console
         console.error('Error en petición autenticada:', error);
       }
       throw error;

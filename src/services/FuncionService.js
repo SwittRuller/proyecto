@@ -88,7 +88,7 @@ export const funcionService = {
       return data;
     });
   },
-  
+
   // Docente: Obtener cursos asignados
   async fetchTeacherCourses({ page = 1, limit = 20, search = '' }) {
     const params = new URLSearchParams({ page, limit, search });
@@ -1631,12 +1631,12 @@ export const funcionService = {
       page, limit,
       ...(status && { status })
     });
-    return authenticatedRequest(`/api/store/purchases?${qs.toString()}`);
+    return authenticatedRequest(`/api/store/me/purchases?${qs.toString()}`);
   },
 
   // (opcional) detalle de una compra
   async getStorePurchase(purchaseId) {
-    return authenticatedRequest(`/api/store/purchases/${encodeURIComponent(purchaseId)}`);
+    return authenticatedRequest(`/api/store/me/purchases/${encodeURIComponent(purchaseId)}`);
   },
 
   // (opcional) canje de códigos / cupones de la tienda
@@ -1653,8 +1653,24 @@ export const funcionService = {
       method: 'POST',
       body: JSON.stringify({}) // cuerpo vacío (no se necesita más)
     });
-  }
+  },
+  // Estado de comodines de una tarea
+  async getComodinesState(tareaId) {
+    const qs = new URLSearchParams({ tarea_id: String(Number(tareaId)) }).toString();
+    console.log(qs)
+    return authenticatedRequest(`/api/gamification/comodines/state?${qs}`, {
+      method: "GET"
+    });
+  },
 
+  async useComodin(tareaId, { signal } = {}) {
+    return authenticatedRequest(`/api/gamification/comodines/use`, {
+      method: 'POST',
+      body: JSON.stringify({ tarea_id: Number(tareaId) }),
+      signal
+    });
+  }
+  ,
 
 
 };

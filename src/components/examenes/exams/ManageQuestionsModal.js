@@ -28,38 +28,82 @@ export default function ManageQuestionsModal({ exam, onClose }) {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
   const normalizeQuestions = (resp) => {
-    // Si el backend aún devuelve array old-style, lo devolvemos tal cual
+    // Compat: si el backend aún devuelve array old-style
     if (Array.isArray(resp)) return resp.map(q => ({ ...q, __kind: 'custom' }));
-    // Nuevo formato: { custom: [...], refs: [...] }
+
     const out = [];
     const custom = Array.isArray(resp?.custom) ? resp.custom : [];
     const refs = Array.isArray(resp?.refs) ? resp.refs : [];
-    // custom/materializadas (igual que antes)
+
+    // ===== Helpers =====
+    const pluralize = (n, s, p = s + 's') => `${n} ${n === 1 ? s : p}`;
+    const prettyFuente = (f) => {
+      switch (String(f || '').toLowerCase()) {
+        case 'estructura_preguntas': return 'estructura';
+        case 'juego_item': return 'juego';
+        case 'banco_preguntas': return 'banco';
+        default: return String(f || '');
+      }
+    };
+    const prettyTipo = (t) => {
+      switch (String(t || '').toLowerCase()) {
+        case 'nivel': return 'Nivel';
+        case 'modulo': return 'Módulo';   // con tilde
+        case 'componente': return 'Componente';
+        case 'tarea': return 'Tarea';
+        default: return t || '';
+      }
+    };
+
+    // Tag prioritario: "(Tipo Orden)" si hay datos; si no, cae a breadcrumb/nombre/curso
+    const primaryScopeTag = (r) => {
+      const t = r?.estructura_tipo ? prettyTipo(r.estructura_tipo) : null;
+      const o = (r?.orden ?? r?.estructura_orden); // acepta cualquiera si cambió el alias
+      if (t && Number.isFinite(Number(o))) return `(${t} ${o})`;
+
+      const br = r?.estructura_breadcrumb;
+      const nm = r?.estructura_nombre;
+      const curso = r?.curso_nombre;
+      const fallback = br || nm || curso || '';
+      return fallback ? `(${fallback})` : '';
+    };
+
+    // ===== custom/materializadas =====
     for (const q of custom) out.push({ ...q, __kind: 'custom' });
-    // refs: las mostramos como filas informativas
+
+    // ===== refs =====
     for (const r of refs) {
       const isPool = r.modo === 'pool';
+      const fuenteBonita = prettyFuente(r.fuente);
+      const etiquetaScope = primaryScopeTag(r);
+      const cant = Number(r.cantidad || 0);
+
+      // Pool: "(Tipo Orden) N preguntas aleatorias"
+      // Single: "REF fuente#id (Tipo Orden)" (si hay)
+      const preguntaTxt = isPool
+        ? `${etiquetaScope ? `${etiquetaScope} ` : ''}${pluralize(cant, 'pregunta')} aleatoria${cant === 1 ? '' : 's'}`
+        : `REF ${fuenteBonita}#${r.fuente_id}${etiquetaScope ? ` ${etiquetaScope}` : ''}`;
+
       out.push({
-        id: `ref-${r.id}`,    // id sintético para la tabla
-        ref_id: r.id,         // id real de la referencia (para borrar)
+        id: `ref-${r.id}`,
+        ref_id: r.id,
         __kind: 'ref',
-        // Texto para la celda de "Pregunta"
-        pregunta: isPool
-          ? `POOL: ${r.cantidad} desde ${r.fuente} ${r.estructura_id ? `(estructura_id=${r.estructura_id})` : ''}`
-          : `REF: ${r.fuente}#${r.fuente_id}`,
-        // Campos para que la tabla no quede vacía
+        pregunta: preguntaTxt,
         tipo_pregunta: isPool ? 'pool' : 'single',
         nivel_dificultad: '—',
-        puntos: isPool ? r.cantidad : '—',
+        puntos: isPool ? cant : '—',
         fuente: 'referencia',
-        orden: r.orden ?? null,
+        orden: r.ref_orden ?? r.orden ?? null, // usa ref_orden si lo envías así; si no, r.orden
         __raw: r,
       });
     }
-    // orden: primero por orden (si lo hay), luego por id
+
+    // Ordenar: primero por 'orden' si existe, luego por id
     out.sort((a, b) => (a.orden ?? 1e9) - (b.orden ?? 1e9) || String(a.id).localeCompare(String(b.id)));
+
     return out;
   };
+
 
   const load = useCallback(async () => {
     try {
@@ -68,6 +112,7 @@ export default function ManageQuestionsModal({ exam, onClose }) {
       const resp = await fetchExamQuestions(exam.id);
       // normaliza al array mixto (custom + refs) como antes te pasé
       const normalized = normalizeQuestions(resp);
+      console.log(resp)
       setQuestions(normalized);
       // construir set de ids ya usados (estructura_preguntas)
       const exIds = [];
@@ -194,7 +239,7 @@ export default function ManageQuestionsModal({ exam, onClose }) {
                     <th style={{ padding: 10, textAlign: "left" }}>Pregunta</th>
                     <th style={{ padding: 10, textAlign: "center" }}>Tipo</th>
                     <th style={{ padding: 10, textAlign: "center" }}>Dificultad</th>
-                    <th style={{ padding: 10, textAlign: "center" }}>Puntos</th>
+                    <th style={{ padding: 10, textAlign: "center" }}>Cantidad</th>
                     <th style={{ padding: 10, textAlign: "center" }}>Origen</th>
                     <th style={{ padding: 10, textAlign: "center" }}>Acciones</th>
                   </tr>
@@ -210,11 +255,13 @@ export default function ManageQuestionsModal({ exam, onClose }) {
                           </div>
                         )}
                       </td>
-                      <td style={{ padding: 10, textAlign: "center" }}>{q.tipo_pregunta}</td>
+                      <td style={{ padding: 10, textAlign: "center" }}>
+                        {q.tipo_pregunta === "pool" ? "Aleatorias" : q.tipo_pregunta}
+                      </td>
                       <td style={{ padding: 10, textAlign: "center" }}>{q.nivel_dificultad}</td>
                       <td style={{ padding: 10, textAlign: "center" }}>{q.puntos}</td>
                       <td style={{ padding: 10, textAlign: "center" }}>
-                        {q.__kind === 'custom' ? (q.fuente || "custom") : "referencia"}
+                        {q.__kind === 'custom' ? (q.fuente || "custom") : "Referencia"}
                       </td>
                       <td style={{ padding: 10, textAlign: "center" }}>
                         <div style={{ display: "inline-flex", gap: 8 }}>
@@ -240,7 +287,7 @@ export default function ManageQuestionsModal({ exam, onClose }) {
                                 onClick={() => remove(q)}
                                 style={{ border: "1px solid #f59e0b", color: "#b45309", background: "#FEF3C7", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                               >
-                                Quitar ref
+                                Eliminar
                               </button>
                             </>
                           )}

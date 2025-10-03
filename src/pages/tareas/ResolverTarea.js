@@ -504,113 +504,165 @@ export default function ResolverTarea() {
   }, [navigate, codigoCurso, componentId, done, curso, tarea, sendTaskCompletion, isReview]);
 
   /* ================================== UI ================================== */
-  if (loading) return <div style={{ padding: "3rem", textAlign: "center", color: "#666" }}>Cargando tarea…</div>;
-  if (!curso || !tarea) return <div style={{ padding: "3rem", textAlign: "center", color: "#666" }}>No se pudo cargar la tarea.</div>;
+
+  // Estilos para ocupar toda la pantalla y permitir scroll interno donde toca
+  const layout = {
+    root: {
+      // Altura total de la ventana menos el footer medido por tu Footer.js (var --footer-h)
+      minHeight: "calc(100vh - var(--footer-h, 0px))",
+      padding: "1rem",
+      display: "flex",
+      flexDirection: "column",
+    },
+    inner: {
+      maxWidth: 900,
+      width: "100%",
+      margin: "0 auto",
+      display: "flex",
+      flexDirection: "column",
+      gap: 12,
+      flex: "1 1 auto",
+      minHeight: 0, // 👈 vital para que el hijo pueda hacer overflow
+    },
+    growArea: {
+      flex: "1 1 auto",
+      minHeight: 0,
+      display: "flex",
+      flexDirection: "column",
+    },
+    scrollArea: {
+      flex: "1 1 auto",
+      minHeight: 0,
+      overflow: "auto", // 👈 si el contenido se extiende, scrollea aquí
+    },
+  };
+
+  if (loading) {
+    return (
+      <div style={{ ...layout.root, display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>
+        Cargando tarea…
+      </div>
+    );
+  }
+  if (!curso || !tarea) {
+    return (
+      <div style={{ ...layout.root, display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>
+        No se pudo cargar la tarea.
+      </div>
+    );
+  }
 
   return (
-    <div style={{ padding: "1rem", maxWidth: 900, margin: "0 auto" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-        <button
-          onClick={handleBackToComponent}
-          disabled={sending}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "8px 12px",
-            borderRadius: 8,
-            border: "1px solid #e5e7eb",
-            background: "#f9fafb",
-            cursor: "pointer",
-            opacity: sending ? 0.6 : 1,
-          }}
-        >
-          <ArrowLeft className="w-4 h-4" />
-          {sending ? "Guardando…" : "Volver"}
-        </button>
-        <div>
-          <h2 style={{ margin: 0 }}>
-            {tarea.nombre} {isReview ? "— Revisión" : ""}
-          </h2>
-          <div style={{ color: "#6b7280" }}>{tarea.descripcion}</div>
+    <div style={layout.root}>
+      <div style={layout.inner}>
+        {/* Header */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <button
+            onClick={handleBackToComponent}
+            disabled={sending}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "8px 12px",
+              borderRadius: 8,
+              border: "1px solid #e5e7eb",
+              background: "#f9fafb",
+              cursor: "pointer",
+              opacity: sending ? 0.6 : 1,
+            }}
+          >
+            <ArrowLeft className="w-4 h-4" />
+            {sending ? "Guardando…" : "Volver"}
+          </button>
+          <div>
+            <h2 style={{ margin: 0 }}>
+              {tarea.nombre} {isReview ? "— Revisión" : ""}
+            </h2>
+            <div style={{ color: "#6b7280" }}>{tarea.descripcion}</div>
+          </div>
+        </div>
+
+        {/* Progreso */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "8px 0" }}>
+          <Target className="w-4 h-4" />
+          <strong>{correctCount}/{total}</strong> {isReview ? "contestadas" : "completadas correctamente"}
+        </div>
+        <div style={{ background: "#eee", height: 8, borderRadius: 6, overflow: "hidden" }}>
+          <div
+            style={{
+              height: "100%",
+              width: total ? `${(correctCount / total) * 100}%` : "0%",
+              transition: "width .3s ease",
+              background: "#4CAF50",
+            }}
+          />
+        </div>
+
+        {/* Dots */}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {activities.map((a, i) => {
+            const r = results[a.id] || { correct: false };
+            const isCurrent = !isReview && i === (queue[0] ?? null);
+            return (
+              <div
+                key={a.id}
+                title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"}`}
+                style={{
+                  width: 14,
+                  height: 14,
+                  borderRadius: 9999,
+                  background: r.correct ? "#22c55e" : "#e5e7eb",
+                  outline: isCurrent ? "2px solid #2563eb" : "none",
+                  boxShadow: isCurrent ? "0 0 0 2px #bfdbfe" : "none",
+                }}
+              />
+            );
+          })}
+        </div>
+
+        {/* Zona principal con scroll si crece */}
+        <div style={layout.growArea}>
+          <div style={layout.scrollArea}>
+            {isReview ? (
+              <ReviewAnswers activities={activities} results={results} />
+            ) : (
+              <>
+                {done ? (
+                  <div style={{ textAlign: "center", padding: "2rem 1rem", border: "1px solid #e5e7eb", borderRadius: 12, background: "#f0fdf4" }}>
+                    <CheckCircle size={32} color="#16a34a" />
+                    <h3>¡Tarea completada!</h3>
+                    <p>Todas las actividades fueron respondidas correctamente.</p>
+                    <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                      <button
+                        onClick={handleBackToComponent}
+                        style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
+                      >
+                        Volver al Componente
+                      </button>
+                      <button
+                        onClick={restartAll}
+                        style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}
+                      >
+                        <RotateCcw size={16} /> Reintentar
+                      </button>
+                    </div>
+                  </div>
+                ) : currentActivity ? (
+                  <ActivityRunner
+                    key={currentActivity.id}
+                    activity={currentActivity}
+                    onResult={handleResult}
+                    onSkip={skipQuestion}
+                  />
+                ) : (
+                  <div style={{ color: "#6b7280", textAlign: "center", padding: "2rem 1rem" }}>Cargando actividad…</div>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
-
-      {/* Progreso global */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "12px 0" }}>
-        <Target className="w-4 h-4" />
-        <strong>{correctCount}/{total}</strong> {isReview ? "contestadas" : "completadas correctamente"}
-      </div>
-      <div style={{ background: "#eee", height: 8, borderRadius: 6, overflow: "hidden", marginBottom: 16 }}>
-        <div
-          style={{
-            height: "100%",
-            width: total ? `${(correctCount / total) * 100}%` : "0%",
-            transition: "width .3s ease",
-            background: "#4CAF50",
-          }}
-        />
-      </div>
-
-      {/* Dots por actividad */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
-        {activities.map((a, i) => {
-          const r = results[a.id] || { correct: false };
-          const isCurrent = !isReview && i === (queue[0] ?? null);
-          return (
-            <div
-              key={a.id}
-              title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"}`}
-              style={{
-                width: 14,
-                height: 14,
-                borderRadius: 9999,
-                background: r.correct ? "#22c55e" : "#e5e7eb",
-                outline: isCurrent ? "2px solid #2563eb" : "none",
-                boxShadow: isCurrent ? "0 0 0 2px #bfdbfe" : "none",
-              }}
-            />
-          );
-        })}
-      </div>
-
-      {/* Render interactivo o revisión */}
-      {isReview ? (
-        <ReviewAnswers activities={activities} results={results} />
-      ) : (
-        <>
-          {done ? (
-            <div style={{ textAlign: "center", padding: "2rem 1rem", border: "1px solid #e5e7eb", borderRadius: 12, background: "#f0fdf4" }}>
-              <CheckCircle size={32} color="#16a34a" />
-              <h3>¡Tarea completada!</h3>
-              <p>Todas las actividades fueron respondidas correctamente.</p>
-              <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-                <button
-                  onClick={handleBackToComponent}
-                  style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
-                >
-                  Volver al Componente
-                </button>
-                <button
-                  onClick={restartAll}
-                  style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}
-                >
-                  <RotateCcw size={16} /> Reintentar
-                </button>
-              </div>
-            </div>
-          ) : currentActivity ? (
-            <ActivityRunner
-              key={currentActivity.id}
-              activity={currentActivity}
-              onResult={handleResult}
-              onSkip={skipQuestion}
-            />
-          ) : (
-            <div style={{ color: "#6b7280", textAlign: "center", padding: "2rem 1rem" }}>Cargando actividad…</div>
-          )}
-        </>
-      )}
     </div>
   );
 }
