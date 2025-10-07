@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react"
 import { Link } from "react-router-dom"
 import { useFuncion } from "../../context/FuncionContext"
 import LoadingSpinner from "../../components/LoadingSpinner"
+import StudentReportModal from "../../components/StudentReportModal"
 
 const AdminEstudiantes = () => {
     const [searchTerm, setSearchTerm] = useState("")
@@ -16,6 +17,7 @@ const AdminEstudiantes = () => {
     const [currentPage, setCurrentPage] = useState(1)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState(null)
+    const [showReportModal, setShowReportModal] = useState(false)
 
     // Estados para los datos paginados desde backend
     const [studentsData, setStudentsData] = useState({
@@ -917,6 +919,31 @@ const AdminEstudiantes = () => {
 
                                     {/* Columna Acciones */}
                                     <div style={{ display: "flex", gap: "8px", justifyContent: "center" }}>
+                                        {/* NUEVO: Reporte del estudiante */}
+                                        <button
+                                            onClick={(e) => {
+                                            e.stopPropagation();
+                                            setSelectedStudent(student);
+                                            setShowReportModal(true);
+                                            }}
+                                            style={{
+                                            background: "linear-gradient(135deg, #1976D2, #1565C0)",
+                                            color: "white",
+                                            border: "none",
+                                            padding: "8px 12px",
+                                            borderRadius: "6px",
+                                            fontSize: "12px",
+                                            fontWeight: "600",
+                                            cursor: "pointer",
+                                            transition: "all 0.2s ease",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            gap: "4px",
+                                            }}
+                                            title="Reporte del estudiante"
+                                        >
+                                            📈
+                                        </button>
                                         <button
                                             onClick={(e) => {
                                                 e.stopPropagation()
@@ -1120,6 +1147,19 @@ const AdminEstudiantes = () => {
                         </div>
                     )}
                 </>
+            )}
+            
+
+            {/* Modal Reporte Estudiante */}
+            {showReportModal && selectedStudent && (
+            <StudentReportModal
+                isOpen={showReportModal}
+                onClose={() => {
+                setShowReportModal(false);
+                setSelectedStudent(null);
+                }}
+                student={selectedStudent}
+            />
             )}
 
             {/* Modal Inscribir Estudiante */}
