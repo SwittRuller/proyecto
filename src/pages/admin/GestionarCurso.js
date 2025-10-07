@@ -1,3 +1,4 @@
+// pages/admin/GestionarCurso.jsx
 "use client"
 
 import { useState, useEffect, useMemo, useRef } from "react"
@@ -13,8 +14,10 @@ import ActivityGamesModal from "../../components/ActivityGamesModal"
 import ChooseActivityTypeModal from "../../components/ChooseActivityTypeModal";
 import AIActivityQuestionsModal from "../../components/AIActivityQuestionsModal"
 import AIActivityGamesModal from "../../components/AIActivityGamesModal"
-import { Plus, Eye, Info, FolderOpen, HelpCircle, Gamepad2, Pencil, Trash2 } from "lucide-react"
+import { Plus, Eye, Info, FolderOpen, HelpCircle, Gamepad2, Pencil, Trash2, FileBarChart2  } from "lucide-react"
 import { useFuncion } from "../../context/FuncionContext"
+import CourseReportModal from "../../components/CourseReportModal";
+
 
 // Buscar por id
 function findById(items, id) {
@@ -66,7 +69,8 @@ function InspectorPanel({
   onDeleteGame,
   // 🆕 navegación al padre
   parentNode,
-  onGoToParent
+  onGoToParent,
+  onOpenReport 
 }) {
   if (!selectedItem) {
     return (
@@ -156,6 +160,15 @@ function InspectorPanel({
               <FolderOpen className="w-4 h-4" /><span>Recursos</span>
             </button>
           )}
+          {/* NUEVO: Reporte del nodo */}
+            <button
+              className="btn info ghost"
+              onClick={() => onOpenReport && onOpenReport(selectedItem)}
+              title="Generar reporte de este nodo"
+            >
+              <Eye className="w-4 h-4" /><span>Reporte</span>
+            </button>
+          
           <button className="btn ghost" onClick={() => onEdit(selectedItem)}>✏️ Editar</button>
           <button className="btn danger ghost" onClick={() => onDelete(selectedItem)}>🗑️ Eliminar</button>
         </div>
@@ -172,6 +185,9 @@ function InspectorPanel({
       <div className="inspector-section">
         <h4>Acciones rápidas</h4>
         <div className="quick-actions">
+          {/* <button className="btn" onClick={() => (typeof onOpenReport === 'function') && onOpenReport()}>
+           <FileBarChart2 className="w-4 h-4" /> Hacer reporte
+         </button> */}
           {selectedItem.tipo === "nivel" && (
             <button className="btn" onClick={() => onAdd("modulo", selectedItem)}><Plus className="w-4 h-4" /> Módulo</button>
           )}
@@ -333,6 +349,8 @@ const GestionarCurso = () => {
   const [showGamesModal, setShowGamesModal] = useState(false)
   const [showAIQuestionsModal, setShowAIQuestionsModal] = useState(false)
   const [showAIGamesModal, setShowAIGamesModal] = useState(false)
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportCtx, setReportCtx] = useState({ scope: "curso", node: null }) // { scope: 'curso'|'elemento', node?: selectedNode }
 
   // Form
   const [selectedItem, setSelectedItem] = useState(null)
@@ -357,6 +375,9 @@ const GestionarCurso = () => {
   const [selectedBankId, setSelectedBankId] = useState(null);
   const [bankForm, setBankForm] = useState({ id: null, nombre: '', descripcion: '' });
   const [showBankForm, setShowBankForm] = useState(false);
+
+
+
 
   const {
     getCourseStructure,
@@ -857,6 +878,18 @@ const GestionarCurso = () => {
     setShowResourcesModal(true)
     setSelectedId(node?.id)
   }
+  // Abrir modal para reporte del curso
+  const openCourseReport = () => {
+    setReportCtx({ scope: "curso", node: null });
+    setShowReportModal(true);
+  };
+
+  // Abrir modal para reporte del nodo
+  const openNodeReport = (node) => {
+    setReportCtx({ scope: "elemento", node });
+    setShowReportModal(true);
+  };
+
 
   // Drag & Drop (sin cambios funcionales)
   const handleDragStart = (e, item) => {
@@ -1016,6 +1049,14 @@ const GestionarCurso = () => {
             </div>
           </div>
           {(error || bankError) && <div className="error-banner">{error || bankError}</div>}
+          <div style={{ marginTop: 12 }}>
+           <button
+             className="btn info"
+             onClick={() => { setReportCtx({ scope: "curso", node: null }); setShowReportModal(true); }}
+           >
+             <FileBarChart2 className="w-4 h-4" /> Reporte
+           </button>
+         </div>
         </div>
 
         {/* Bank bar (sticky) */}
@@ -1245,6 +1286,14 @@ const GestionarCurso = () => {
 
 
         {/* Modales de preguntas */}
+      <CourseReportModal
+        isOpen={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        courseId={courseId}
+        course={course}
+        node={reportCtx.node}
+        structure={structure}
+      />
         <ActivityQuestionsModal
           isOpen={showBankQuestionsModal}
           onClose={() => { setShowBankQuestionsModal(false); setSelectedBankQuestion(null) }}
@@ -1583,6 +1632,13 @@ const GestionarCurso = () => {
           <button onClick={() => setShowPreviewModal(true)} className="preview-button" disabled={structure.length === 0}>
             <Eye className="w-4 h-4" /> Vista Previa
           </button>
+          <button
+           onClick={openCourseReport}
+           className="add-level-button"
+           title="Reportes del curso"
+         >
+           <FileBarChart2 className="w-4 h-4" /> Reporte
+         </button>
           <button onClick={() => handleAdd("nivel")} className="add-level-button">
             <Plus className="w-4 h-4" /> Agregar Nivel
           </button>
@@ -1677,11 +1733,20 @@ const GestionarCurso = () => {
             /* 🆕 props de navegación al padre */
             parentNode={parentNode}
             onGoToParent={() => parentId && setSelectedId(parentId)}
+            onOpenReport={openNodeReport}
           />
         </div>
       </div>
 
       {/* Modales */}
+      <CourseReportModal
+        isOpen={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        courseId={courseId}
+        course={course}
+        node={reportCtx.node}
+        structure={structure}
+      />
       <StructureFormModal
         isOpen={showAddModal || showEditModal}
         onClose={() => { setShowAddModal(false); setShowEditModal(false); resetForm() }}
@@ -1748,6 +1813,7 @@ const GestionarCurso = () => {
         course={course}
         structure={structure}
       />
+
 
       {/* Estilos (igual que tu versión previa) */}
       <style>{`
