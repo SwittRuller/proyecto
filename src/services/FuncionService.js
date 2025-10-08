@@ -1423,6 +1423,65 @@ export const funcionService = {
   async getTeacherReport(usuarioId) {
     return authenticatedRequest(`/api/reports/teachers/${usuarioId}`);
   },
+  async getCoinsByCourse(cursoId) {
+    return authenticatedRequest(`/api/reports/coins/course/${encodeURIComponent(cursoId)}`);
+  },
+  async getCoinsByStudent(usuarioId) {
+    return authenticatedRequest(`/api/reports/coins/student/${encodeURIComponent(usuarioId)}`);
+  },
+  async getStreaksByCourse(cursoId) {
+    return authenticatedRequest(`/api/reports/streaks/course/${encodeURIComponent(cursoId)}`);
+  },
+  async getStreaksByStudent(usuarioId) {
+    return authenticatedRequest(`/api/reports/streaks/student/${encodeURIComponent(usuarioId)}`);
+  },
+  async getExamSchedulesReport({ curso_id = '', from = '', to = '' } = {}) {
+    const qs = new URLSearchParams();
+    if (curso_id) qs.set('curso_id', String(curso_id));
+    if (from) qs.set('from', String(from));
+    if (to) qs.set('to', String(to));
+    const url = `/api/reports/exams/schedules${qs.toString() ? `?${qs.toString()}` : ''}`;
+    return authenticatedRequest(url);
+  },
+  async getExamCodes({ curso_id = '', from = '', to = '' } = {}) {
+    const qs = new URLSearchParams();
+    if (curso_id) qs.set('curso_id', String(curso_id));
+    if (from) qs.set('from', String(from));
+    if (to) qs.set('to', String(to));
+    const url = `/api/reports/exams/codes${qs.toString() ? `?${qs.toString()}` : ''}`;
+    return authenticatedRequest(url);
+  },
+  async getFunnelsCourses({ curso_id = '', from = '', to = '' } = {}) {
+    const qs = new URLSearchParams();
+    if (curso_id) qs.set('curso_id', String(curso_id));
+    if (from) qs.set('from', String(from));
+    if (to) qs.set('to', String(to));
+    const url = `/api/reports/funnels/courses${qs.toString() ? `?${qs.toString()}` : ''}`;
+    return authenticatedRequest(url);
+  },
+  async getProgressMap(cursoId) {
+    return authenticatedRequest(`/api/reports/progressmap/course/${encodeURIComponent(cursoId)}`);
+  },
+  async getBottlenecks(cursoId, { limit = 25 } = {}) {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    return authenticatedRequest(`/api/reports/bottlenecks/course/${encodeURIComponent(cursoId)}?${qs.toString()}`);
+  },
+  async getQuestionBankHealth(cursoId) {
+    return authenticatedRequest(`/api/reports/questionbank/course/${encodeURIComponent(cursoId)}`);
+  },
+  async getBlueprintCoverage(cursoId, { test_id = '' } = {}) {
+    const qs = new URLSearchParams();
+    if (test_id) qs.set('test_id', String(test_id));
+    const url = `/api/reports/blueprint/course/${encodeURIComponent(cursoId)}${qs.toString() ? `?${qs.toString()}` : ''}`;
+    return authenticatedRequest(url);
+  },
+  async getWildcardsCourse(cursoId) {
+    return authenticatedRequest(`/api/reports/wildcards/course/${encodeURIComponent(cursoId)}`);
+  },
+  async getWildcardsStudent(usuarioId) {
+    return authenticatedRequest(`/api/reports/wildcards/student/${encodeURIComponent(usuarioId)}`);
+  },
+
   // === HELPERS DE BÚSQUEDA RÁPIDA (redirigen a lookups nuevos) ================
   async searchStudents(term, { limit = 10 } = {}) {
     const res = await this.quickSearchStudents({ page: 1, limit, search: term }).catch(() => ({ items: [] }));
