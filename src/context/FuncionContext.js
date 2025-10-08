@@ -1085,9 +1085,48 @@ export const FuncionProvider = ({ children }) => {
     return res;
   }, [refreshUTMCoins]);
 
+  // ===========================================================
+  // ===============  ADMIN TIENDA (wrappers)  =================
+  // ===========================================================
+  const adminListStoreItems = useCallback(async ({
+    page = 1, limit = 20, search = "", category = "", sort = "popular", activo = ""
+  } = {}) => {
+    return await funcionService.adminListStoreItems({ page, limit, search, category, sort, activo });
+  }, []);
+
+  const adminCreateStoreItem = useCallback(async (payload) => {
+    // payload: { nombre, descripcion, categoria, precio_coins, activo, stock_infinito, stock_actual, imagen_url, badge, limit_per_user }
+    return await funcionService.adminCreateStoreItem(payload);
+  }, []);
+
+  const adminUpdateStoreItem = useCallback(async (itemId, payload) => {
+    return await funcionService.adminUpdateStoreItem(itemId, payload);
+  }, []);
+
+  const adminDeleteStoreItem = useCallback(async (itemId) => {
+    return await funcionService.adminDeleteStoreItem(itemId);
+  }, []);
+
+  const adminRestockItem = useCallback(async (itemId, { delta }) => {
+    // delta puede ser positivo (sumar) o negativo (restar)
+    return await funcionService.adminRestockItem(itemId, { delta });
+  }, []);
+
+  const adminToggleItemActive = useCallback(async (itemId, active) => {
+    return await funcionService.adminToggleItemActive(itemId, active);
+  }, []);
+  // ===========================================================
+
 
   return (
     <FuncionContext.Provider value={{
+      // ===== TIENDA (admin) =====
+      adminListStoreItems,
+      adminCreateStoreItem,
+      adminUpdateStoreItem,
+      adminDeleteStoreItem,
+      adminRestockItem,
+      adminToggleItemActive,
       // ===== TIENDA =====
       useComodin,
       getComodinesState,

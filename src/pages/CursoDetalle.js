@@ -184,7 +184,6 @@ const CursoDetalle = () => {
           <div className="inner-disk" />
           {/* Icono */}
           <div className="component-icon" style={{ color: t.color }}>
-            {completed ? <Trophy className="w-5 h-5" /> : getIcon(component.tipo)}
           </div>
           {/* Porcentaje centrado */}
           <div className="center-percent" style={{ color: COLOR }}>{progress}%</div>

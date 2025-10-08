@@ -47,6 +47,7 @@ const AdminEstudiantes = lazy(() => import("./pages/admin/AdminEstudiantes"));
 const AdminReportes = lazy(() => import("./pages/admin/AdminReportes"));
 const AdminConfiguracion = lazy(() => import("./pages/admin/AdminConfiguracion"));
 const AdminExamenes = lazy(() => import("./pages/admin/AdminExamenes"));
+const AdminTienda = lazy(() => import("./pages/admin/AdminTienda"));
 
 /**
  * ExamGate:
@@ -276,6 +277,7 @@ const App = () => {
                       <Route path="reportes" element={<AdminReportes />} />
                       <Route path="configuracion" element={<AdminConfiguracion />} />
                       <Route path="examenes" element={<AdminExamenes />} />
+                       <Route path="tienda" element={<AdminTienda />} />
                     </Route>
 
                     {/* 404 */}

@@ -18,9 +18,8 @@ const fmtDate = (d) => {
 };
 
 /** Bloque compacto que resuelve estado de examen por curso (estudiante) */
-/** Bloque compacto que resuelve estado de examen por curso (estudiante) */
-function ExamQuickAction({ course }) {
-  const { fetchMyExamBookings, getCourseProgress, progressLoading } = useFuncion();
+function ExamQuickAction({ course, examApi }) {
+  const { fetchMyExamBookings, getCourseProgress, progressLoading } = examApi; // ← ahora por props
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -32,20 +31,14 @@ function ExamQuickAction({ course }) {
   const minRaw = Number(course?.minExamPercentage);
   const min = Number.isFinite(minRaw) ? minRaw : 100;
 
-  // Solo usar progreso cuando ya no está cargando
   const localProgress = Number(getCourseProgress?.(course.id) || 0);
 
-  // Completado:
-  // - curso examen_solo  → true
-  // - enrollmentStatus 'completado' → true
-  // - si hay nota_final, comparar con min; si no, usar progreso >= min
   const completed = isExamOnly
     || course?.enrollmentStatus === 'completado'
     || (course?.finalGrade != null
       ? Number(course.finalGrade) >= min
       : localProgress >= min);
 
-  // Traer mis agendamientos
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -71,12 +64,9 @@ function ExamQuickAction({ course }) {
 
   const loadingAll = progressLoading || loadingBook;
 
-  // --- Skeleton compacto para mantener el layout estable ---
   if (loadingAll) {
     return (
-      <div style={{
-        marginTop: 10, border: "1px dashed #e5e7eb", borderRadius: 12, padding: 10, background: "#fff"
-      }}>
+      <div style={{ marginTop: 10, border: "1px dashed #e5e7eb", borderRadius: 12, padding: 10, background: "#fff" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span role="img" aria-label="exam">📝</span><span>Examen</span>
@@ -92,23 +82,11 @@ function ExamQuickAction({ course }) {
     );
   }
 
-  // Si no hay booking y no está completado → no mostrar bloque
   if (!book && !completed) return null;
 
   return (
-    <div style={{
-      marginTop: 10,
-      border: "1px dashed #e5e7eb",
-      borderRadius: 12,
-      padding: 10,
-      background: "#fff"
-    }}>
-      <div style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 8
-      }}>
+    <div style={{ marginTop: 10, border: "1px dashed #e5e7eb", borderRadius: 12, padding: 10, background: "#fff" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
           <span role="img" aria-label="exam">📝</span>
           <span>Examen</span>
@@ -120,19 +98,14 @@ function ExamQuickAction({ course }) {
           )}
         </div>
 
-        {/* CTA compacta usando SIEMPRE /curso/:code/examen */}
         {err ? (
           <span style={{ color: "#b91c1c", fontWeight: 600 }}>Error: {err}</span>
         ) : book ? (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{
-              padding: "4px 10px", borderRadius: 999,
-              background: "#ecfdf5", color: "#065f46", fontWeight: 700
-            }}>Agendado</span>
-            <button
-              className="enroll-btn student-btn"
-              onClick={() => navigate(`/curso/${course.code}/examen`)}
-            >
+            <span style={{ padding: "4px 10px", borderRadius: 999, background: "#ecfdf5", color: "#065f46", fontWeight: 700 }}>
+              Agendado
+            </span>
+            <button className="enroll-btn student-btn" onClick={() => navigate(`/curso/${course.code}/examen`)}>
               Ir al examen
             </button>
           </div>
@@ -147,11 +120,8 @@ function ExamQuickAction({ course }) {
         )}
       </div>
 
-      {/* Fecha/hora discreta en una línea aparte */}
       {book && (
-        <div style={{
-          marginTop: 6, textAlign: "right", fontSize: 12, color: "#9ca3af", lineHeight: 1.2
-        }}>
+        <div style={{ marginTop: 6, textAlign: "right", fontSize: 12, color: "#9ca3af", lineHeight: 1.2 }}>
           <span>📅 {fmtDate(book.fecha_examen)} · ⏰ {fmtTime(book.hora_inicio)}–{fmtTime(book.hora_fin)}</span>
           {book?.is_virtual != null && <span> · {book.is_virtual ? 'Virtual' : 'Presencial'}</span>}
         </div>
@@ -160,15 +130,15 @@ function ExamQuickAction({ course }) {
   );
 }
 
-
 const CourseList = () => {
   const {
     fetchCourses,
     fetchStudentCourses,
     fetchTeacherCourses,
-    // añadimos para el apartado de examen
+    // para examen:
     fetchMyExamBookings,
     getCourseProgress,
+    progressLoading,        // ← asegúrate de exponerlo en tu FuncionContext
   } = useFuncion();
 
   const { currentRole, user } = useAuth();
@@ -219,53 +189,55 @@ const CourseList = () => {
 
       const transformedCourses = data.map((course) => {
         const courseData = course.curso || course;
-        // añadimos tipo para detectar examen_solo
-        const tipo = courseData.tipo || courseData.tipo_curso || null;
 
         const baseData = {
           id: courseData.id,
           title: courseData.nombre,
           description: courseData.descripcion,
           code: courseData.codigo_curso,
-          minExamPercentage: parseFloat(courseData.porcentaje_minimo_examen ?? courseData.porcentaje_minimo_aprobacion ?? 100),
+          minExamPercentage: parseFloat(
+            courseData.porcentaje_minimo_examen ?? courseData.porcentaje_minimo_aprobacion ?? 100
+          ),
           active: courseData.activo,
-          createdBy: courseData.creado_por,
+          createdById: courseData.creado_por_id,
+          createdByName: courseData.creado_por_nombre, // ← nombre real
           createdAt: courseData.fecha_creacion,
           updatedAt: courseData.fecha_actualizacion,
           category: 'Curso',
           image: `https://i.postimg.cc/FKxNvvRd/cursos-online-gratuitos-seguridad-inform-tica.jpg`,
           featured: courseData.id % 5 === 0,
-          tipo, // <— importante para el examen
+          tipo: courseData.tipo, // 'regular' | 'examen_solo' | 'banco_global'
+          totalStudents: Number(courseData.total_estudiantes ?? 0), // ← reales
+          totalTeachers: Number(courseData.total_docentes ?? 0),    // ← reales
         };
 
         if (isAdmin) {
-          return {
-            ...baseData,
-            totalStudents: Math.floor(Math.random() * 200) + 20,
-            totalTeachers: Math.floor(Math.random() * 3) + 1,
-            averageGrade: (Math.random() * 20 + 75).toFixed(1),
-          };
+          return baseData; // ya trae totales reales
         } else if (isTeacher) {
           return {
             ...baseData,
-            myStudents: Math.floor(Math.random() * 50) + 5,
+            // si quieres traer tipo_asignacion/fecha_asignacion reales,
+            // deberías poblarlos en el endpoint específico de "mis cursos como docente".
             assignmentType: course.tipo_asignacion || 'titular',
             assignmentDate: course.fecha_asignacion,
-            averageGrade: (Math.random() * 20 + 75).toFixed(1),
             isActive: course.activo !== undefined ? course.activo : true,
+            averageGrade: null, // opcional si no tienes métrica real
           };
         } else if (isStudent) {
           return {
             ...baseData,
             enrollmentStatus: course.estado || 'inscrito',
             finalGrade: course.nota_final ? parseFloat(course.nota_final) : null,
-            enrollmentDate: course.fecha_inscripcion ? new Date(course.fecha_inscripcion) : new Date(),
-            statusDate: course.fecha_estado ? new Date(course.fecha_estado) : new Date(),
-            progress: course.nota_final ? Math.min(100, parseFloat(course.nota_final)) : Math.floor(Math.random() * 100),
+            enrollmentDate: course.fecha_inscripcion ? new Date(course.fecha_inscripcion) : null,
+            statusDate: course.fecha_estado ? new Date(course.fecha_estado) : null,
+            progress: course.nota_final
+              ? Math.min(100, parseFloat(course.nota_final))
+              : (course.progreso ?? Math.floor(Math.random() * 100)) // si tienes progreso real, úsalo
           };
         }
         return baseData;
       });
+
 
       setAllCourses(transformedCourses);
     } catch (err) {
@@ -429,14 +401,20 @@ const CourseList = () => {
                   {currentRole === 'administrador' && (
                     <>
                       <div className="course-details">
-                        <div className="detail-item"><span className="detail-label">Porcentaje mínimo:</span><span className="detail-value">{course.minExamPercentage}%</span></div>
-                        <div className="detail-item"><span className="detail-label">Creado por:</span><span className="detail-value">Usuario {course.createdBy}</span></div>
+                        <div className="detail-item">
+                          <span className="detail-label">Porcentaje mínimo:</span>
+                          <span className="detail-value">{course.minExamPercentage}%</span>
+                        </div>
+                        <div className="detail-item">
+                          <span className="detail-label">Creado por:</span>
+                          <span className="detail-value">{course.createdByName}</span> {/* ← nombre */}
+                        </div>
                       </div>
 
                       <div className="course-stats">
                         <div className="stat"><span className="icon">👥</span><span>{course.totalStudents} estudiantes</span></div>
                         <div className="stat"><span className="icon">👨‍🏫</span><span>{course.totalTeachers} docentes</span></div>
-                        <div className="stat"><span className="icon">📊</span><span>{course.averageGrade}% promedio</span></div>
+                        {/* <div className="stat"><span className="icon">📊</span><span>{course.averageGrade ?? '—'}% promedio</span></div> */}
                       </div>
 
                       <div className="course-footer">
@@ -503,7 +481,10 @@ const CourseList = () => {
                       </div>
 
                       {/* 🔹 Apartado de Examen (nuevo) */}
-                      <ExamQuickAction course={course} />
+                      <ExamQuickAction
+                        course={course}
+                        examApi={{ fetchMyExamBookings, getCourseProgress, progressLoading }} // ← pasa todo
+                      />
 
                       <div className="course-footer" style={{ marginTop: 10 }}>
                         <div className="course-status">

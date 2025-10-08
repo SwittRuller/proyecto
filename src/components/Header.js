@@ -112,6 +112,7 @@ const Header = () => {
     { path: '/admin/docentes', icon: '👨‍🏫', label: 'Gestionar Docentes' },
     { path: '/admin/examenes', icon: '📄', label: 'Gestionar Examenes/Tests' },
     { path: '/admin/estudiantes', icon: '🎓', label: 'Gestionar Estudiantes' },
+    { path: '/admin/tienda', icon: '🏪', label: 'Gestionar Tienda' },
     { divider: true },
     { path: '/admin/reportes', icon: '📈', label: 'Reportes' },
     { path: '/admin/configuracion', icon: '⚙️', label: 'Configuración' }
