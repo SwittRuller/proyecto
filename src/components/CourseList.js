@@ -105,14 +105,17 @@ function ExamQuickAction({ course, examApi }) {
             <span className="pill-ok">
               Agendado
             </span>
-            <button className="enroll-btn student-btn" onClick={() => navigate(`/curso/${course.code}/examen`)}>
-              Ir al examen
-            </button>
+            <button
+            className="enroll-btn student-btn"
+            onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}/examen`); }}
+          >
+            Ir al examen
+          </button>
           </div>
         ) : (
           <button
             className="enroll-btn student-btn"
-            onClick={() => navigate(`/curso/${course.code}/examen`)}
+            onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}/examen`); }}
             title="Agendar examen"
           >
             Agendar examen
@@ -307,6 +310,7 @@ const CourseList = () => {
     );
   }
 
+
   return (
     <div className="courses-container">
       {/* === CABECERA COMBINADA: título + subtítulo + buscador en una sola barra === */}
@@ -383,7 +387,16 @@ const CourseList = () => {
             return (
               <div
                 key={course.id}
-                className={`course-card course-row ${course.featured ? 'featured' : ''} ${!course.active ? 'inactive' : ''} ${studentStatus ? 'enrolled' : ''}`}
+                className={`course-card course-row ${course.featured ? 'featured' : ''} ${!course.active ? 'inactive' : ''} ${studentStatus ? 'enrolled' : ''} ${isStudent ? 'clickable' : ''}`}
+                role={isStudent ? 'button' : undefined}
+                tabIndex={isStudent ? 0 : undefined}
+                onClick={isStudent ? () => navigate(`/curso/${course.code}`) : undefined}
+                onKeyDown={isStudent ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/curso/${course.code}`);
+                  }
+                } : undefined}
               >
                 {course.featured && <div className="featured-badge">Destacado</div>}
                 {!course.active && <div className="inactive-badge">Inactivo</div>}
@@ -448,8 +461,10 @@ const CourseList = () => {
                   {/* ESTUDIANTE */}
                   {currentRole === 'estudiante' && (
                     <>
-                      <div className="student-info">
-                        <div className="enrollment-details">
+                      <div className="student-info" 
+                       >
+                        
+                        <div className="enrollment-details" >
                           {/* <div className="detail-item"><span className="detail-label">Estado:</span><span className={`detail-value status-${studentStatus.color}`}>{studentStatus.text}</span></div> */}
                           <div className="detail-item"><span className="detail-label">Fecha de inscripción:</span><span className="detail-value">{course.enrollmentDate ? course.enrollmentDate.toLocaleDateString() : 'No disponible'}</span></div>
                         </div>
@@ -539,7 +554,7 @@ const CourseList = () => {
                         <div className="stat"><span className="icon">🎯</span><span>{course.minExamPercentage}% mínimo</span></div>
                         <button
                           className="enroll-btn student-btn"
-                          onClick={() => navigate(`/curso/${course.code}`)}
+                          onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}`); }}
                           disabled={course.enrollmentStatus === 'completado' || course.enrollmentStatus === 'retirado'}
                         >
                           {course.enrollmentStatus === 'activo' ? 'Continuar'

@@ -1,6 +1,6 @@
 /* Container principal */
 .courses-container {
-  max-width: 1400px;
+  max-width: 2000px;
   margin: 0 auto;
   padding: 0 20px;
   background: transparent;
@@ -1649,3 +1649,16 @@
   font-weight: 700;
   /* NO tocamos background/border/color: usa los que ya tenías (.status-badge.green/.blue/...) */
 }
+/* El cursor indica que la tarjeta es clicable */
+.course-card.clickable { cursor: pointer; }
+.course-card.clickable:focus-visible {
+  outline: 2px solid var(--primary, #3b82f6);
+  outline-offset: 2px;
+  border-radius: 12px; /* si tu card tiene bordes redondeados */
+}
+
+/* En elementos interactivos, el cursor vuelve a normal */
+.course-card a,
+.course-card button,
+.course-card [role="button"],
+.course-card .no-card-nav { cursor: auto; }
