@@ -19,7 +19,7 @@ const fmtDate = (d) => {
 
 /** Bloque compacto que resuelve estado de examen por curso (estudiante) */
 function ExamQuickAction({ course, examApi }) {
-  const { fetchMyExamBookings, getCourseProgress, progressLoading } = examApi; // ← ahora por props
+  const { fetchMyExamBookings, getCourseProgress, progressLoading } = examApi;
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -66,7 +66,7 @@ function ExamQuickAction({ course, examApi }) {
 
   if (loadingAll) {
     return (
-      <div style={{ marginTop: 10, border: "1px dashed #e5e7eb", borderRadius: 12, padding: 10, background: "#fff" }}>
+      <div  style={{ marginTop: 10, border: "1px dashed #e5e7eb", borderRadius: 12, padding: 10, background: "#fff" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span role="img" aria-label="exam">📝</span><span>Examen</span>
@@ -102,17 +102,20 @@ function ExamQuickAction({ course, examApi }) {
           <span style={{ color: "#b91c1c", fontWeight: 600 }}>Error: {err}</span>
         ) : book ? (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ padding: "4px 10px", borderRadius: 999, background: "#ecfdf5", color: "#065f46", fontWeight: 700 }}>
+            <span className="pill-ok">
               Agendado
             </span>
-            <button className="enroll-btn student-btn" onClick={() => navigate(`/curso/${course.code}/examen`)}>
-              Ir al examen
-            </button>
+            <button
+            className="enroll-btn student-btn"
+            onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}/examen`); }}
+          >
+            Ir al examen
+          </button>
           </div>
         ) : (
           <button
             className="enroll-btn student-btn"
-            onClick={() => navigate(`/curso/${course.code}/examen`)}
+            onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}/examen`); }}
             title="Agendar examen"
           >
             Agendar examen
@@ -129,24 +132,50 @@ function ExamQuickAction({ course, examApi }) {
     </div>
   );
 }
+// === Helpers para progreso circular (mismos criterios que CursoDetalle) ===
+const toNumber = (v, d = 0) => {
+  const n = typeof v === "string" ? parseFloat(v) : Number(v);
+  return Number.isFinite(n) ? n : d;
+};
+const getProgressColor = (pRaw) => {
+  const p = toNumber(pRaw, 0);
+  return p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6";
+};
+const Ring = ({ size = 76, stroke = 8, value = 0, track = "#e9ecef", color }) => {
+  const val = toNumber(value, 0);
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${val}%`}>
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+      <circle
+        cx={size/2} cy={size/2} r={r} fill="none" stroke={color}
+        strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={c * (1 - val/100)}
+        transform={`rotate(-90 ${size/2} ${size/2})`}
+        style={{ transition: "stroke-dashoffset .45s ease" }}
+      />
+    </svg>
+  );
+};
+
 
 const CourseList = () => {
   const {
     fetchCourses,
     fetchStudentCourses,
     fetchTeacherCourses,
-    // para examen:
+    // examen:
     fetchMyExamBookings,
     getCourseProgress,
-    progressLoading,        // ← asegúrate de exponerlo en tu FuncionContext
+    progressLoading,
   } = useFuncion();
 
-  const { currentRole, user } = useAuth();
+  const { currentRole } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const navigate = useNavigate();
 
-  // Estados búsqueda/paginación
+  // búsqueda/paginación
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -156,17 +185,6 @@ const CourseList = () => {
   const isAdmin = currentRole === 'administrador';
   const isTeacher = currentRole === 'docente';
   const isStudent = currentRole === 'estudiante';
-
-  const getStudentStatus = (estado) => {
-    const statusMap = {
-      'inscrito': { text: 'Inscrito', color: 'blue' },
-      'activo': { text: 'Activo', color: 'green' },
-      'completado': { text: 'Completado', color: 'success' },
-      'retirado': { text: 'Retirado', color: 'red' },
-      'suspendido': { text: 'Suspendido', color: 'orange' }
-    };
-    return statusMap[estado] || { text: 'Desconocido', color: 'gray' };
-  };
 
   const getCourses = useCallback(async (page = 1) => {
     try {
@@ -183,13 +201,11 @@ const CourseList = () => {
       } else if (isStudent) {
         data = await fetchStudentCourses({ page, limit: coursesPerPage });
       } else {
-        console.warn('⚠️ Rol no reconocido, usando vista de estudiante por defecto');
         data = await fetchStudentCourses({ page, limit: coursesPerPage });
       }
 
       const transformedCourses = data.map((course) => {
         const courseData = course.curso || course;
-
         const baseData = {
           id: courseData.id,
           title: courseData.nombre,
@@ -200,28 +216,26 @@ const CourseList = () => {
           ),
           active: courseData.activo,
           createdById: courseData.creado_por_id,
-          createdByName: courseData.creado_por_nombre, // ← nombre real
+          createdByName: courseData.creado_por_nombre,
           createdAt: courseData.fecha_creacion,
           updatedAt: courseData.fecha_actualizacion,
           category: 'Curso',
           image: `https://i.postimg.cc/FKxNvvRd/cursos-online-gratuitos-seguridad-inform-tica.jpg`,
           featured: courseData.id % 5 === 0,
           tipo: courseData.tipo, // 'regular' | 'examen_solo' | 'banco_global'
-          totalStudents: Number(courseData.total_estudiantes ?? 0), // ← reales
-          totalTeachers: Number(courseData.total_docentes ?? 0),    // ← reales
+          totalStudents: Number(courseData.total_estudiantes ?? 0),
+          totalTeachers: Number(courseData.total_docentes ?? 0),
         };
 
         if (isAdmin) {
-          return baseData; // ya trae totales reales
+          return baseData;
         } else if (isTeacher) {
           return {
             ...baseData,
-            // si quieres traer tipo_asignacion/fecha_asignacion reales,
-            // deberías poblarlos en el endpoint específico de "mis cursos como docente".
             assignmentType: course.tipo_asignacion || 'titular',
             assignmentDate: course.fecha_asignacion,
             isActive: course.activo !== undefined ? course.activo : true,
-            averageGrade: null, // opcional si no tienes métrica real
+            averageGrade: null,
           };
         } else if (isStudent) {
           return {
@@ -232,29 +246,19 @@ const CourseList = () => {
             statusDate: course.fecha_estado ? new Date(course.fecha_estado) : null,
             progress: course.nota_final
               ? Math.min(100, parseFloat(course.nota_final))
-              : (course.progreso ?? Math.floor(Math.random() * 100)) // si tienes progreso real, úsalo
+              : (course.progreso ?? Math.floor(Math.random() * 100))
           };
         }
         return baseData;
       });
 
-
       setAllCourses(transformedCourses);
     } catch (err) {
-      console.error('Error fetching courses:', err);
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [
-    isAdmin,
-    isTeacher,
-    isStudent,
-    coursesPerPage,
-    fetchCourses,
-    fetchTeacherCourses,
-    fetchStudentCourses
-  ]);
+  }, [isAdmin, isTeacher, isStudent, coursesPerPage, fetchCourses, fetchTeacherCourses, fetchStudentCourses]);
 
   useEffect(() => { getCourses(currentPage); }, [currentRole, currentPage, getCourses]);
 
@@ -306,21 +310,23 @@ const CourseList = () => {
     );
   }
 
+
   return (
     <div className="courses-container">
-      <div className="page-header">
-        <h1 className="page-title">
-          {currentRole === 'administrador' ? 'Gestión de Cursos' : currentRole === 'docente' ? 'Mis Cursos' : 'Mis Cursos'}
-        </h1>
-        <p className="page-subtitle">
-          {currentRole === 'administrador' ? 'Administra todos los cursos de la plataforma'
-            : currentRole === 'docente' ? 'Gestiona tus cursos asignados'
-              : 'Accede a tus cursos y revisa tu progreso'}
-        </p>
-      </div>
+      {/* === CABECERA COMBINADA: título + subtítulo + buscador en una sola barra === */}
+      <div className="header-combo">
+        <div className="hc-left">
+          <h1 className="page-title">
+            {currentRole === 'administrador' ? 'Gestión de Cursos' : currentRole === 'docente' ? 'Mis Cursos' : 'Mis Cursos'}
+          </h1>
+          <p className="page-subtitle">
+            {currentRole === 'administrador' ? 'Administra todos los cursos de la plataforma'
+              : currentRole === 'docente' ? 'Gestiona tus cursos asignados'
+                : 'Accede a tus cursos y revisa tu progreso'}
+          </p>
+        </div>
 
-      <div className="toolbar">
-        <div className="search-container">
+        <div className="hc-right">
           <div className="search-wrapper">
             <span className="search-icon">🔍</span>
             <input
@@ -334,6 +340,7 @@ const CourseList = () => {
         </div>
       </div>
 
+      {/* Estadísticas (igual que antes) */}
       {((currentRole === 'administrador') || (currentRole === 'docente')) && allCourses.length > 0 && (
         <div className="stats-bar">
           {currentRole === 'administrador' && (
@@ -353,7 +360,8 @@ const CourseList = () => {
         </div>
       )}
 
-      <div className={`courses-grid ${paginatedCourses.length === 1 ? 'single' : ''}`}>
+      {/* === LISTA HORIZONTAL DE CURSOS === */}
+      <div className="courses-list">
         {paginatedCourses.length === 0 ? (
           <div className="no-results">
             <div className="no-results-icon">📚</div>
@@ -367,8 +375,8 @@ const CourseList = () => {
           </div>
         ) : (
           paginatedCourses.map((course) => {
-            const isStudent = currentRole === 'estudiante';
-            const studentStatus = isStudent ? ({
+            const isStudentView = currentRole === 'estudiante';
+            const studentStatus = isStudentView ? ({
               'inscrito': { text: 'Inscrito', color: 'blue' },
               'activo': { text: 'Activo', color: 'green' },
               'completado': { text: 'Completado', color: 'success' },
@@ -376,28 +384,44 @@ const CourseList = () => {
               'suspendido': { text: 'Suspendido', color: 'orange' }
             }[course.enrollmentStatus] || { text: 'Desconocido', color: 'gray' }) : null;
 
-            const newLocal = course.enrollmentStatus === 'completado' || course.enrollmentStatus === 'retirado';
-
             return (
-              <div key={course.id} className={`course-card ${course.featured ? 'featured' : ''} ${!course.active ? 'inactive' : ''} ${studentStatus ? 'enrolled' : ''}`}>
+              <div
+                key={course.id}
+                className={`course-card course-row ${course.featured ? 'featured' : ''} ${!course.active ? 'inactive' : ''} ${studentStatus ? 'enrolled' : ''} ${isStudent ? 'clickable' : ''}`}
+                role={isStudent ? 'button' : undefined}
+                tabIndex={isStudent ? 0 : undefined}
+                onClick={isStudent ? () => navigate(`/curso/${course.code}`) : undefined}
+                onKeyDown={isStudent ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/curso/${course.code}`);
+                  }
+                } : undefined}
+              >
                 {course.featured && <div className="featured-badge">Destacado</div>}
                 {!course.active && <div className="inactive-badge">Inactivo</div>}
-                {studentStatus && <div className={`status-badge ${studentStatus.color}`}>{studentStatus.text}</div>}
+                
 
-                <div className="course-image">
-                  <img src={course.image} alt={course.title} />
-                  <div className="course-overlay"></div>
+                {/* Media/Imagen */}
+                <div className="cr-media">
+                  <div className="course-image">
+                    <img src={course.image} alt={course.title} />
+                    <div className="course-overlay" />
+                  </div>
                 </div>
 
-                <div className="course-content">
+                {/* Contenido principal */}
+                <div className="course-content cr-main">
                   <div className="course-meta">
-                    <span className="course-code">{course.code}</span>
+                    <h3 className="course-title">{course.title} <span className="course-code">{course.code}</span> </h3>
+                    
+                    {/* espacio para tags o mini-kpis si quisieras */}
                   </div>
 
-                  <h3 className="course-title">{course.title}</h3>
+                  
                   <p className="course-description">{course.description}</p>
 
-                  {/* Admin */}
+                  {/* ADMIN */}
                   {currentRole === 'administrador' && (
                     <>
                       <div className="course-details">
@@ -407,29 +431,18 @@ const CourseList = () => {
                         </div>
                         <div className="detail-item">
                           <span className="detail-label">Creado por:</span>
-                          <span className="detail-value">{course.createdByName}</span> {/* ← nombre */}
+                          <span className="detail-value">{course.createdByName}</span>
                         </div>
                       </div>
 
                       <div className="course-stats">
                         <div className="stat"><span className="icon">👥</span><span>{course.totalStudents} estudiantes</span></div>
                         <div className="stat"><span className="icon">👨‍🏫</span><span>{course.totalTeachers} docentes</span></div>
-                        {/* <div className="stat"><span className="icon">📊</span><span>{course.averageGrade ?? '—'}% promedio</span></div> */}
-                      </div>
-
-                      <div className="course-footer">
-                        <div className="course-status">
-                          <span className={`status-indicator ${course.active ? 'active' : 'inactive'}`}>{course.active ? 'ACTIVO' : 'INACTIVO'}</span>
-                        </div>
-                        <div className="course-actions">
-                          <button className="enroll-btn admin-btn" onClick={() => navigate(`/curso/${course.code}`)}>Visualizar</button>
-                          <Link to="/admin"><button className="enroll-btn admin-btn">Configurar</button></Link>
-                        </div>
                       </div>
                     </>
                   )}
 
-                  {/* Docente */}
+                  {/* DOCENTE */}
                   {currentRole === 'docente' && (
                     <>
                       <div className="course-details">
@@ -439,30 +452,27 @@ const CourseList = () => {
 
                       <div className="course-stats">
                         <div className="stat"><span className="icon">👥</span><span>{course.myStudents} estudiantes</span></div>
-                        <div className="stat"><span className="icon">📊</span><span>{course.averageGrade}% promedio</span></div>
+                        <div className="stat"><span className="icon">📊</span><span>{course.averageGrade ?? '—'}% promedio</span></div>
                         <div className="stat"><span className="icon">🎓</span><span>{course.assignmentType}</span></div>
-                      </div>
-
-                      <div className="course-footer">
-                        <div className="course-status"><span className={`status-indicator ${course.active ? 'active' : 'inactive'}`}>{course.active ? 'Activo' : 'Inactivo'}</span></div>
-                        <button className="enroll-btn teacher-btn" disabled={!course.active}>{course.active ? 'Enseñar' : 'No Disponible'}</button>
                       </div>
                     </>
                   )}
 
-                  {/* Estudiante */}
+                  {/* ESTUDIANTE */}
                   {currentRole === 'estudiante' && (
                     <>
-                      <div className="student-info">
-                        <div className="enrollment-details">
-                          <div className="detail-item"><span className="detail-label">Estado:</span><span className={`detail-value status-${studentStatus.color}`}>{studentStatus.text}</span></div>
+                      <div className="student-info" 
+                       >
+                        
+                        <div className="enrollment-details" >
+                          {/* <div className="detail-item"><span className="detail-label">Estado:</span><span className={`detail-value status-${studentStatus.color}`}>{studentStatus.text}</span></div> */}
                           <div className="detail-item"><span className="detail-label">Fecha de inscripción:</span><span className="detail-value">{course.enrollmentDate ? course.enrollmentDate.toLocaleDateString() : 'No disponible'}</span></div>
                         </div>
 
                         {course.enrollmentStatus === 'activo' && (
                           <div className="student-progress">
                             <div className="progress-header"><span className="progress-label">Progreso del curso</span><span className="progress-percentage">{course.progress}%</span></div>
-                            <div className="progress-bar"><div className="progress-fill" style={{ width: `${course.progress}%` }}></div></div>
+                            <div className="progress-bar"><div className="progress-fill" style={{ width: `${course.progress}%` }} /></div>
                           </div>
                         )}
 
@@ -473,42 +483,95 @@ const CourseList = () => {
                           </div>
                         )}
                       </div>
+                      {studentStatus && (
+                        <div className="detail-item enroll-status-inline">
+                          {/* sin etiqueta “Estado:”, solo el pill con tus colores */}
+                          <span className={`status-badge ${studentStatus.color}`}>{studentStatus.text}</span>
+                        </div>
+                      )}
 
-                      <div className="course-stats">
-                        <div className="stat"><span className="icon">🎯</span><span>{course.minExamPercentage}% mínimo</span></div>
+                      {/* <div className="course-stats">
+                       
                         <div className="stat"><span className="icon">📅</span><span>{course.enrollmentDate ? course.enrollmentDate.toLocaleDateString() : 'Sin fecha'}</span></div>
                         <div className="stat"><span className="icon">📈</span><span>{course.finalGrade || course.progress || 0}% progreso</span></div>
-                      </div>
+                      </div> */}
 
-                      {/* 🔹 Apartado de Examen (nuevo) */}
+                      {/* Examen (igual) */}
                       <ExamQuickAction
                         course={course}
-                        examApi={{ fetchMyExamBookings, getCourseProgress, progressLoading }} // ← pasa todo
+                        examApi={{ fetchMyExamBookings, getCourseProgress, progressLoading }}
                       />
+                    </>
+                  )}
+                </div>
 
-                      <div className="course-footer" style={{ marginTop: 10 }}>
-                        <div className="course-status">
-                          <span className={`status-indicator ${course.enrollmentStatus}`}>{studentStatus.text}</span>
+                {/* Aside / Acciones (derecha) */}
+                <aside className="cr-aside">
+                  {/* ADMIN */}
+                  {currentRole === 'administrador' && (
+                    <>
+                      <div className="course-status">
+                        <span className={`status-indicator ${course.active ? 'active' : 'inactive'}`}>{course.active ? 'ACTIVO' : 'INACTIVO'}</span>
+                      </div>
+                      <div className="course-actions">
+                        <button className="enroll-btn admin-btn" onClick={() => navigate(`/curso/${course.code}`)}>Visualizar</button>
+                        <Link to="/admin"><button className="enroll-btn admin-btn">Configurar</button></Link>
+                      </div>
+                    </>
+                  )}
+
+                  {/* DOCENTE */}
+                  {currentRole === 'docente' && (
+                    <>
+                      <div className="course-status">
+                        <span className={`status-indicator ${course.active ? 'active' : 'inactive'}`}>{course.active ? 'Activo' : 'Inactivo'}</span>
+                      </div>
+                      <button className="enroll-btn teacher-btn" disabled={!course.active}>{course.active ? 'Enseñar' : 'No Disponible'}</button>
+                    </>
+                  )}
+
+                  {/* ESTUDIANTE */}
+                  {currentRole === 'estudiante' && (() => {
+                    const clamp = (n) => Math.max(0, Math.min(100, n));
+                    const realProgress = clamp(
+                      Number(
+                        (getCourseProgress?.(course.id)) ??
+                        (course.finalGrade ?? course.progress ?? 0)
+                      )
+                    );
+                    const color = getProgressColor(realProgress);
+
+                    return (
+                      <>
+                        {/* Indicador circular arriba del botón */}
+                        <div className="circle-progress">
+                          <div className="circle-wrap">
+                            <Ring size={90} stroke={10} value={realProgress} color={color} />
+                            <div className="circle-center" style={{ color }}>{realProgress}%</div>
+                          </div>
+                          <div className="circle-caption">Progreso</div>
                         </div>
+                        <div className="stat"><span className="icon">🎯</span><span>{course.minExamPercentage}% mínimo</span></div>
                         <button
                           className="enroll-btn student-btn"
-                          onClick={() => navigate(`/curso/${course.code}`)}
+                          onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}`); }}
                           disabled={course.enrollmentStatus === 'completado' || course.enrollmentStatus === 'retirado'}
                         >
                           {course.enrollmentStatus === 'activo' ? 'Continuar'
                             : course.enrollmentStatus === 'completado' ? 'Completado'
-                              : course.enrollmentStatus === 'retirado' ? 'Retirado' : 'Acceder'}
+                            : course.enrollmentStatus === 'retirado' ? 'Retirado' : 'Acceder'}
                         </button>
-                      </div>
-                    </>
-                  )}
-                </div>
+                      </>
+                    );
+                  })()}
+                </aside>
               </div>
             );
           })
         )}
       </div>
 
+      {/* Paginación (igual) */}
       {totalPages > 1 && (
         <div className="pagination">
           <button className="pagination-btn" onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))} disabled={currentPage === 1}>← Anterior</button>

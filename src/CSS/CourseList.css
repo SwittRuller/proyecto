@@ -1,6 +1,6 @@
 /* Container principal */
 .courses-container {
-  max-width: 1400px;
+  max-width: 2000px;
   margin: 0 auto;
   padding: 0 20px;
   background: transparent;
@@ -808,9 +808,9 @@
 
 .featured-badge {
   position: absolute;
-  top: 16px;
-  right: 16px;
-  background: linear-gradient(135deg, var(--amarillo-principal), var(--amarillo-oscuro));
+  top: 10px;
+  left: 10px;
+  background: #d48414e6;
   color: var(--texto-oscuro);
   padding: 6px 14px;
   border-radius: 20px;
@@ -1451,3 +1451,214 @@
     font-size: 1rem;
   }
 }
+/* === CABECERA COMBINADA (título + subtítulo + buscador) === */
+.header-combo{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  background:#fff;
+  border-radius:14px;
+  padding:16px 20px;
+  box-shadow:0 3px 14px var(--sombra-suave);
+  margin-bottom:16px;
+}
+.hc-left{display:flex; flex-direction:column; gap:6px; min-width:0;}
+.hc-left .page-title{margin:0;}
+.hc-left .page-subtitle{margin:0;}
+.hc-right{width:min(520px,44%);}
+.header-combo .search-wrapper{max-width:100%;}
+@media (max-width:900px){
+  .header-combo{flex-direction:column; align-items:stretch; gap:12px;}
+  .hc-right{width:100%;}
+}
+
+/* === LISTA HORIZONTAL DE CURSOS === */
+.courses-list{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); /* 2 columnas */
+  gap: 16px;                 /* separación entre tarjetas */
+  align-items: stretch;      /* altura uniforme por fila */
+  margin-bottom: 32px;
+}
+
+/* Que cada tarjeta estire su alto para emparejar por fila */
+.courses-list > .course-card{
+  height: 100%;
+}
+
+/* Si el número total de cursos es impar, centra el último en la fila final */
+.courses-list > .course-card:last-child:nth-child(odd){
+  grid-column: 1 / -1;       /* que abarque el ancho del grid */
+  justify-self: center;      /* centrado horizontal */
+  max-width: var(--col-max); /* que no se estire a todo el ancho */
+  width: 750px;
+}
+@media (max-width: 1024px){
+  .courses-list{
+    grid-template-columns: 1fr; /* 1 columna en pantallas medianas/pequeñas */
+  }
+  .courses-list > .course-card:last-child:nth-child(odd){
+    grid-column: auto;
+    justify-self: stretch;
+    max-width: none;
+  }
+}
+
+/* Reutilizamos estilos de .course-card y le damos layout de fila */
+.course-row{
+  display:grid;
+  grid-template-columns: 180px 1fr auto;
+  align-items:stretch;
+  gap:0;
+  overflow:hidden;
+}
+
+/* Columna izquierda: media */
+.cr-media{position:relative; min-height:140px;}
+.course-row .course-image{height:100%; min-height:140px;}
+.course-row .course-image img{width:100%; height:100%; object-fit:cover;}
+
+/* Columna centro: contenido */
+.cr-main{padding:20px 22px;}
+.course-row .course-title{min-height:auto; margin-bottom:10px;}
+.course-row .course-description{
+  margin-bottom:12px;
+  display:-webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* 2 líneas para compactar */
+  overflow:hidden;
+}
+
+/* Columna derecha: acciones */
+.cr-aside{
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:12px;
+  padding:18px;
+  min-width:220px;
+  border-left:1px solid rgba(0,0,0,0.06);
+}
+.cr-aside .course-actions{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.cr-aside .enroll-btn{min-width:200px}
+
+/* Pill verde usada en ExamQuickAction */
+.pill-ok{
+  padding:4px 10px;
+  border-radius:999px;
+  background:#ecfdf5;
+  color:#065f46;
+  font-weight:700;
+}
+
+/* Responsive: la fila se apila */
+@media (max-width:1024px){
+  .course-row{grid-template-columns:150px 1fr 240px;}
+  .cr-aside{min-width:200px;}
+}
+@media (max-width:900px){
+  .course-row{grid-template-columns:120px 1fr;}
+  .cr-aside{
+    border-left:none;
+    border-top:1px solid rgba(0,0,0,0.06);
+    grid-column:1/-1;
+    flex-direction:row;
+    align-items:center;
+    justify-content:space-between;
+  }
+  .cr-aside .course-actions{flex-direction:row; gap:12px;}
+  .cr-aside .enroll-btn{min-width:auto;}
+}
+@media (max-width:600px){
+  .course-row{grid-template-columns:1fr;}
+  .cr-media .course-image{min-height:160px;}
+  .cr-aside{flex-direction:column; align-items:stretch; gap:10px;}
+  .cr-aside .enroll-btn{width:100%;}
+}
+
+
+/* ===== Código a la derecha del título ===== */
+.course-title{
+  display: flex; align-items: baseline; gap: 10px;
+  margin: 0 0 10px;
+}
+.course-code-inline{
+  font-size: 12px; font-weight: 800; letter-spacing: .3px;
+  padding: 4px 8px; border-radius: 999px;
+  background:#fff; border:1px dashed #c7d2fe; color:#3730a3;
+}
+
+/* ===== Mini barra de progreso (en el aside, sobre el botón) ===== */
+.mini-progress{
+  display: grid; gap: 6px; align-items: center; margin-bottom: 10px;
+}
+.mini-progress-track{
+  height: 10px; border-radius: 999px; overflow: hidden;
+  background: #f2f4f7;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.04);
+}
+.mini-progress-fill{
+  height: 100%; border-radius: 999px;
+  width: 0%; transition: width .35s ease;
+  background: linear-gradient(90deg, #60a5fa, #7c3aed); /* respeta tu estética viva */
+}
+.mini-progress-label{
+  font-size: 12px; font-weight: 800; color: #334155; text-align: right;
+}
+
+/* Opcional: la descripción más compacta para ganar aire */
+.course-row .course-description{
+  -webkit-line-clamp: 2;
+}
+/* ===== Progreso circular (match CursoDetalle) ===== */
+.circle-progress{
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  margin-bottom: 10px;
+}
+.circle-wrap{
+  position: relative; width: 90px; height: 90px;
+  display: grid; place-items: center;
+}
+.ring{ display: block; }
+.circle-center{
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: .95rem;
+}
+.circle-caption{
+  font-size: 12px; font-weight: 700; color: #475569;
+}
+
+@media (max-width: 900px){
+  .circle-progress{ margin-bottom: 8px; }
+}
+
+/* Estado debajo de 'Fecha de inscripción' con layout inline y sin posición absoluta */
+.enroll-status-inline {
+  margin-top: 6px;
+}
+.enroll-status-inline .status-badge {
+  position: static !important;   /* anula cualquier absolute previo */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  /* NO tocamos background/border/color: usa los que ya tenías (.status-badge.green/.blue/...) */
+}
+/* El cursor indica que la tarjeta es clicable */
+.course-card.clickable { cursor: pointer; }
+.course-card.clickable:focus-visible {
+  outline: 2px solid var(--primary, #3b82f6);
+  outline-offset: 2px;
+  border-radius: 12px; /* si tu card tiene bordes redondeados */
+}
+
+/* En elementos interactivos, el cursor vuelve a normal */
+.course-card a,
+.course-card button,
+.course-card [role="button"],
+.course-card .no-card-nav { cursor: auto; }

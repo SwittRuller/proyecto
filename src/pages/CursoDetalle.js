@@ -218,51 +218,67 @@ const CursoDetalle = () => {
 
   // ===== Renderers =====
   const renderModule = (mod) => {
-    const progress = toNumber(calculateRealProgress(mod), 0);
-    const open = !!openModules[mod.id]
-    const t = typeStyle[mod.tipo] || {}
+  const progress = toNumber(calculateRealProgress(mod), 0);
+  const open = !!openModules[mod.id];
+  const t = typeStyle[mod.tipo] || {};
 
-    const compsAll = (mod.children || []).filter(c => c.tipo === "componente")
-    const comps = filterComponents(compsAll)
+  const compsAll = (mod.children || []).filter((c) => c.tipo === "componente");
+  const comps = filterComponents(compsAll);
 
-    return (
-      <section key={mod.id} className="module-section" style={{ background: t.bg }}>
-        <header className="module-header">
-          <div className="module-title">
-            <span className="type-dot" style={{ background: t.color }} />
-            <h3 style={{ color: t.color }}>{mod.nombre}</h3>
-          </div>
-          <div className="module-actions">
-            <div className="progress-chip" style={{ color: t.color }}>{progress}%</div>
-            <button
-              className="chip"
-              title="Ver recursos del módulo"
-              onClick={() => navigate(`/curso/${codigoCurso}/modulo/${mod.id}/recursos`)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-            >
-              <FolderOpen size={16} /> Recursos
-              {typeof mod.recursos_count === "number" && (
-                <span className="count-badge">{mod.recursos_count}</span>
-              )}
-            </button>
-            <button className="ghost-btn" onClick={() => setOpenModules(s => ({ ...s, [mod.id]: !open }))}>
-              {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-            </button>
-          </div>
-        </header>
-
-        {/* BARRA de progreso de MÓDULO */}
-        <LinearProgress value={progress} color={t.color} height={8} />
-
-        {mod.descripcion ? <p className="muted mtop">{mod.descripcion}</p> : null}
-
-        <div className={`components-grid ${open ? "open" : "closed"}`}>
-          {comps.length ? comps.map(c => <CircularComponent key={c.id} component={c} />)
-            : <div className="empty-mini">No hay componentes para este filtro</div>}
+  return (
+    <section key={mod.id} className="module-section" style={{ background: t.bg }}>
+      <header className="module-header">
+        <div className="module-title">
+          <span className="type-dot" style={{ background: t.color }} />
+          <h3 style={{ color: t.color }}>{mod.nombre}</h3>
         </div>
-      </section>
-    )
-  }
+
+        <div className="module-toolbar">
+          {/* Barra de progreso compacta en header */}
+          <div className="module-progress">
+            <LinearProgress value={progress} color={t.color} height={8} />
+            <span className="progress-text">{progress}%</span>
+          </div>
+
+          <button
+            className="chip"
+            title="Ver recursos del módulo"
+            onClick={() =>
+              navigate(`/curso/${codigoCurso}/modulo/${mod.id}/recursos`)
+            }
+            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <FolderOpen size={16} /> Recursos
+            {typeof mod.recursos_count === "number" && (
+              <span className="count-badge">{mod.recursos_count}</span>
+            )}
+          </button>
+
+          <button
+            className="ghost-btn"
+            onClick={() =>
+              setOpenModules((s) => ({ ...s, [mod.id]: !open }))
+            }
+          >
+            {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          </button>
+        </div>
+      </header>
+
+      {/* Eliminamos la barra de progreso por fuera (ya está en el header) */}
+      {mod.descripcion ? <p className="muted mtop">{mod.descripcion}</p> : null}
+
+      <div className={`components-grid ${open ? "open" : "closed"}`}>
+        {comps.length ? (
+          comps.map((c) => <CircularComponent key={c.id} component={c} />)
+        ) : (
+          <div className="empty-mini">No hay componentes para este filtro</div>
+        )}
+      </div>
+    </section>
+  );
+};
+
 
   const LevelTestGate = ({ nivel, onStart }) => {
     const navigate = useNavigate();
@@ -335,53 +351,63 @@ const CursoDetalle = () => {
   };
 
   const renderLevel = (nivel) => {
-    const progress = calculateRealProgress(nivel)
-    const t = typeStyle[nivel.tipo] || {}
-    return (
-      <section key={nivel.id} className="level-section">
-        <header className="level-header">
-          <div className="level-title">
-            <div className="level-icon" style={{ background: t.bg, color: t.color }}>{getIcon(nivel.tipo)}</div>
-            <div>
-              <h2 style={{ color: t.color }}>Nivel: {nivel.nombre}</h2>
-              <p className="muted">{nivel.descripcion || "Sin descripción"}</p>
-            </div>
-          </div>
-          <div className="level-right">
-            <LinearProgress value={progress} color={t.color} height={10} />
-            <span className="progress-text">{progress}%</span>
-          </div>
-        </header>
+  const progress = calculateRealProgress(nivel);
+  const t = typeStyle[nivel.tipo] || {};
 
-        {isLevelCompleted(nivel) && (
-          <LevelTestGate
-            nivel={nivel}
-            onStart={(presentacionId) => navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${presentacionId}`)}
-          />
-        )}
-
-        {/* Controles */}
-        <div className="filters-row">
-          <div className="filters-left">
-            <span className="legend">
-              <span className="legend-dot" style={{ background: typeStyle.modulo.color }} /> Módulo
-              <span className="legend-dot" style={{ background: typeStyle.componente.color }} /> Componente
-            </span>
+  return (
+    <section key={nivel.id} className="level-section">
+      <header className="level-header">
+        {/* ICONO + TÍTULO ALINEADOS */}
+        <div className="level-title">
+          <div className="level-icon" style={{ background: t.bg, color: t.color }}>
+            {getIcon(nivel.tipo)}
           </div>
-          <div className="filters-right">
-            <Filter size={16} className="muted-icon" />
-            <button className={`chip ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>Todos</button>
-            <button className={`chip ${filter === "unlocked" ? "active" : ""}`} onClick={() => setFilter("unlocked")}>Desbloqueados</button>
-            <button className={`chip ${filter === "completed" ? "active" : ""}`} onClick={() => setFilter("completed")}>Completados</button>
-          </div>
+          <h2 className="level-name" style={{ color: t.color }}>
+            {nivel.nombre}
+          </h2>
         </div>
 
-        <div className="modules-list">
-          {nivel.children?.filter(m => m.tipo === "modulo").map(renderModule)}
+        {/* PROGRESO A LA DERECHA DEL TÍTULO */}
+        <div className="level-progress-inline">
+          <LinearProgress value={progress} color={t.color} height={10} />
+          <span className="progress-text">{progress}%</span>
         </div>
-      </section>
-    )
-  }
+
+        {/* FILTROS A LA DERECHA DEL PROGRESO */}
+        <div className="filters-inline">
+          <Filter size={16} className="muted-icon" />
+          <button
+            className={`chip ${filter === "all" ? "active" : ""}`}
+            onClick={() => setFilter("all")}
+          >
+            Todos
+          </button>
+          <button
+            className={`chip ${filter === "unlocked" ? "active" : ""}`}
+            onClick={() => setFilter("unlocked")}
+          >
+            Desbloqueados
+          </button>
+          <button
+            className={`chip ${filter === "completed" ? "active" : ""}`}
+            onClick={() => setFilter("completed")}
+          >
+            Completados
+          </button>
+        </div>
+      </header>
+
+      {/* La descripción va debajo para no desalinear el header */}
+      {nivel.descripcion ? <p className="muted level-desc">{nivel.descripcion}</p> : null}
+
+      <div className="modules-list">
+        {nivel.children?.filter((m) => m.tipo === "modulo").map(renderModule)}
+      </div>
+    </section>
+  );
+};
+
+
 
   // ===== Header / Stats =====
   const GamificationStats = () => (
@@ -655,22 +681,38 @@ const CursoDetalle = () => {
       {/* HERO */}
       <div className="hero">
         <div className="hero-left">
-          <span className="code-pill">{curso.codigo_curso}</span>
-          <h1>{curso.nombre}</h1>
-          <p className="hero-desc">{curso.descripcion || "Este curso aún no tiene descripción."}</p>
+          <div className="hero-title-row">
+            <h1>{curso.nombre}  <span className="code-pill">{curso.codigo_curso}</span> </h1>
+           
+          </div>
+
+          <p className="hero-desc">
+            {curso.descripcion || "Este curso aún no tiene descripción."}
+          </p>
 
           <div className="hero-hints">
-            <Info size={16} /> <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
+            <Info size={16} />{" "}
+            <span className="muted">
+              Completa módulos para desbloquear nuevos componentes.
+            </span>
           </div>
         </div>
 
         {/* Progreso Global (anillo) + Stats */}
         <div className="hero-right">
           <div className="course-ring">
-            <Ring size={140} stroke={12} value={courseProgress} color={getProgressColor(courseProgress)} />
+            <Ring
+              size={140}
+              stroke={12}
+              value={courseProgress}
+              color={getProgressColor(courseProgress)}
+            />
             <div className="course-ring-center">
               <span className="cr-title">Progreso</span>
-              <span className="cr-value" style={{ color: getProgressColor(courseProgress) }}>
+              <span
+                className="cr-value"
+                style={{ color: getProgressColor(courseProgress) }}
+              >
                 {toNumber(courseProgress, 0)}%
               </span>
             </div>
@@ -681,9 +723,9 @@ const CursoDetalle = () => {
 
       {/* ESTRUCTURA */}
       <div className="course-structure">
-        <div className="section-head">
+        {/* <div className="section-head">
           <h2>Estructura del curso</h2>
-        </div>
+        </div> */}
 
         {estructura.length > 0 ? (
           estructura.map(renderLevel)
@@ -808,10 +850,7 @@ const CursoDetalle = () => {
           border:1px solid var(--border); border-radius: 14px; padding:14px 14px 10px;
           box-shadow: var(--shadow-1);
         }
-        .module-header{
-          display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px;
-        }
-        .module-title{ display:flex; align-items:center; gap:10px; }
+       
         .type-dot{ width:10px; height:10px; border-radius:999px; display:inline-block; }
         .soft-badge{
           margin-left:6px; font-size:.75rem; color:#4b5563; background:#fff; border:1px dashed var(--border);
@@ -923,6 +962,100 @@ const CursoDetalle = () => {
         .tg-text{ display:flex; flex-direction:column; line-height:1.2; }
         .tg-right{ display:flex; align-items:center; gap:10px; }
         .tg-actions{ display:flex; align-items:center; gap:10px; }
+
+        /* === HERO: título + código en una fila === */
+.hero-title-row{
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+}
+.hero-title-row h1{ margin:0; }
+.hero .code-pill{ margin:0; } /* ya no arriba del título */
+
+/* ======= NIVEL: Alineaciones y layout en una sola fila ======= */
+.level-header{
+  display:flex;
+  align-items:center;          /* centro vertical perfecto entre icono, título, barra y filtros */
+  gap:12px;
+  flex-wrap:nowrap;            /* se mantiene en una línea en escritorio */
+}
+
+.level-title{
+  display:flex;
+  align-items:center;          /* asegura que el texto alinee al centro del icono */
+  gap:10px;
+  min-width: 260px;
+  flex: 0 1 auto;              /* ocupa lo justo, deja espacio al progreso */
+}
+
+.level-icon{
+  width:36px; height:36px;
+  display:flex; align-items:center; justify-content:center;
+  border-radius:10px;
+  flex: 0 0 36px;              /* fija el ancho para que no “salte” */
+}
+
+.level-name{
+  margin:0;
+  line-height:1.2;
+  font-size: clamp(1.05rem, 1.2vw + .8rem, 1.4rem);
+  white-space:nowrap;          /* evita salto feo del título; quita si necesitas wraps */
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* Barra de progreso a la derecha del título */
+.level-progress-inline{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex: 1 1 40%;               /* zona central flexible */
+  min-width: 260px;
+  max-width: 600px;
+}
+
+/* Filtros a la derecha de la barra */
+.filters-inline{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* Descripción separada del header para no afectar alineación */
+.level-desc{ margin-top: 6px; }
+
+/* Responsivo: cuando no quepa, que haga wrap en orden lógico */
+@media (max-width: 900px){
+  .level-header{ flex-wrap:wrap; }
+  .level-title{ order:1; flex: 1 1 100%; }
+  .level-progress-inline{ order:2; flex: 1 1 100%; min-width: 0; }
+  .filters-inline{ order:3; flex: 1 1 100%; }
+}
+
+
+/* === MÓDULO: barra compacta en header y recursos a la derecha === */
+.module-header{
+  display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:2px; margin-top:-1rem;
+}
+.module-title{ display:flex; align-items:center; gap:10px; min-width: 200px; }
+.module-toolbar{
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end;
+  flex: 1 1 auto; min-width: 320px;
+}
+.module-progress{
+  display:flex; align-items:center; gap:8px;
+  min-width: 220px; max-width: 420px; flex: 1 1 280px;
+}
+.progress-text{ color: var(--muted); font-size:.85rem; min-width: 40px; text-align:right; }
+
+/* Ajustes responsivos */
+@media (max-width: 860px){
+  .level-header{ flex-direction:column; align-items:stretch; }
+  .level-toolbar{ justify-content:flex-start; }
+  .module-header{ flex-direction:column; align-items:stretch; }
+  .module-toolbar{ justify-content:flex-start; }
+}
+
       `}</style>
     </div>
   )
