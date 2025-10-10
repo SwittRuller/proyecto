@@ -134,7 +134,7 @@ export default function LevelTestsPanel() {
         (async () => {
             try {
                 const data = await fetchCourses({ page: 1, limit: 1000, showAll: false });
-                if (!alive) return;
+                
                 const list = data?.courses || [];
                 setCourses(list);
                 if (list[0]) setCourseId(list[0].id);

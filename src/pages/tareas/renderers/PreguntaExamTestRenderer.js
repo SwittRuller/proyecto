@@ -90,24 +90,77 @@ export default function PreguntaExamTestRenderer({ question, value, onChange }) 
 /** ---------------- Tipos ---------------- */
 
 // Selección múltiple (radio/checkbox), soporta media por opción y enunciado
+// Selección múltiple (radio/checkbox), soporta media por opción y enunciado
 function SM({ question, value, onChange }) {
   const { toAbsoluteUrl } = useCourseStructure();
   const ops = readOptions(question);
-  const unique = Number(question?.opciones?.max_seleccion ?? 0) === 1;
-  const selected = Array.isArray(value) ? value : [];
 
-  const choose = (sid) => {
-    if (unique) onChange([sid]);
-    else {
-      const has = selected.includes(sid);
-      const next = has ? selected.filter((x) => x !== sid) : [...selected, sid];
-      onChange(next);
-    }
+  // Inferencia robusta de "única" vs "múltiple"
+  const raw = question?.opciones?.max_seleccion ?? question?.max_seleccion;
+  let maxSel = Number(raw);
+  if (!Number.isFinite(maxSel) || maxSel <= 0) {
+    const multipleFlag = (question?.opciones?.multiple === true) || (question?.multiple === true);
+    maxSel = multipleFlag ? 2 : 1; // por defecto: única
+  }
+  const isUnique = maxSel === 1;
+
+  const qName = `sel_${question?.id ?? "q"}`;
+
+  // -------- ÚNICA (radio) --------
+  if (isUnique) {
+    // Acepta string o array del backend pero trabaja como string
+    const curr = typeof value === "string"
+      ? value
+      : (Array.isArray(value) ? String(value[0] ?? "") : "");
+
+    const choose = (sid) => onChange(sid);
+
+    return (
+      <>
+        {getQuestionMedia(question) ? (
+          <RenderMedia media={getQuestionMedia(question)} toAbsoluteUrl={toAbsoluteUrl} />
+        ) : null}
+        <div className="options">
+          {ops.map((op) => {
+            const sid = String(op.id);
+            return (
+              <label key={sid} className="option" style={{ alignItems: "flex-start" }}>
+                <input
+                  type="radio"
+                  name={qName}
+                  value={sid}
+                  checked={curr === sid}
+                  onChange={() => choose(sid)}
+                />
+                <span style={{ display: "grid", gap: 6 }}>
+                  <span>{op.texto}</span>
+                  {op.media ? (
+                    <div style={{ maxWidth: 360 }}>
+                      <RenderMedia media={op.media} toAbsoluteUrl={toAbsoluteUrl} />
+                    </div>
+                  ) : null}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </>
+    );
+  }
+
+  // -------- MÚLTIPLE (checkbox) --------
+  const selected = Array.isArray(value) ? value.map(String) : [];
+  const toggle = (sid) => {
+    const has = selected.includes(sid);
+    const next = has ? selected.filter((x) => x !== sid) : [...selected, sid];
+    onChange(next);
   };
 
   return (
     <>
-      {getQuestionMedia(question) ? <RenderMedia media={getQuestionMedia(question)} toAbsoluteUrl={toAbsoluteUrl} /> : null}
+      {getQuestionMedia(question) ? (
+        <RenderMedia media={getQuestionMedia(question)} toAbsoluteUrl={toAbsoluteUrl} />
+      ) : null}
       <div className="options">
         {ops.map((op) => {
           const sid = String(op.id);
@@ -115,11 +168,11 @@ function SM({ question, value, onChange }) {
           return (
             <label key={sid} className="option" style={{ alignItems: "flex-start" }}>
               <input
-                type={unique ? "radio" : "checkbox"}
-                name={`sel_${question.id}`}
+                type="checkbox"
+                name={qName}
                 value={sid}
                 checked={checked}
-                onChange={() => choose(sid)}
+                onChange={() => toggle(sid)}
               />
               <span style={{ display: "grid", gap: 6 }}>
                 <span>{op.texto}</span>
@@ -145,9 +198,9 @@ function VF({ question, value, onChange }) {
     opsRaw.length > 0
       ? opsRaw
       : [
-          { id: "verdadero", texto: "Verdadero" },
-          { id: "falso", texto: "Falso" },
-        ];
+        { id: "verdadero", texto: "Verdadero" },
+        { id: "falso", texto: "Falso" },
+      ];
   const curr = typeof value === "string" ? value : "";
 
   return (

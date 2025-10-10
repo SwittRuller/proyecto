@@ -25,7 +25,7 @@ export default function PreguntaTestRenderer({ question, value, onChange }) {
     return <SeleccionMultipleTest question={question} value={value} onChange={onChange} />;
   }
   if (t === "verdadero_falso") {
-    return <VerdaderoFalsoTest value={value} onChange={onChange} />;
+    return <VerdaderoFalsoTest question={question} value={value} onChange={onChange} />;
   }
   if (t === "respuesta_corta") {
     return <RespuestaCortaTest value={value} onChange={onChange} />;
@@ -46,8 +46,20 @@ export default function PreguntaTestRenderer({ question, value, onChange }) {
 /* ============ Selección múltiple (única o multiple) ============ */
 function SeleccionMultipleTest({ question, value, onChange }) {
   const opciones = readOptions(question);
-  const unique = Number(question?.opciones?.max_seleccion ?? 0) === 1;
 
+  // Inferencia robusta de "selección única" vs "múltiple"
+  // Señales aceptadas:
+  //  - opciones.max_seleccion o question.max_seleccion
+  //  - opciones.multiple / question.multiple (booleanas)
+  //  Por defecto: única (radio)
+  const raw = question?.opciones?.max_seleccion ?? question?.max_seleccion;
+  let maxSel = Number(raw);
+  if (!Number.isFinite(maxSel) || maxSel <= 0) {
+    // Si hay una bandera explícita de multiple=true, forzamos múltiple (al menos 2)
+    const multipleFlag = (question?.opciones?.multiple === true) || (question?.multiple === true);
+    maxSel = multipleFlag ? 2 : 1;
+  }
+  const unique = maxSel === 1;
   if (unique) {
     const curr = typeof value === "string" ? value : "";
     return (
@@ -56,7 +68,7 @@ function SeleccionMultipleTest({ question, value, onChange }) {
           <label key={op.id} className="option">
             <input
               type="radio"
-              name={`sel_${question.id}`}
+              name={`sel_${question?.id ?? 'q'}`}
               value={op.id}
               checked={curr === op.id}
               onChange={() => onChange(op.id)}
@@ -93,7 +105,7 @@ function SeleccionMultipleTest({ question, value, onChange }) {
 }
 
 /* ============ Verdadero / Falso ============ */
-function VerdaderoFalsoTest({ value, onChange }) {
+function VerdaderoFalsoTest({ question, value, onChange }) {
   const curr = typeof value === 'string' ? value : '';
   return (
     <div className="options">
@@ -104,7 +116,7 @@ function VerdaderoFalsoTest({ value, onChange }) {
         <label key={op.valor} className="option">
           <input
             type="radio"
-            name="vf"
+            name={`vf_${question?.id ?? 'q'}`}
             checked={curr === op.valor}
             onChange={() => onChange(op.valor)}
           />
@@ -225,8 +237,8 @@ function OrdenamientoTest({ question, value, onChange }) {
 
 /* ============ Emparejamiento ============ */
 function EmparejamientoTest({ question, value, onChange }) {
-  const colA = (question?.opciones?.columna_a || []).map((o, i) => ({ id: String(o?.id ?? `A${i+1}`), texto: o?.texto ?? String(o?.value ?? '') }));
-  const colB = (question?.opciones?.columna_b || []).map((o, i) => ({ id: String(o?.id ?? `B${i+1}`), texto: o?.texto ?? String(o?.value ?? '') }));
+  const colA = (question?.opciones?.columna_a || []).map((o, i) => ({ id: String(o?.id ?? `A${i + 1}`), texto: o?.texto ?? String(o?.value ?? '') }));
+  const colB = (question?.opciones?.columna_b || []).map((o, i) => ({ id: String(o?.id ?? `B${i + 1}`), texto: o?.texto ?? String(o?.value ?? '') }));
 
   // value esperado: ["aId|bId", ...]
   const pairs = useMemo(() => (Array.isArray(value) ? value : colA.map(a => `${a.id}|`)), [value, colA]);
