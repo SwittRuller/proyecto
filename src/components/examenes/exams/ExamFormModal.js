@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
+import { useRef } from "react";
 import { useFuncion } from "../../../context/FuncionContext";
 
 const base = {
-  curso_id: 0,                // 0 => curso global por defecto
+  curso_id: "",                   // 0 => curso global por defecto
   horario_examen_id: "",
   nombre: "",
   descripcion: "",
@@ -13,11 +14,14 @@ const base = {
 };
 
 export default function ExamFormModal({ exam, onClose, onSubmit }) {
-  const { fetchCourses, fetchExamSchedulesByCourse, fetchGlobalExamSchedules } = useFuncion();
+  const { fetchCourses, fetchExamSchedulesByCourse } = useFuncion();
 
   const [values, setValues] = useState(base);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
 
   const [courses, setCourses] = useState([]);
   const [coursesLoading, setCoursesLoading] = useState(false);
@@ -47,10 +51,11 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
   // Cargar horarios por curso
   const loadSchedules = useCallback(
     async (cursoId) => {
-      if (!cursoId && cursoId !== 0) { setSchedules([]); return []; }
+      if (!cursoId) { setSchedules([]); return []; }
       try {
         setSchedulesLoading(true);
         setSchedulesErr(null);
+        // siempre por curso
         const data = await fetchExamSchedulesByCourse(Number(cursoId));
         const items = data?.schedules || Array.isArray(data) ? data?.schedules ?? data : [];
         setSchedules(items);
@@ -75,7 +80,7 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
   useEffect(() => {
     if (exam) {
       setValues({
-        curso_id: exam.curso_id ?? 0,                   // null/undefined => 0
+        ccurso_id: exam.curso_id != null ? String(exam.curso_id) : "",                 // null/undefined => 0
         horario_examen_id: exam.horario_examen_id ?? "",
         nombre: exam.nombre ?? "",
         descripcion: exam.descripcion ?? "",
@@ -110,7 +115,7 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
 
   const validate = () => {
     const e = {};
-    if (!values.curso_id && values.curso_id !== 0) e.curso_id = "Curso es requerido";
+    if (!values.curso_id) e.curso_id = "Curso es requerido";
     if (!values.horario_examen_id) e.horario_examen_id = "Horario es requerido";
     if (!values.nombre?.trim()) e.nombre = "Nombre es requerido";
     if (values.numero_preguntas < 1) e.numero_preguntas = "Debe ser ≥ 1";
@@ -123,7 +128,10 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
 
   const submit = async (ev) => {
     ev.preventDefault();
+    // Guardas inmediatas contra doble submit (click/Enter repetido)
+    if (submittingRef.current) return;
     if (!validate()) return;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await onSubmit({
@@ -131,16 +139,71 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
         curso_id: Number(values.curso_id),
         horario_examen_id: Number(values.horario_examen_id),
       });
+      // Si onSubmit resolvió, cerramos el modal y evitamos duplicados
+      onClose?.();
+    } catch (e) {
+      // Muestra el error y re-habilita el form
+      alert(e?.message || "No se pudo crear/guardar el examen.");
     } finally {
-      setSubmitting(false);
+      submittingRef.current = false;
+      if (mountedRef.current) setSubmitting(false);
     }
   };
 
   const set = (k, v) => setValues(prev => ({ ...prev, [k]: v }));
 
-  const fmtHorario = (h) =>
-    `${h.fecha_examen} ${String(h.hora_inicio).slice(0, 5)}–${String(h.hora_fin).slice(0, 5)}${h.is_virtual ? ' · Virtual' : ''} · Cupos ${h.cupos_ocupados}/${h.cupos_disponibles}`;
+  const fmtHorario = (h) => {
+    const tz = "America/Guayaquil";
+    const locale = "es-EC";
 
+    const fmtDate = (d) => {
+      const date = new Date(d);
+      if (isNaN(date)) return String(d); // fallback si viene algo raro
+      const raw = new Intl.DateTimeFormat(locale, {
+        weekday: "short",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: tz,
+      }).format(date);
+      // Limpieza: quitar ",", " de " y puntos en abreviaciones tipo "oct."
+      const clean = raw.replace(",", "").replace(/\sde\s/g, " ").replaceAll(".", "");
+      // Capitaliza primera letra (vie -> Vie)
+      return clean.charAt(0).toUpperCase() + clean.slice(1);
+    };
+
+    const fmtClock = (t) => {
+      if (t == null || t === "") return "";
+      // Si viene ISO/Date, formatear con Intl
+      if (t instanceof Date || (typeof t === "string" && t.includes("T"))) {
+        const d = t instanceof Date ? t : new Date(t);
+        if (!isNaN(d)) {
+          return new Intl.DateTimeFormat(locale, {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+            timeZone: tz,
+          }).format(d);
+        }
+      }
+      // Si viene "HH:mm" o "HH:mm:ss", tomar HH:mm
+      const m = String(t).match(/^(\d{1,2}):(\d{2})/);
+      if (m) return `${m[1].padStart(2, "0")}:${m[2]}`;
+      // Fallback
+      return String(t).slice(0, 5);
+    };
+
+    const dateStr = fmtDate(h?.fecha_examen);
+    const start = fmtClock(h?.hora_inicio);
+    const end = fmtClock(h?.hora_fin);
+    const rango = start && end ? `${start}–${end}` : start || end || "";
+    const modalidad = h?.is_virtual === true ? " · Virtual" : h?.is_virtual === false ? " · Presencial" : "";
+    const cupos =
+      h?.cupos_ocupados != null && h?.cupos_disponibles != null
+        ? ` · Cupos ${h.cupos_ocupados}/${h.cupos_disponibles}`
+        : "";
+    return `${dateStr}${rango ? " · " + rango : ""}${modalidad}${cupos}`;
+  };
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
       <div style={{ background: "white", borderRadius: 16, padding: 24, maxWidth: 700, width: "100%" }}>
@@ -151,14 +214,14 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
             <div>
               <label style={{ fontWeight: 600 }}>Curso *</label>
               <select
-                value={values.curso_id}
-                onChange={(e) => set("curso_id", Number(e.target.value))}
+                value={values.curso_id || ""}
+                onChange={(e) => set("curso_id", e.target.value)}
                 disabled={coursesLoading}
                 style={{ width: "100%", padding: 10, borderRadius: 8, border: `2px solid ${errors.curso_id ? "#f44336" : "#e9ecef"}`, background: "#fff" }}
               >
                 <option value="">{coursesLoading ? "Cargando..." : "Selecciona un curso"}</option>
                 {courses.map(c => (
-                  <option key={c.id} value={c.id}>
+                  <option key={c.id} value={String(c.id)}>
                     {c.nombre ?? `Curso #${c.id}`}{c.tipo === "examen_solo" ? " (Sin curso)" : ""}
                   </option>
                 ))}
@@ -172,11 +235,11 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
               <select
                 value={values.horario_examen_id}
                 onChange={(e) => set("horario_examen_id", e.target.value)}
-                disabled={!values.curso_id && values.curso_id !== 0 || schedulesLoading}
+                disabled={!values.curso_id || schedulesLoading}
                 style={{ width: "100%", padding: 10, borderRadius: 8, border: `2px solid ${errors.horario_examen_id ? "#f44336" : "#e9ecef"}`, background: "#fff" }}
               >
                 <option value="">
-                  {!values.curso_id && values.curso_id !== 0
+                  {!values.curso_id
                     ? "Selecciona un curso primero"
                     : schedulesLoading
                       ? "Cargando..."
@@ -272,6 +335,7 @@ export default function ExamFormModal({ exam, onClose, onSubmit }) {
             <button
               type="button"
               onClick={onClose}
+              disabled={submitting}
               style={{ padding: "10px 18px", border: "2px solid #e9ecef", borderRadius: 8, background: "#fff", color: "#6c757d", fontWeight: 600 }}
             >
               Cancelar
