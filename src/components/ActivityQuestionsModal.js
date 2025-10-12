@@ -627,7 +627,7 @@ export default function ActivityQuestionsModal({
           <div className="form-group">
             <label>Tipo de pregunta</label>
             <select value={tipo} onChange={e => setTipo(e.target.value)}>
-              <option value="respuesta_corta">Respuesta corta</option>
+              {/* <option value="respuesta_corta">Respuesta corta</option> */}
               <option value="seleccion_multiple">Selección múltiple</option>
               <option value="verdadero_falso">Verdadero/Falso</option>
               <option value="completar">Completar espacios</option>
