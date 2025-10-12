@@ -1,15 +1,31 @@
-// src/pages/Store.jsx
-import React, { useEffect, useMemo, useState } from "react";
-import { Coins, Zap, ShoppingCart, Check, Info, Trophy, Gift, KeyRound, Wand2, Shield, Star, Lock, Filter, Package } from "lucide-react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
+import {
+  Coins, Zap, ShoppingCart, Check, Info, Trophy, Gift, KeyRound, Wand2, Shield, Star, Lock, Filter, Package
+} from "lucide-react";
 import { useFuncion } from "../context/FuncionContext";
 
+/* === Gamificación (igual que en CursoDetalle/ComponenteTareas) === */
+import StreakModal, { getNextStreakPhrase } from "../components/gamification/StreakModal";
+import StreakToast from "../components/gamification/StreakToast";
+
+/* ===== Utils ===== */
 const toNumber = (v, d = 0) => {
   const n = typeof v === "string" ? parseFloat(v) : Number(v);
   return Number.isFinite(n) ? n : d;
 };
-
 const pretty = (n) => new Intl.NumberFormat().format(toNumber(n, 0));
 
+/* ===== Zona horaria de Ecuador + helpers de racha ===== */
+const ECUADOR_TZ = "America/Guayaquil";
+const getEcuadorYMD = () => {
+  const dtf = new Intl.DateTimeFormat("es-EC", {
+    timeZone: ECUADOR_TZ, year: "numeric", month: "2-digit", day: "2-digit",
+  });
+  const parts = Object.fromEntries(dtf.formatToParts(new Date()).map(p => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`; // yyyy-mm-dd
+};
+
+/* ===== Catálogo ===== */
 const ICONS = {
   comodin: Wand2,
   boost: Zap,
@@ -20,7 +36,7 @@ const ICONS = {
   item: Package
 };
 
-// 👇 Normaliza items del backend sin cambiar tu Context/servicios
+// Normaliza items del backend sin tocar tu Context
 const normalizeItem = (raw = {}) => ({
   id: raw.id,
   nombre: raw.nombre || raw.name,
@@ -35,7 +51,6 @@ const normalizeItem = (raw = {}) => ({
 });
 
 function useCatalog() {
-  // ✅ usa tus helpers reales del Context
   const { fetchStoreItems, getMyStorePurchases } = useFuncion();
   const [state, setState] = useState({ items: [], orders: [], loading: true, err: "" });
 
@@ -43,17 +58,14 @@ function useCatalog() {
     let alive = true;
     (async () => {
       try {
-        // Carga catálogo y últimas compras con tus nombres reales
         const [itemsRes, ordersRes] = await Promise.all([
           fetchStoreItems?.({}).catch(() => ({})),
           getMyStorePurchases?.({ limit: 10 }).catch(() => ({}))
         ]);
 
-        // Catálogo puede venir como {items} o {products}
         const rawItems = Array.isArray(itemsRes?.items) ? itemsRes.items : (itemsRes?.products || []);
         const items = rawItems.map(normalizeItem);
 
-        // Compras pueden venir como {items} o {purchases}
         const orders = Array.isArray(ordersRes?.items) ? ordersRes.items : (ordersRes?.purchases || []);
 
         if (!alive) return;
@@ -69,38 +81,58 @@ function useCatalog() {
   return state;
 }
 
+/* ===== Componente principal ===== */
 const Store = () => {
   const {
     utmCoins,
     studentStreak,
     initializeStudentData,
-    // ✅ usa tu helper real para comprar
     buyStoreItem,
     refreshUTMCoins,
   } = useFuncion();
 
-  const [filter, setFilter] = useState("all"); // all | comodin | boost | cosmético | skin | pase | proteccion
-  const [banner, setBanner] = useState({ type: "", msg: "" });
-  const [confirm, setConfirm] = useState(null); // { item, qty, max }
-  const [busyId, setBusyId] = useState(0);
+  /* == Estado de racha local (como en CursoDetalle/ComponenteTareas) == */
+  const [streakDays, setStreakDays] = useState(0);
+  const [claimedMap, setClaimedMap] = useState({});
+  const [lastClaimYMD, setLastClaimYMD] = useState(null);
+  const [openStreak, setOpenStreak] = useState(false);
 
+  // +5 monedas visuales (no persistentes) tras claim
+  const [coinsDelta, setCoinsDelta] = useState(0);
+
+  const todayYMD = getEcuadorYMD();
+  const canClaimToday = lastClaimYMD !== todayYMD;
+
+  /* == Toast (+5) idéntico al de CursoDetalle/ComponenteTareas == */
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState("");
+  const [toastKey, setToastKey] = useState(0); // para reiniciar animación
+
+  // === Datos generales ===
   useEffect(() => {
     if (!utmCoins || !studentStreak) initializeStudentData?.();
   }, [utmCoins, studentStreak, initializeStudentData]);
 
   const { items, orders, loading, err } = useCatalog();
+  const [filter, setFilter] = useState("all");
+
+  /* == Confirm de compra == */
+  const [banner, setBanner] = useState({ type: "", msg: "" });
+  const [confirm, setConfirm] = useState(null); // { item, qty, max }
+  const [busyId, setBusyId] = useState(0);
+
+  const coinsBase = toNumber(utmCoins?.cantidad_actual, 0);
+  const coinsShown = coinsBase + coinsDelta; // refleja el +5 tras claim
 
   const filtered = useMemo(() => {
     if (filter === "all") return items;
     return items.filter((it) => String(it.tipo || "").toLowerCase() === filter);
   }, [items, filter]);
 
-  const coins = toNumber(utmCoins?.cantidad_actual, 0);
-
   const openConfirm = (item) => {
     const price = toNumber(item.precio_coins, 0);
     const limit = item.limit_per_user ? Math.max(0, item.limit_per_user - toNumber(item.owned_count, 0)) : Infinity;
-    const byCoins = price > 0 ? Math.floor(coins / price) : 1;
+    const byCoins = price > 0 ? Math.floor(coinsBase / price) : 1;
     const byStock = item.stock != null ? Math.max(0, toNumber(item.stock, 0)) : Infinity;
     const max = Math.max(0, Math.min(limit, byCoins, byStock));
     if (max <= 0) {
@@ -114,18 +146,8 @@ const Store = () => {
     if (!confirm?.item) return;
     try {
       setBusyId(confirm.item.id);
-      // ✅ compra con tu helper real
       const res = await buyStoreItem?.({ itemId: confirm.item.id, quantity: confirm.qty });
-
-      // Respuesta puede variar según backend; hacemos una verificación laxa
-      const ok = Boolean(
-        res?.ok ??
-        res?.success ??
-        res?.purchase?.id ??
-        res?.data?.purchase?.id ??
-        res?.id
-      );
-
+      const ok = Boolean(res?.ok ?? res?.success ?? res?.purchase?.id ?? res?.data?.purchase?.id ?? res?.id);
       if (ok) {
         setBanner({ type: "ok", msg: `Compra realizada: ${confirm.qty} × ${confirm.item.nombre}. ¡Disfrútalo!` });
         setConfirm(null);
@@ -140,6 +162,19 @@ const Store = () => {
     }
   };
 
+  /* == Tarjeta stat (clonada del estilo de CursoDetalle) == */
+  const StatButton = ({ icon, value, label, onClick, showBadge }) => (
+    <button type="button" className="stat-card stat-btn" onClick={onClick}>
+      <div className="stat-icon">{icon}</div>
+      <div className="stat-info">
+        <span className="stat-value">{value}</span>
+        <span className="stat-label">{label}</span>
+      </div>
+      {showBadge && <span className="streak-badge">¡Reclama!</span>}
+    </button>
+  );
+
+  /* == Render de ítem == */
   const Tag = ({ children }) => <span className="pill">{children}</span>;
 
   const ItemCard = ({ it }) => {
@@ -147,7 +182,7 @@ const Store = () => {
     const price = toNumber(it.precio_coins, 0);
     const owned = toNumber(it.owned_count, 0);
     const limit = it.limit_per_user ? Math.max(0, it.limit_per_user - owned) : Infinity;
-    const byCoins = price > 0 ? Math.floor(coins / price) : 1;
+    const byCoins = price > 0 ? Math.floor(coinsBase / price) : 1;
     const byStock = it.stock != null ? Math.max(0, toNumber(it.stock, 0)) : Infinity;
     const max = Math.max(0, Math.min(limit, byCoins, byStock));
     const locked = max <= 0 || it.active === false;
@@ -188,9 +223,32 @@ const Store = () => {
     );
   };
 
+  /* == Handlers de racha == */
+  const openRacha = useCallback(() => setOpenStreak(true), []);
+  const onClaimDay = useCallback(async (day) => {
+    const expected = streakDays + 1;
+    if (!canClaimToday || day !== expected) return { ok: false };
+
+    // Marca reclamado y suma racha local
+    setClaimedMap((m) => ({ ...m, [day]: true }));
+    setStreakDays((d) => d + 1);
+    setLastClaimYMD(getEcuadorYMD());
+
+    // Sube visualmente +5
+    setCoinsDelta((c) => c + 5);
+
+    // Muestra 1 solo toast encima (no cierra el modal)
+const phrase = getNextStreakPhrase?.() || "¡Sigue así, crack del código!";
+    setToastMsg(phrase);
+    setToastKey((k) => k + 1);
+    setToastOpen(true);
+
+    return { ok: true };
+  }, [streakDays, canClaimToday]);
+
   return (
     <div className="store-wrap" aria-live="polite" role="region" aria-label="Tienda UTMCoins">
-      {/* HERO */}
+      {/* ===== HERO ===== */}
       <section className="store-hero">
         <div className="decor-grid" aria-hidden="true" />
         <div className="orb o1" aria-hidden="true" />
@@ -205,26 +263,27 @@ const Store = () => {
           <h1>Canjea tus <strong>UTMCoins</strong></h1>
           <p className="sub">Compra comodines, boosts y cosméticos para mejorar tu experiencia.</p>
 
-          <div className="stats">
-            <div className="stat">
-              <div className="stat-icon"><Coins /></div>
-              <div>
-                <div className="stat-value">{pretty(coins)}</div>
-                <div className="stat-label">Tus UTMCoins</div>
-              </div>
-            </div>
-            <div className="stat">
-              <div className="stat-icon"><Zap /></div>
-              <div>
-                <div className="stat-value">{toNumber(studentStreak?.racha_actual_dias, 0)}</div>
-                <div className="stat-label">Racha (días)</div>
-              </div>
-            </div>
+          {/* === Stats con el MISMO estilo que CursoDetalle/ComponenteTareas === */}
+          <div className="stats-row">
+            <StatButton
+              icon={<Coins className="w-5 h-5" />}
+              value={pretty(coinsShown)}
+              label="TUS UTMCOINS"
+              onClick={() => {}}
+              showBadge={false}
+            />
+            <StatButton
+              icon={<Zap className="w-5 h-5" />}
+              value={streakDays}
+              label="RACHA (DÍAS)"
+              onClick={openRacha}
+              showBadge={canClaimToday}
+            />
           </div>
         </div>
       </section>
 
-      {/* Banner */}
+      {/* Banner de tienda (para compras), NO interfiere con el toast de racha */}
       {err && <div className="banner err"><strong>Error:</strong> {err}</div>}
       {banner.msg && <div className={`banner ${banner.type}`}>{banner.msg}</div>}
 
@@ -247,7 +306,7 @@ const Store = () => {
         </div>
       </div>
 
-      {/* Grid */}
+      {/* Grid de artículos */}
       {loading ? (
         <div className="skeletons">
           <div className="sk-card" /><div className="sk-card" /><div className="sk-card" />
@@ -329,6 +388,29 @@ const Store = () => {
         </div>
       )}
 
+      {/* Modal de Racha (mismo comportamiento: NO se cierra al reclamar) */}
+      <StreakModal
+        open={openStreak}
+        onClose={() => setOpenStreak(false)}
+        streakDays={streakDays}
+        claimedMap={claimedMap}
+        lastClaimYMD={lastClaimYMD}
+        totalDays={100}
+        onClaim={onClaimDay}
+      />
+
+      {/* ÚNICO toast de +5 UTMCoins (sobre el modal) */}
+      <StreakToast
+        key={toastKey}
+        open={toastOpen}
+        onClose={() => setToastOpen(false)}
+        coins={5}
+        message={toastMsg}
+        // aparece por encima de todo
+        zIndex={9999}
+        duration={6000}
+      />
+
       <style>{`
         :root{
           --ex-bg-2:#0e162a; --ex-bg-3:#111827; --ex-emerald:#22c55e; --ex-emerald-dark:#16a34a;
@@ -342,9 +424,9 @@ const Store = () => {
 
         .store-hero{
           position:relative; margin-bottom: 16px; border-radius: 24px;
-          background: radial-gradient(1200px 600px at 10% -10%, rgba(34,197,94,0.12), transparent 60%),
-                      radial-gradient(1000px 520px at 100% 0%, rgba(124,58,237,0.12), transparent 55%),
-                      linear-gradient(180deg, var(--ex-bg-2), var(--ex-bg-3));
+          background: radial-gradient(1200px 600px at 10% -10%, rgba(16,185,129,0.15), transparent 60%),
+                      radial-gradient(1000px 520px at 100% 0%, rgba(79,70,229,0.18), transparent 55%),
+                      linear-gradient(135deg, #0f4c3a 0%, #1e3a5f 50%, #2d1b4e 100%);
           color: var(--ex-text); overflow:hidden; isolation:isolate;
           padding: clamp(20px, 3vw, 36px);
           box-shadow: 0 30px 80px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
@@ -364,15 +446,29 @@ const Store = () => {
         .hero-card h1{ margin:8px 0 4px; font-size: clamp(22px, 2.8vw + 12px, 36px); font-weight:900; }
         .sub{ color: var(--ex-text-dim); margin:0; }
 
-        .stats{ display:flex; gap:12px; flex-wrap:wrap; margin-top:12px; }
-        .stat{
-          display:flex; align-items:center; gap:10px;
-          background:rgba(255,255,255,.06); border:1px solid var(--ex-border);
-          padding:10px 12px; border-radius:14px;
+        /* === TARJETAS DE STATS (CLARAS) — idénticas a CursoDetalle === */
+        .stats-row{ display:flex; gap:12px; flex-wrap:wrap; margin-top:12px; }
+        .stat-card{
+          position:relative;
+          background:#fff; border:1px solid var(--border);
+          border-radius: 14px; padding:12px 14px; min-width: 210px;
+          display:flex; align-items:center; gap:10px; box-shadow: var(--shadow-1);
         }
-        .stat-icon{ width:36px; height:36px; border-radius:999px; display:flex; align-items:center; justify-content:center; background: rgba(255,255,255,.10); border:1px solid var(--ex-border); }
-        .stat-value{ font-weight:900; font-size:1.2rem; }
-        .stat-label{ font-size:.85rem; color:#cfe0ff; }
+        .stat-btn{ cursor:pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease, background .12s ease; }
+        .stat-btn:hover{ transform: translateY(-1px); box-shadow:0 10px 22px rgba(0,0,0,.08); border-color:#cbd5e1; background:#f8fafc; }
+        .stat-icon{
+          width:36px; height:36px; border-radius:999px; background:#f1f5ff;
+          display:flex; align-items:center; justify-content:center; color:#0f5fb8;
+        }
+        .stat-value{ font-weight:800; color:#0f5fb8; line-height:1; }
+        .stat-label{ color:#6b7280; font-size:.8rem; }
+
+        .streak-badge{
+          position:absolute; top:-10px; right:-10px;
+          background:#0b1220; color:#e6edf6; border:1px solid rgba(255,255,255,.14);
+          border-radius:999px; padding:5px 8px; font-size:.72rem; font-weight:900;
+          box-shadow: 0 10px 30px rgba(0,0,0,.25);
+        }
 
         .decor-grid{ position:absolute; inset:0; z-index:0; pointer-events:none;
           background-image: linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
@@ -396,6 +492,7 @@ const Store = () => {
                       radial-gradient(900px 260px at 100% 0%, rgba(124,58,237,.18), transparent 55%);
         }
 
+        /* Filtros + grid + resto (como tenías) */
         .filters-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin: 14px 0 10px; flex-wrap:wrap; }
         .muted{ color: var(--muted); }
         .chip{
@@ -468,6 +565,7 @@ const Store = () => {
           .buy-btn{ width:100%; }
           .item-card{ grid-template-columns: 40px 1fr; }
           .item-cta{ grid-column: 1 / -1; }
+          .stats-row .stat-card{ min-width: 160px; }
         }
       `}</style>
     </div>

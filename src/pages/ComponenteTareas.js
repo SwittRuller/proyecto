@@ -1,6 +1,6 @@
-// src/pages/ComponenteTareas.jsx
+// src/pages/ComponenteTareas.js
 import React, { useEffect, useMemo, useState, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
 import {
   ArrowLeft,
@@ -11,14 +11,84 @@ import {
   HelpCircle,
   Gamepad2,
   Info,
-  Play,
   Eye,
+  Coins,
+  Zap,
 } from "lucide-react";
 import TareasModal, { StartActivityButton } from "../components/tareas/tareasmodal";
+import StreakModal from "../components/gamification/StreakModal";
 
-/* ===== Funciones/Componentes de PROGRESO ===== */
+/* ====== Helpers ====== */
+const toNumber = (v, d = 0) => {
+  const n = typeof v === "string" ? parseFloat(v) : Number(v);
+  return Number.isFinite(n) ? n : d;
+};
 const getProgressColor = (p) =>
   p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6";
+
+/* Zona horaria Ecuador */
+const ECUADOR_TZ = "America/Guayaquil";
+const getEcuadorYMD = () => {
+  const dtf = new Intl.DateTimeFormat("es-EC", {
+    timeZone: ECUADOR_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const parts = Object.fromEntries(dtf.formatToParts(new Date()).map(p => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
+/* ===== Header stats (idéntico look & feel a CursoDetalle) ===== */
+function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick, streakAttention = false }) {
+  const coinsNum = typeof coins === "object" ? (coins?.cantidad_actual ?? 0) : (Number(coins) || 0);
+  const streakNum = typeof streak === "number" ? streak : Number(streak) || 0;
+
+  const onKey = (cb) => (e) => {
+    if (!cb) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      cb();
+    }
+  };
+
+  return (
+    <div className="gamification-stats">
+      {/* UTMCOINS → Tienda */}
+      <button
+        type="button"
+        className="stat-card stat-btn"
+        onClick={onCoinsClick}
+        onKeyDown={onKey(onCoinsClick)}
+        aria-label="Ir a Store"
+        title="Ir a Store"
+      >
+        <div className="stat-icon"><Coins className="w-5 h-5" /></div>
+        <div className="stat-info">
+          <span className="stat-value">{coinsNum}</span>
+          <span className="stat-label">UTMCoins</span>
+        </div>
+      </button>
+
+      {/* Racha (con badge ¡Reclama! sólo aquí) */}
+      <button
+        type="button"
+        className={`stat-card stat-btn ${streakAttention ? "streak-attention" : ""}`}
+        onClick={onStreakClick}
+        onKeyDown={onKey(onStreakClick)}
+        aria-label="Abrir racha diaria"
+        title="Racha diaria"
+      >
+        <div className="stat-icon"><Zap className="w-5 h-5" /></div>
+        <div className="stat-info">
+          <span className="stat-value">{streakNum}</span>
+          <span className="stat-label">Racha (días)</span>
+        </div>
+        {streakAttention && <span className="streak-badge">¡Reclama!</span>}
+      </button>
+    </div>
+  );
+}
 
 const Ring = ({ size = 140, stroke = 12, value = 0, track = "#e9ecef", color }) => {
   const r = (size - stroke) / 2;
@@ -42,57 +112,10 @@ const Ring = ({ size = 140, stroke = 12, value = 0, track = "#e9ecef", color }) 
   );
 };
 
-/* Evitar errores si coins o streak vienen como objeto/str */
-function GamificationStats({ coins = 0, streak = 0 }) {
-  const toNum = (val, keys = []) => {
-    if (val == null) return 0;
-    if (typeof val === "number") return Number.isFinite(val) ? val : 0;
-    if (typeof val === "string") {
-      const n = Number(val);
-      return Number.isFinite(n) ? n : 0;
-    }
-    if (typeof val === "object") {
-      for (const k of keys) {
-        if (k in val) {
-          const n = Number(val[k]);
-          if (Number.isFinite(n)) return n;
-        }
-      }
-    }
-    return 0;
-  };
-
-  const coinsNum =
-    toNum(coins, ["cantidad_actual"]) ||
-    (typeof coins === "object" && coins
-      ? toNum((coins.total_obtenidas ?? 0) - (coins.total_gastadas ?? 0))
-      : 0);
-
-  const streakNum = toNum(streak, ["racha_actual_dias", "dias", "count"]);
-
-  return (
-    <div className="gami-stats">
-      <div className="gami-card">
-        <div className="gami-icon">⭘⭘</div>
-        <div className="gami-text">
-          <strong>{coinsNum}</strong>
-          <span>UTMCOINS</span>
-        </div>
-      </div>
-      <div className="gami-card">
-        <div className="gami-icon">⚡</div>
-        <div className="gami-text">
-          <strong>{streakNum}</strong>
-          <span>RACHA (DÍAS)</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const ComponenteTareas = () => {
   const { codigoCurso, structureId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const {
     fetchCourses,
@@ -104,7 +127,6 @@ const ComponenteTareas = () => {
     getElementProgress,
     getTaskActivityProgress,
     utmCoins,
-    studentStreak,
     initComodinIfAbsent,
   } = useFuncion();
 
@@ -113,8 +135,20 @@ const ComponenteTareas = () => {
   const [loading, setLoading] = useState(true);
   const [firstComponentId, setFirstComponentId] = useState(null);
 
-  // Modal
+  // Modal de tareas
   const [taskModal, setTaskModal] = useState({ open: false, tarea: null, actividades: [] });
+
+  /* ====== Racha local (idéntica a CursoDetalle) ====== */
+  const [streakDays, setStreakDays] = useState(0);
+  const [claimedMap, setClaimedMap] = useState({});
+  const [lastClaimYMD, setLastClaimYMD] = useState(null);
+  const [openStreak, setOpenStreak] = useState(false);
+  const todayYMD = getEcuadorYMD();
+  const canClaimToday = lastClaimYMD !== todayYMD;
+
+  // +5 monedas inmediatas en UI
+  const [coinsDelta, setCoinsDelta] = useState(0);
+  const coinsDisplay = (utmCoins?.cantidad_actual ?? 0) + coinsDelta;
 
   useEffect(() => {
     let isMounted = true;
@@ -144,9 +178,7 @@ const ComponenteTareas = () => {
       }
     };
     load();
-    return () => {
-      isMounted = false;
-    };
+    return () => { isMounted = false; };
   }, [codigoCurso, fetchCourses, getCourseStructureStudent]);
 
   const selectedComponent = useMemo(() => {
@@ -174,10 +206,9 @@ const ComponenteTareas = () => {
     }
   }, [loading, progressLoading, selectedComponent, codigoCurso, navigate, isUnlocked]);
 
-  // ===== Helpers: actividades sin duplicados =====
+  /* ===== Helpers: actividades ===== */
   const collectTaskActivities = useCallback((tarea) => {
     if (!tarea) return [];
-
     const childActs = Array.isArray(tarea.children)
       ? tarea.children.filter((ch) => ch?.tipo === "actividad")
       : [];
@@ -216,7 +247,6 @@ const ComponenteTareas = () => {
     return list;
   }, []);
 
-  // VM para modal o navegación
   const buildActividadesVM = useCallback(
     (tarea) => {
       const actividadesRaw = collectTaskActivities(tarea);
@@ -229,7 +259,6 @@ const ComponenteTareas = () => {
     [collectTaskActivities, curso, isElementCompleted]
   );
 
-  // Progreso por tarea (para dots/barra)
   const getActivityProgress = useCallback(
     (tarea) => {
       if (!curso || !tarea) return { completed: 0, total: 0, counts: { preguntas: 0, juegos: 0 } };
@@ -293,7 +322,7 @@ const ComponenteTareas = () => {
     );
   };
 
-  // Handlers
+  // Handlers tareas
   const openTaskModal = useCallback(
     (tarea) => {
       if (!tarea) return;
@@ -302,14 +331,11 @@ const ComponenteTareas = () => {
     },
     [buildActividadesVM]
   );
-
   const closeTaskModal = useCallback(() => setTaskModal({ open: false, tarea: null, actividades: [] }), []);
-
   const handleStartTask = useCallback(
     async (tarea, mode = "start") => {
       if (!tarea) return;
-      // Inicializa saldo si no existe (deja 3 por defecto)
-      try { await initComodinIfAbsent?.(tarea.id); } catch { }
+      try { await initComodinIfAbsent?.(tarea.id); } catch {}
       const actividadesVM = buildActividadesVM(tarea);
       navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
         state: { cursoId: curso?.id, componentId: selectedComponent?.id, tarea, actividades: actividadesVM, mode },
@@ -317,23 +343,21 @@ const ComponenteTareas = () => {
     },
     [navigate, codigoCurso, curso?.id, selectedComponent?.id, buildActividadesVM, initComodinIfAbsent]
   );
-
   const handleReviewTask = useCallback(
     (tarea) => {
       if (!tarea) return;
       const actividadesVM = buildActividadesVM(tarea);
       navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
-        state: {
-          cursoId: curso?.id,
-          componentId: selectedComponent?.id,
-          tarea,
-          actividades: actividadesVM,
-          mode: "review",
-        },
+        state: { cursoId: curso?.id, componentId: selectedComponent?.id, tarea, actividades: actividadesVM, mode: "review" },
       });
     },
     [navigate, codigoCurso, curso?.id, selectedComponent?.id, buildActividadesVM]
   );
+
+  // Navegar a Store dentro del curso
+  const handleGoStore = useCallback(() => {
+    navigate(`/curso/${codigoCurso}/store`, { state: { from: location } });
+  }, [navigate, codigoCurso, location]);
 
   if (loading || progressLoading) {
     return (
@@ -375,6 +399,7 @@ const ComponenteTareas = () => {
         </div>
       </div>
 
+      {/* HERO con progreso + stats (mismo look que CursoDetalle) */}
       <div className="hero">
         <div className="hero-left">
           <h1 className="hero-title">{curso.nombre}</h1>
@@ -390,7 +415,14 @@ const ComponenteTareas = () => {
               </span>
             </div>
           </div>
-          <GamificationStats coins={utmCoins} streak={studentStreak} />
+
+          <GamificationStats
+            coins={{ cantidad_actual: coinsDisplay }}
+            streak={streakDays}
+            onCoinsClick={handleGoStore}
+            onStreakClick={() => setOpenStreak(true)}
+            streakAttention={canClaimToday}
+          />
         </div>
       </div>
 
@@ -490,7 +522,7 @@ const ComponenteTareas = () => {
                         padding: "10px 14px",
                         borderRadius: 10,
                         border: "none",
-                        background: "#111827",
+                        background: "#207418ff",
                         color: "#fff",
                         fontWeight: 700,
                         cursor: "pointer",
@@ -501,12 +533,7 @@ const ComponenteTareas = () => {
                       Revisar tarea
                     </button>
                   ) : (
-                    <StartActivityButton
-                      onStart={() => handleStartTask(tarea)}
-                      label="Iniciar actividades"
-                    // Si quieres mantener el verde del botón exterior, descomenta el style:
-                    // style={{ background: "#207418ff", border: "1px solid #207418ff" }}
-                    />
+                    <StartActivityButton onStart={() => handleStartTask(tarea)} label="Iniciar actividades" />
                   )}
 
                   <button
@@ -550,6 +577,25 @@ const ComponenteTareas = () => {
         onStart={() => handleStartTask(taskModal.tarea)}
       />
 
+      {/* ===== Modal de Racha (igual que CursoDetalle) ===== */}
+      <StreakModal
+        open={openStreak}
+        onClose={() => setOpenStreak(false)}
+        streakDays={streakDays}
+        claimedMap={claimedMap}
+        lastClaimYMD={lastClaimYMD}
+        totalDays={100}
+        onClaim={async (day) => {
+          const todayIndex = streakDays + 1;
+          if (day !== todayIndex || !canClaimToday) return { ok: false };
+          setClaimedMap(prev => ({ ...prev, [day]: true }));
+          setStreakDays(s => s + 1);
+          setCoinsDelta(c => c + 5);
+          setLastClaimYMD(getEcuadorYMD());
+          return { ok: true };
+        }}
+      />
+
       <style>{`
 /* ===== HERO ===== */
 .hero{
@@ -565,94 +611,76 @@ const ComponenteTareas = () => {
 .hero-right{ display:flex; align-items:center; gap:18px; }
 .course-ring{ position:relative; width:140px; height:140px; }
 .course-ring-center{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
-.cr-title{ font-size:.9rem; color:#94a3b8; display:block; margin-bottom:2px; }
-.cr-value{ font-weight:800; font-size:1.6rem; }
+.course-ring, .course-ring * { pointer-events: none; }
 
-/* Responsive */
-@media (max-width: 980px){
-  .hero{ flex-direction:column; align-items:stretch; }
-  .hero-right{ justify-content:space-between; }
+/* ===== Stats (idénticos a CursoDetalle) ===== */
+.gamification-stats{ display:flex; gap:12px; flex-wrap:wrap; }
+.stat-card{
+  position:relative;
+  background:#fff; border:1px solid #e5e7eb;
+  border-radius: 14px; padding:12px 14px; min-width: 150px;
+  display:flex; align-items:center; gap:10px; box-shadow: 0 6px 24px rgba(0,0,0,.06);
+}
+.stat-btn{ cursor:pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease, background .12s ease; }
+.stat-btn:hover{ transform: translateY(-1px); box-shadow:0 10px 22px rgba(0,0,0,.08); border-color:#cbd5e1; background:#f8fafc; }
+.stat-icon{
+  width:36px; height:36px; border-radius:999px; background:#f1f5ff;
+  display:flex; align-items:center; justify-content:center;
+}
+.stat-value{ font-weight:800; color:#0f5fb8; line-height:1; }
+.stat-label{ color:#6b7280; font-size:.8rem; }
+
+/* Badge ¡Reclama! + pulso */
+.streak-badge{
+  position:absolute; top:-10px; right:-10px;
+  background:#0b1220; color:#e6edf6; border:1px solid rgba(255,255,255,.14);
+  border-radius:999px; padding:5px 8px; font-size:.72rem; font-weight:900;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25);
+}
+.streak-attention{
+  animation: streakPulse 1.3s infinite;
+  border-color:#c7d2fe !important;
+}
+@keyframes streakPulse{
+  0%{ box-shadow: 0 0 0 0 rgba(59,130,246,.30); }
+  70%{ box-shadow: 0 0 0 12px rgba(59,130,246,0); }
+  100%{ box-shadow: 0 0 0 0 rgba(59,130,246,0); }
 }
 
-/* ===== GRID TAREAS =====
-   1 col en móvil; 2 col fijas desde 720px+
-   Mucho más espacio entre filas + extra margen desde la 2ª fila
-*/
+/* ===== GRID TAREAS ===== */
 .tasks-grid{
   display:grid;
   grid-template-columns: 1fr;
   column-gap: 22px;
-  row-gap: clamp(32px, 5vw, 48px); /* más aire vertical */
+  row-gap: clamp(32px, 5vw, 48px);
   align-items: stretch;
-  isolation: isolate; /* evita superposición rara de sombras */
+  isolation: isolate;
   position: relative; z-index: 0;
 }
-
 @media (min-width: 720px){
   .tasks-grid{
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 32px;
-    row-gap: clamp(40px, 5vw, 56px); /* aún más separación en pantallas grandes */
+    row-gap: clamp(40px, 5vw, 56px);
   }
 }
-
-/* Tarjeta */
 .task-card{
   background:#fff;
   border-radius:12px;
   padding: clamp(1rem, 1.5vw, 1.5rem);
   box-shadow:0 4px 12px rgba(0,0,0,0.05);
   border:2px solid transparent;
-  display:flex;
-  flex-direction:column;
-  height:100%;
+  display:flex; flex-direction:column; height:100%;
   transition:box-shadow .18s ease, transform .18s ease, border-color .18s ease;
-  position: relative; z-index: 0;
 }
+.task-card:hover{ box-shadow:0 8px 20px rgba(0,0,0,.08); transform: translateY(-1px); }
+.task-card.completed{ border-color:#4CAF50; background-image:linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%); }
 
-/* + margen adicional a partir de la 2ª fila (ítems 3, 4, 5...) */
-.task-card:nth-child(n+3){
-  margin-top: clamp(8px, 1vw, 14px);
-}
-
-/* Hover suave (no invade la tarjeta superior) */
-.task-card:hover{
-  box-shadow:0 8px 20px rgba(0,0,0,.08);
-  transform: translateY(-1px);
-}
-
-.task-card.completed{
-  border-color:#4CAF50;
-  background-image:linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%);
-}
-
-/* Header de la tarjeta */
-.task-header-content{
-  display:flex;
-  align-items:flex-start;
-  gap: .85rem;
-  margin-bottom: 1rem;
-  flex-wrap: wrap;
-}
-
-.task-info h3{
-  margin: 0 0 .5rem 0;
-  font-size: clamp(14px, 1.8vw, 18px);
-}
-.task-info p{
-  margin: 0;
-  color: #666;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* Botones y chips con wrap para no montarse */
+.task-header-content{ display:flex; align-items:flex-start; gap: .85rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.task-info h3{ margin: 0 0 .5rem 0; font-size: clamp(14px, 1.8vw, 18px); }
+.task-info p{ margin:0; color:#666; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .task-actions{ display:flex; flex-wrap: wrap; gap: clamp(8px, 1vw, 12px); margin-top: 14px; }
 .mini-summary{ display:flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-
-/* Badge sin romper layout */
 .completion-badge{ white-space: nowrap; }
 
 /* Progreso */
@@ -661,11 +689,11 @@ const ComponenteTareas = () => {
 .stat-percentage { font-weight: bold; color: #1976D2; }
 
 /* Loading / errores */
-.loading-container, .error-container { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4rem 2rem; text-align: center; color: #666; }
-.loading-spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #1976D2; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 1rem; }
+.loading-container, .error-container { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:4rem 2rem; text-align:center; color:#666; }
+.loading-spinner { width:40px; height:40px; border:4px solid #f3f3f3; border-top:4px solid #1976D2; border-radius:50%; animation: spin 1s linear infinite; margin-bottom:1rem; }
 @keyframes spin { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
 
-/* Espacio para el footer fijo */
+/* Espacio para footer fijo */
 .task-view { padding-bottom: calc(var(--footer-h, 120px) + 16px); }
       `}</style>
     </div>

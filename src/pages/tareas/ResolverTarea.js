@@ -722,7 +722,7 @@ function ReviewAnswers({ activities, results }) {
             </div>
             <div style={{ color: "#374151", fontSize: 14 }}>
               <div style={{ marginTop: 4 }}><strong>Respuesta correcta:</strong> {showExpected}</div>
-              {r.meta?.explicacion && (<div style={{ marginTop: 6, color: "#6b7280" }}><strong>Explicación:</strong> {r.meta.explicacion}</div>)}
+
             </div>
           </div>
         );
