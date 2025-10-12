@@ -1,6 +1,125 @@
 // src/pages/tareas/renderers/JuegoRenderer.js
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { Shuffle, RotateCcw, Clock, Check, X, Image as ImageIcon } from "lucide-react";
+import { RotateCcw, Clock, Check, X, Image as ImageIcon, Lightbulb, SkipForward } from "lucide-react";
+
+
+// ---- Gamified UI (solo estética) ----
+const GAMI_STYLES = (
+  <style>{`
+  :root{
+    --gami-primary:#6366f1;
+    --gami-primary-2:#8b5cf6;
+    --gami-accent:#22c55e;
+    --gami-border: rgba(255,255,255,.12);
+    --gami-text:#e5e7eb;
+    --gami-dim:#9ca3af;
+  }
+
+  .gami-enter{ animation:gami-enter .25s ease both; }
+  @keyframes gami-enter{ from{opacity:0; transform: translateY(6px)} to{opacity:1; transform:none} }
+
+  .gami-panel{
+    position:relative;
+    border:1px solid var(--gami-border);
+    border-radius:16px;
+    padding:16px;
+    color:var(--gami-text);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.04)),
+      radial-gradient(1200px 400px at 0% -10%, rgba(99,102,241,.12), transparent 40%),
+      radial-gradient(500px 200px at 100% 0%, rgba(34,197,94,.10), transparent 50%),
+      rgba(17,24,39,.65);
+    box-shadow: 0 10px 30px rgba(2,8,23,.25), inset 0 1px 0 rgba(255,255,255,.04);
+    backdrop-filter: blur(6px);
+  }
+  .gami-panel h3{ margin:0; letter-spacing:.2px; font-weight:800; }
+  .gami-panel .sub{ color:var(--gami-dim); font-size:13px; }
+
+  /* Botones base */
+  .gami-panel button{
+    border-radius:10px;
+    border:1px solid rgba(255,255,255,.08);
+    background: rgba(255,255,255,.03);
+    color: var(--gami-text);
+    padding:10px 12px;
+    transition: transform .12s ease, filter .2s ease, box-shadow .2s ease, background .2s ease;
+    box-shadow: 0 6px 18px rgba(2,8,23,.25), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .gami-panel button:hover{ transform: translateY(-1px); filter: brightness(1.05); }
+  .gami-panel button:disabled{ opacity:.5; cursor:not-allowed; }
+  .gami-panel .primary{
+    border:none;
+    background: linear-gradient(90deg, var(--gami-primary), var(--gami-primary-2));
+    color:#fff;
+  }
+  .gami-panel .danger{ border:none; background:linear-gradient(90deg,#ef4444,#f97316); color:#fff; }
+  .gami-panel .success{ border:none; background:linear-gradient(90deg,#22c55e,#16a34a); color:#fff; }
+
+  /* Inputs */
+  .gami-panel input[type="text"],
+  .gami-panel input[type="search"],
+  .gami-panel input[type="number"]{
+    width:100%;
+    color:var(--gami-text);
+    background: rgba(255,255,255,.03);
+    border:1px solid var(--gami-border);
+    border-radius:10px;
+    padding:10px 12px;
+    outline:none;
+    transition: box-shadow .2s ease, border-color .2s ease, background .2s ease;
+  }
+  .gami-panel input:focus{
+    border-color: rgba(99,102,241,.55);
+    box-shadow: 0 0 0 3px rgba(99,102,241,.25);
+    background: rgba(255,255,255,.05);
+  }
+
+  /* Alertas gamificadas */
+  .gami-alert{
+    display:flex; align-items:center; gap:8px;
+    padding:12px 14px; border-radius:12px;
+    border:1px solid var(--gami-border);
+    background: rgba(255,255,255,.03);
+  }
+  .gami-alert.success{
+    border-color: rgba(34,197,94,.4);
+    background: linear-gradient(180deg, rgba(34,197,94,.08), rgba(34,197,94,.12));
+    color:#bbf7d0;
+  }
+  .gami-alert.error{
+    border-color: rgba(239,68,68,.45);
+    background: linear-gradient(180deg, rgba(239,68,68,.08), rgba(249,115,22,.10));
+    color:#fecaca;
+  }
+  .gami-alert.warn{
+    border-color: rgba(245,158,11,.45);
+    background: linear-gradient(180deg, rgba(245,158,11,.10), rgba(245,158,11,.14));
+    color:#fde68a;
+  }
+
+  /* === Panel fijo con body scrolleable === */
+.gami-panel{
+  display: flex;
+  flex-direction: column;
+  height: var(--panel-h, 68vh); /* alto fijo del panel */
+  min-height: 560px;            /* seguridad en pantallas pequeñas */
+  
+  max-height: 780px;
+  max-width: 100%;            /* tope en pantallas grandes */
+  overflow: hidden;             /* que nada se desborde del panel */
+}
+
+.gami-body{
+  flex: 1;
+  min-height: 0;  /* importante para que flex permita scroll */
+  overflow: auto; /* el contenido scrollea dentro del panel */
+}
+
+/* Evitar desbordes en cualquier input o layout interno */
+.gami-panel * { box-sizing: border-box; }
+
+  `}</style>
+);
 
 /** Utilidades */
 function normalize(s = "") {
@@ -18,7 +137,7 @@ function useCountdown(seconds, active) {
   useEffect(() => {
     saved.current = { active, seconds };
     setLeft(seconds || 0);
-  }, [seconds]);
+  }, [seconds,active]);
 
   useEffect(() => {
     if (!active || !left) return;
@@ -32,38 +151,32 @@ function useCountdown(seconds, active) {
 }
 
 /** Contenedor común */
+
 function Panel({ title, subtitle, right, children }) {
   return (
-    <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
+    <div className="gami-panel gami-enter" style={{ borderRadius: 16, padding: 16, "--panel-h": "68vh" }}>
+      {GAMI_STYLES}
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
         <div>
-          <div style={{ fontSize: 14, color: "#6b7280" }}>{subtitle}</div>
-          <h3 style={{ margin: 0 }}>{title}</h3>
+          <div className="sub">{subtitle}</div>
+          <h3>{title}</h3>
         </div>
         {right}
       </div>
+      <div className="gami-body">
       {children}
+      </div>
     </div>
   );
 }
+
+
 
 function Info({ ok, children }) {
   if (ok == null) return null;
   const good = ok === true;
   return (
-    <div
-      style={{
-        marginTop: 12,
-        padding: "10px 12px",
-        borderRadius: 8,
-        border: `1px solid ${good ? "#86efac" : "#fecaca"}`,
-        background: good ? "#f0fdf4" : "#fff1f2",
-        color: good ? "#166534" : "#991b1b",
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-      }}
-    >
+    <div className={`gami-alert ${good ? "success" : "error"}`} style={{ marginTop: 12 }}>
       {good ? <Check size={18} /> : <X size={18} />}
       <div style={{ fontWeight: 600 }}>{good ? "¡Completado!" : "No superado"}</div>
       {children}
@@ -71,13 +184,43 @@ function Info({ ok, children }) {
   );
 }
 
+
 /** ========== RENDERER PRINCIPAL ========== */
-export default function JuegoRenderer({ game, onResult }) {
+export default function JuegoRenderer({ game, onResult, onSkip }) {
   const tipo = game?.tipo_juego || "memorama";
   const instrucciones = game?.instrucciones || game?.descripcion;
   const tiempoLimite = game?.tiempo_limite_segundos ?? null;
   const puntos = game?.puntuacion_maxima ?? 100;
   const title = game?.nombre || (tipo.charAt(0).toUpperCase() + tipo.slice(1).replace("_", " "));
+
+  function ChipBase(){ return { background:"#f4f4f5", padding:"6px 10px", borderRadius:10, fontSize:13, color:"#111827" }; }
+function BtnBase(bg="#fff", color="#111827"){ return { display:"inline-flex", alignItems:"center", gap:6, background:bg, color, padding:"8px 12px", borderRadius:10, border:"1px solid #e5e7eb", cursor:"pointer", fontSize:13 }; }
+
+function ControlesJuego({ comodines, onPista, onReintentar, onSaltar, busy }) {
+  const sinComodines = comodines <= 0 || !!busy;
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
+        <span style={{
+          ...ChipBase(),
+          background: sinComodines ? "#fee2e2" : (comodines === 1 ? "#fef3c7" : "#f4f4f5"),
+          color: sinComodines ? "#dc2626" : (comodines === 1 ? "#92400e" : "#111827"),
+        }}>
+          Comodines: <b>{comodines}</b>
+        </span>
+        <button onClick={onPista} style={{ ...BtnBase(sinComodines ? "#f3f4f6" : "#fff"), opacity: sinComodines ? .5 : 1 }} disabled={sinComodines} title={sinComodines ? "No hay comodines" : "Mostrar pista"}>
+          <Lightbulb size={16}/> Pista
+        </button>
+        <button onClick={onReintentar} style={{ ...BtnBase(sinComodines ? "#f3f4f6" : "#f4f4f5"), opacity: sinComodines ? .5 : 1 }} disabled={sinComodines} title={sinComodines ? "No hay comodines" : "Reiniciar el juego"}>
+          <RotateCcw size={16}/> Reintentar
+        </button>
+        <button onClick={onSaltar} style={BtnBase("#0ea5e9", "#fff")} title="Saltar este juego">
+          <SkipForward size={16}/> Saltar
+        </button>
+      </div>
+    </div>
+  );
+}
 
   const headerRight = (
     <div style={{ textAlign: "right" }}>
@@ -90,53 +233,122 @@ export default function JuegoRenderer({ game, onResult }) {
     </div>
   );
 
+  
+const [comodines, setComodines] = useState(3);
+const [busy, setBusy] = useState(false);
+const [showHint, setShowHint] = useState(false);
+const [resetKey, setResetKey] = useState('init');
+
+const pedirPista = () => {
+  if (comodines <= 0) return;
+  setComodines(c => Math.max(0, c-1));
+  setShowHint(true);
+};
+
+const reintentar = () => {
+  if (comodines <= 0) return;
+  setComodines(c => Math.max(0, c-1));
+  setShowHint(false);
+  setResetKey(String(Date.now())); // fuerza remount del juego
+};
+
+const saltar = () => {
+  if (typeof onSkip === 'function') onSkip();
+  else onResult?.(false); // fallback
+};
+
   if (tipo === "memorama") {
     return (
       <Panel title={title} subtitle="Juego: Memorama" right={headerRight}>
-        <Memorama configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
+        <ControlesJuego
+        comodines={comodines}
+        onPista={pedirPista}
+        onReintentar={reintentar}
+        onSaltar={saltar}
+        busy={busy}
+      />
+        <Memorama key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
       </Panel>
     );
   }
   if (tipo === "trivia") {
     return (
       <Panel title={title} subtitle="Juego: Trivia" right={headerRight}>
-        <Trivia configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
+        <ControlesJuego
+        comodines={comodines}
+        onPista={pedirPista}
+        onReintentar={reintentar}
+        onSaltar={saltar}
+        busy={busy}
+      />
+        <Trivia key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
       </Panel>
     );
   }
   if (tipo === "ahorcado") {
     return (
       <Panel title={title} subtitle="Juego: Ahorcado" right={headerRight}>
-        <Ahorcado configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
+        <ControlesJuego
+        comodines={comodines}
+        onPista={pedirPista}
+        onReintentar={reintentar}
+        onSaltar={saltar}
+        busy={busy}
+      />
+        <Ahorcado key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
       </Panel>
     );
   }
   if (tipo === "rompecabezas") {
     return (
       <Panel title={title} subtitle="Juego: Rompecabezas" right={headerRight}>
-        <Rompecabezas configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
+        <ControlesJuego
+        comodines={comodines}
+        onPista={pedirPista}
+        onReintentar={reintentar}
+        onSaltar={saltar}
+        busy={busy}
+      />
+        <Rompecabezas key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
       </Panel>
     );
   }
   if (tipo === "crucigrama") {
     return (
       <Panel title={title} subtitle="Juego: Crucigrama (v1 lite)" right={headerRight}>
-        <CrucigramaLite configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
+        <ControlesJuego
+        comodines={comodines}
+        onPista={pedirPista}
+        onReintentar={reintentar}
+        onSaltar={saltar}
+        busy={busy}
+      />
+        <CrucigramaLite key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={onResult} />
       </Panel>
     );
   }
   if (tipo === "sopa_letras") {
-  return (
-    <Panel title={title} subtitle="Juego: Sopa de Letras" right={headerRight}>
-      <SopaLetrasGrid
-        configuracion={game?.configuracion}
-        tiempoGlobal={tiempoLimite}
-        instrucciones={instrucciones}
-        onResult={onResult}
+    return (
+      <Panel title={title} subtitle="Juego: Sopa de Letras" right={headerRight}>
+        <ControlesJuego
+        comodines={comodines}
+        onPista={pedirPista}
+        onReintentar={reintentar}
+        onSaltar={saltar}
+        busy={busy}
       />
-    </Panel>
-  );
-}
+        <SopaLetrasGrid
+          key={resetKey}
+          configuracion={game?.configuracion}
+          tiempoGlobal={tiempoLimite}
+          instrucciones={instrucciones}
+          onResult={onResult}
+        />
+      </Panel>
+    );
+  }
+
+
 
   return (
     <Panel title={title} subtitle={`Juego: ${tipo}`} right={headerRight}>
@@ -144,13 +356,13 @@ export default function JuegoRenderer({ game, onResult }) {
       <div style={{ display: "flex", gap: 8 }}>
         <button
           onClick={() => onResult(true)}
-          style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#22c55e", color: "white", cursor: "pointer" }}
+          className="success" style={{ padding: "10px 16px", borderRadius: 8, cursor: "pointer" }}
         >
           Marcar Correcto
         </button>
         <button
           onClick={() => onResult(false)}
-          style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
+          className="danger" style={{ padding: "10px 16px", borderRadius: 8, cursor: "pointer" }}
         >
           Marcar Incorrecto
         </button>
@@ -252,6 +464,7 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult }) {
           display: "grid",
           gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
           gap: 10,
+          perspective: "900px",
         }}
       >
         {deck.map((c, idx) => {
@@ -269,7 +482,9 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult }) {
                 cursor: finished != null ? "not-allowed" : "pointer",
                 padding: 8,
                 textAlign: "center",
-                boxShadow: isFlipped ? "inset 0 0 0 2px #0ea5e940" : "none",
+                boxShadow: isFlipped ? "inset 0 0 0 2px rgba(14,165,233,.25)" : "0 4px 14px rgba(2,8,23,.25)",
+                transition: "transform .35s ease, box-shadow .2s ease, background .2s ease",
+                transform: isFlipped ? "rotateY(180deg)" : "none",
               }}
             >
               {isFlipped ? c.text : "🃏"}
@@ -288,8 +503,7 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult }) {
         </button>
         <button
           type="button"
-          onClick={restart}
-          style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+          onClick={restart} className="primary" style={{ padding: "8px 12px", borderRadius: 8, border: "none", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
         >
           <RotateCcw size={16} /> Reiniciar
         </button>
@@ -302,7 +516,7 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult }) {
 
 /** ========== TRIVIA ========== */
 function Trivia({ configuracion, tiempoGlobal, instrucciones, onResult }) {
-  const preguntas = configuracion?.preguntas || [];
+  const preguntas = useMemo(() => configuracion?.preguntas || [], [configuracion?.preguntas]);
   const tpp = configuracion?.tiempo_por_pregunta || null; // segundos por pregunta
   const aleatorio = configuracion?.orden_aleatorio !== false;
 
@@ -413,8 +627,7 @@ function Trivia({ configuracion, tiempoGlobal, instrucciones, onResult }) {
         </button>
         <button
           type="button"
-          onClick={restart}
-          style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+          onClick={restart} className="primary" style={{ padding: "8px 12px", borderRadius: 8, border: "none", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
         >
           <RotateCcw size={16} /> Reiniciar
         </button>
@@ -503,6 +716,7 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult }) {
         fontWeight: 700,
         marginBottom: 12,
         wordBreak: "break-word"
+
       }}>
         {display.join(" ")}
       </div>
@@ -519,7 +733,8 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult }) {
               border: "1px solid #e5e7eb",
               background: guessed.has(normalize(l)) ? "#f3f4f6" : "white",
               cursor: "pointer",
-              minWidth: 36
+              minWidth: 36,
+              color: "#1b1a1aff",
             }}
           >
             {l}
@@ -537,8 +752,7 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult }) {
         </button>
         <button
           type="button"
-          onClick={restart}
-          style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer" }}
+          onClick={restart} className="primary" style={{ padding: "8px 12px", borderRadius: 8, border: "none", color: "white", cursor: "pointer" }}
         >
           Reiniciar
         </button>
@@ -653,6 +867,9 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
                 padding: 0,
                 backgroundImage: url ? `url(${url})` : "linear-gradient(135deg,#e5e7eb,#f3f4f6)",
                 backgroundSize: `${valid * 100}% ${valid * 100}%`,
+                transition: "transform .12s ease, box-shadow .2s ease",
+                transform: selected ? "scale(.96)" : "none",
+                boxShadow: selected ? "0 0 0 3px rgba(14,165,233,.35) inset" : "none",
                 backgroundPosition: `${(col / (valid - 1)) * 100}% ${(row / (valid - 1)) * 100}%`,
                 outline: selected ? "3px solid #0ea5e9" : "none",
                 cursor: "pointer",
@@ -673,8 +890,7 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
         </button>
         <button
           type="button"
-          onClick={restart}
-          style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+          onClick={restart} className="primary" style={{ padding: "8px 12px", borderRadius: 8, border: "none", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
         >
           <RotateCcw size={16} /> Reiniciar
         </button>
@@ -740,7 +956,7 @@ function CrucigramaLite({ configuracion, tiempoGlobal, instrucciones, onResult }
           <button
             type="button"
             onClick={() => { setFinished(false); onResult(false); }}
-            style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
+            className="danger" style={{ padding: "10px 16px", borderRadius: 8, cursor: "pointer" }}
           >
             Rendirse
           </button>
@@ -898,11 +1114,11 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
   // Tiempo global
   const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
   useEffect(() => {
-  if (tiempoGlobal && timeLeft === 0 && finished == null) {
-    setFinished(false);
-    onResult(false);
-  }
-}, [tiempoGlobal, timeLeft, finished, onResult]);
+    if (tiempoGlobal && timeLeft === 0 && finished == null) {
+      setFinished(false);
+      onResult(false);
+    }
+  }, [tiempoGlobal, timeLeft, finished, onResult]);
   // ¿todo encontrado?
   const allFound = foundFlags.every(Boolean);
   useEffect(() => {
@@ -928,7 +1144,7 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
     if (sdr !== 0 && sdc === 0) return allowed.V;
     if (Math.abs(dr) === Math.abs(dc)) return allowed.D;
     return false;
-    };
+  };
   const linePath = (r0, c0, r1, c1) => {
     const dr = r1 - r0, dc = c1 - c0;
     if (!allowedDirection(dr, dc)) return [];
@@ -1080,7 +1296,7 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
                       cursor: "pointer",
                       borderRight: "1px solid #e5e7eb",
                       borderBottom: "1px solid #e5e7eb",
-                      background: selected ? "#dbeafe" : isPermanent ? "#dcfce7" : "white",
+                      background: selected ? "#97adc9ff" : isPermanent ? "#5ee274ff" : "white",
                       color: "#111827",
                       boxSizing: "border-box",
                     }}
@@ -1103,9 +1319,8 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
               return (
                 <li
                   key={i}
-                  className={`p-3 rounded-xl border text-sm leading-5 ${
-                    ok ? "bg-green-50 border-green-300" : "bg-white border-gray-200"
-                  }`}
+                  className={`p-3 rounded-xl border text-sm leading-5 ${ok ? "bg-green-50 border-green-300" : "bg-white border-gray-200"
+                    }`}
                 >
                   <div style={{ fontWeight: 600, marginBottom: 6, color: "#111827" }}>
                     {it.pregunta || `(sin pregunta)`}
@@ -1132,14 +1347,13 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
         <button
           type="button"
           onClick={() => { setFinished(false); onResult(false); }}
-          style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
+          className="danger" style={{ padding: "10px 16px", borderRadius: 8, cursor: "pointer" }}
         >
           Rendirse
         </button>
         <button
           type="button"
-          onClick={restart}
-          style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+          onClick={restart} className="primary" style={{ padding: "10px 16px", borderRadius: 8, border: "none", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
         >
           Reiniciar
         </button>
