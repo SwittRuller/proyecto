@@ -1,6 +1,6 @@
-// src/pages/ComponenteTareas.jsx
+
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
 import {
   ArrowLeft,
@@ -13,8 +13,11 @@ import {
   Info,
   Eye,
   ChevronRight,
+  Coins,
+  Zap,
 } from "lucide-react";
 import TareasModal, { StartActivityButton } from "../components/tareas/tareasmodal";
+import StreakModal from "../components/gamification/StreakModal";
 
 /* ===== Utilidades de animación ===== */
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
@@ -45,6 +48,80 @@ const getProgressColor = (p) =>
   p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6";
 
 const Ring = ({ size = 120, stroke = 10, value = 0, track = "#e9ecef", color }) => {
+=======
+/* ====== Helpers ====== */
+const toNumber = (v, d = 0) => {
+  const n = typeof v === "string" ? parseFloat(v) : Number(v);
+  return Number.isFinite(n) ? n : d;
+};
+const getProgressColor = (p) =>
+  p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6";
+
+/* Zona horaria Ecuador */
+const ECUADOR_TZ = "America/Guayaquil";
+const getEcuadorYMD = () => {
+  const dtf = new Intl.DateTimeFormat("es-EC", {
+    timeZone: ECUADOR_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const parts = Object.fromEntries(dtf.formatToParts(new Date()).map(p => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
+/* ===== Header stats (idéntico look & feel a CursoDetalle) ===== */
+function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick, streakAttention = false }) {
+  const coinsNum = typeof coins === "object" ? (coins?.cantidad_actual ?? 0) : (Number(coins) || 0);
+  const streakNum = typeof streak === "number" ? streak : Number(streak) || 0;
+
+  const onKey = (cb) => (e) => {
+    if (!cb) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      cb();
+    }
+  };
+
+  return (
+    <div className="gamification-stats">
+      {/* UTMCOINS → Tienda */}
+      <button
+        type="button"
+        className="stat-card stat-btn"
+        onClick={onCoinsClick}
+        onKeyDown={onKey(onCoinsClick)}
+        aria-label="Ir a Store"
+        title="Ir a Store"
+      >
+        <div className="stat-icon"><Coins className="w-5 h-5" /></div>
+        <div className="stat-info">
+          <span className="stat-value">{coinsNum}</span>
+          <span className="stat-label">UTMCoins</span>
+        </div>
+      </button>
+
+      {/* Racha (con badge ¡Reclama! sólo aquí) */}
+      <button
+        type="button"
+        className={`stat-card stat-btn ${streakAttention ? "streak-attention" : ""}`}
+        onClick={onStreakClick}
+        onKeyDown={onKey(onStreakClick)}
+        aria-label="Abrir racha diaria"
+        title="Racha diaria"
+      >
+        <div className="stat-icon"><Zap className="w-5 h-5" /></div>
+        <div className="stat-info">
+          <span className="stat-value">{streakNum}</span>
+          <span className="stat-label">Racha (días)</span>
+        </div>
+        {streakAttention && <span className="streak-badge">¡Reclama!</span>}
+      </button>
+    </div>
+  );
+}
+
+const Ring = ({ size = 140, stroke = 12, value = 0, track = "#e9ecef", color }) => {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   return (
@@ -128,7 +205,8 @@ const ComponenteTareas = () => {
   const { codigoCurso, structureId } = useParams();
   const navigate = useNavigate();
   const rootRef = useRef(null);
-
+  const location = useLocation();
+  
   const {
     fetchCourses,
     getCourseStructureStudent,
@@ -139,7 +217,6 @@ const ComponenteTareas = () => {
     getElementProgress,
     getTaskActivityProgress,
     utmCoins,
-    studentStreak,
     initComodinIfAbsent,
   } = useFuncion();
 
@@ -148,8 +225,20 @@ const ComponenteTareas = () => {
   const [loading, setLoading] = useState(true);
   const [firstComponentId, setFirstComponentId] = useState(null);
 
-  // Modal
+  // Modal de tareas
   const [taskModal, setTaskModal] = useState({ open: false, tarea: null, actividades: [] });
+
+  /* ====== Racha local (idéntica a CursoDetalle) ====== */
+  const [streakDays, setStreakDays] = useState(0);
+  const [claimedMap, setClaimedMap] = useState({});
+  const [lastClaimYMD, setLastClaimYMD] = useState(null);
+  const [openStreak, setOpenStreak] = useState(false);
+  const todayYMD = getEcuadorYMD();
+  const canClaimToday = lastClaimYMD !== todayYMD;
+
+  // +5 monedas inmediatas en UI
+  const [coinsDelta, setCoinsDelta] = useState(0);
+  const coinsDisplay = (utmCoins?.cantidad_actual ?? 0) + coinsDelta;
 
   useEffect(() => {
     let isMounted = true;
@@ -179,9 +268,7 @@ const ComponenteTareas = () => {
       }
     };
     load();
-    return () => {
-      isMounted = false;
-    };
+    return () => { isMounted = false; };
   }, [codigoCurso, fetchCourses, getCourseStructureStudent]);
 
   const selectedComponent = useMemo(() => {
@@ -209,10 +296,9 @@ const ComponenteTareas = () => {
     }
   }, [loading, progressLoading, selectedComponent, codigoCurso, navigate, isUnlocked]);
 
-  // ===== Helpers: actividades sin duplicados =====
+  /* ===== Helpers: actividades ===== */
   const collectTaskActivities = useCallback((tarea) => {
     if (!tarea) return [];
-
     const childActs = Array.isArray(tarea.children)
       ? tarea.children.filter((ch) => ch?.tipo === "actividad")
       : [];
@@ -251,7 +337,6 @@ const ComponenteTareas = () => {
     return list;
   }, []);
 
-  // VM para modal o navegación
   const buildActividadesVM = useCallback(
     (tarea) => {
       const actividadesRaw = collectTaskActivities(tarea);
@@ -264,7 +349,6 @@ const ComponenteTareas = () => {
     [collectTaskActivities, curso, isElementCompleted]
   );
 
-  // Progreso por tarea (para dots/barra)
   const getActivityProgress = useCallback(
     (tarea) => {
       if (!curso || !tarea) return { completed: 0, total: 0, counts: { preguntas: 0, juegos: 0 } };
@@ -371,7 +455,7 @@ const ComponenteTareas = () => {
     navigate(`/curso/${codigoCurso}/tarea/${nextComponent.id}`);
   }, [navigate, codigoCurso, nextComponent]);
 
-  // Handlers
+  // Handlers tareas
   const openTaskModal = useCallback(
     (tarea) => {
       if (!tarea) return;
@@ -380,13 +464,12 @@ const ComponenteTareas = () => {
     },
     [buildActividadesVM]
   );
-
   const closeTaskModal = useCallback(() => setTaskModal({ open: false, tarea: null, actividades: [] }), []);
-
   const handleStartTask = useCallback(
     async (tarea, mode = "start") => {
       if (!tarea) return;
-      try { await initComodinIfAbsent?.(tarea.id); } catch { }
+
+      try { await initComodinIfAbsent?.(tarea.id); } catch {}
       const actividadesVM = buildActividadesVM(tarea);
       navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
         state: { cursoId: curso?.id, componentId: selectedComponent?.id, tarea, actividades: actividadesVM, mode },
@@ -394,19 +477,12 @@ const ComponenteTareas = () => {
     },
     [navigate, codigoCurso, curso?.id, selectedComponent?.id, buildActividadesVM, initComodinIfAbsent]
   );
-
   const handleReviewTask = useCallback(
     (tarea) => {
       if (!tarea) return;
       const actividadesVM = buildActividadesVM(tarea);
       navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
-        state: {
-          cursoId: curso?.id,
-          componentId: selectedComponent?.id,
-          tarea,
-          actividades: actividadesVM,
-          mode: "review",
-        },
+        state: { cursoId: curso?.id, componentId: selectedComponent?.id, tarea, actividades: actividadesVM, mode: "review" },
       });
     },
     [navigate, codigoCurso, curso?.id, selectedComponent?.id, buildActividadesVM]
@@ -434,6 +510,11 @@ const ComponenteTareas = () => {
   }, []);
 
   // ❗️ early returns DESPUÉS de todos los hooks arriba
+  // Navegar a Store dentro del curso
+  const handleGoStore = useCallback(() => {
+    navigate(`/curso/${codigoCurso}/store`, { state: { from: location } });
+  }, [navigate, codigoCurso, location]);
+
   if (loading || progressLoading) {
     return (
       <div className="loading-container">
@@ -495,6 +576,7 @@ const ComponenteTareas = () => {
 
       {/* HERO compacto y gamificado */}
       <div className="hero compact">
+
         <div className="hero-left">
           <div className="component-head">
             <h2 className="component-title">{selectedComponent.nombre}</h2>
@@ -513,7 +595,14 @@ const ComponenteTareas = () => {
               </span>
             </div>
           </div>
-          <GamificationStats coins={utmCoins} streak={studentStreak} />
+
+          <GamificationStats
+            coins={{ cantidad_actual: coinsDisplay }}
+            streak={streakDays}
+            onCoinsClick={handleGoStore}
+            onStreakClick={() => setOpenStreak(true)}
+            streakAttention={canClaimToday}
+          />
         </div>
       </div>
 
@@ -598,6 +687,55 @@ const ComponenteTareas = () => {
                       </button>
                     </div>
                   </div>
+                )}
+
+                {/* Acciones */}
+                <div className="task-actions" style={{ display: "flex", gap: 10, marginTop: 14 }}>
+                  {done ? (
+                    <button
+                      className="btn btn-primary"
+                      onClick={() => handleReviewTask(tarea)}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 8,
+                        padding: "10px 14px",
+                        borderRadius: 10,
+                        border: "none",
+                        background: "#207418ff",
+                        color: "#fff",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                      title="Revisar tarea"
+                    >
+                      <Eye className="w-4 h-4" />
+                      Revisar tarea
+                    </button>
+                  ) : (
+                    <StartActivityButton onStart={() => handleStartTask(tarea)} label="Iniciar actividades" />
+                  )}
+
+                  <button
+                    className="btn btn-outline"
+                    onClick={() => openTaskModal(tarea)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "10px 14px",
+                      borderRadius: 10,
+                      border: "1px solid #e5e7eb",
+                      background: "#fff",
+                      color: "#111827",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                    title="Ver detalles"
+                  >
+                    <Info className="w-4 h-4" />
+                    Ver detalles
+                  </button>
                 </div>
 
               </article>
@@ -622,8 +760,6 @@ const ComponenteTareas = () => {
         actividades={taskModal.actividades}
         onStart={() => handleStartTask(taskModal.tarea)}
       />
-
-
 
 
       <style>{`
@@ -751,6 +887,124 @@ const ComponenteTareas = () => {
 
 /* Espacio para el footer fijo */
 .task-view{ padding-bottom: calc(var(--footer-h, 120px) + 12px); }
+      {/* ===== Modal de Racha (igual que CursoDetalle) ===== */}
+      <StreakModal
+        open={openStreak}
+        onClose={() => setOpenStreak(false)}
+        streakDays={streakDays}
+        claimedMap={claimedMap}
+        lastClaimYMD={lastClaimYMD}
+        totalDays={100}
+        onClaim={async (day) => {
+          const todayIndex = streakDays + 1;
+          if (day !== todayIndex || !canClaimToday) return { ok: false };
+          setClaimedMap(prev => ({ ...prev, [day]: true }));
+          setStreakDays(s => s + 1);
+          setCoinsDelta(c => c + 5);
+          setLastClaimYMD(getEcuadorYMD());
+          return { ok: true };
+        }}
+      />
+
+      <style>{`
+/* ===== HERO ===== */
+.hero{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:24px; padding:20px 24px; margin: 8px 0 32px;
+  background: linear-gradient(180deg, #f7fbff 0%, #f6f8ff 100%);
+  border: 1px solid #e8eef7; border-radius: 18px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.04) inset;
+  position: relative; z-index: 1;
+}
+.hero-left{ flex:1; min-width: 0; }
+.hero-title{ margin:.35rem 0 .25rem; font-size:2rem; color: #0f5fb8; line-height:1.1; }
+.hero-right{ display:flex; align-items:center; gap:18px; }
+.course-ring{ position:relative; width:140px; height:140px; }
+.course-ring-center{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.course-ring, .course-ring * { pointer-events: none; }
+
+/* ===== Stats (idénticos a CursoDetalle) ===== */
+.gamification-stats{ display:flex; gap:12px; flex-wrap:wrap; }
+.stat-card{
+  position:relative;
+  background:#fff; border:1px solid #e5e7eb;
+  border-radius: 14px; padding:12px 14px; min-width: 150px;
+  display:flex; align-items:center; gap:10px; box-shadow: 0 6px 24px rgba(0,0,0,.06);
+}
+.stat-btn{ cursor:pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease, background .12s ease; }
+.stat-btn:hover{ transform: translateY(-1px); box-shadow:0 10px 22px rgba(0,0,0,.08); border-color:#cbd5e1; background:#f8fafc; }
+.stat-icon{
+  width:36px; height:36px; border-radius:999px; background:#f1f5ff;
+  display:flex; align-items:center; justify-content:center;
+}
+.stat-value{ font-weight:800; color:#0f5fb8; line-height:1; }
+.stat-label{ color:#6b7280; font-size:.8rem; }
+
+/* Badge ¡Reclama! + pulso */
+.streak-badge{
+  position:absolute; top:-10px; right:-10px;
+  background:#0b1220; color:#e6edf6; border:1px solid rgba(255,255,255,.14);
+  border-radius:999px; padding:5px 8px; font-size:.72rem; font-weight:900;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25);
+}
+.streak-attention{
+  animation: streakPulse 1.3s infinite;
+  border-color:#c7d2fe !important;
+}
+@keyframes streakPulse{
+  0%{ box-shadow: 0 0 0 0 rgba(59,130,246,.30); }
+  70%{ box-shadow: 0 0 0 12px rgba(59,130,246,0); }
+  100%{ box-shadow: 0 0 0 0 rgba(59,130,246,0); }
+}
+
+/* ===== GRID TAREAS ===== */
+.tasks-grid{
+  display:grid;
+  grid-template-columns: 1fr;
+  column-gap: 22px;
+  row-gap: clamp(32px, 5vw, 48px);
+  align-items: stretch;
+  isolation: isolate;
+  position: relative; z-index: 0;
+}
+@media (min-width: 720px){
+  .tasks-grid{
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+    row-gap: clamp(40px, 5vw, 56px);
+  }
+}
+.task-card{
+  background:#fff;
+  border-radius:12px;
+  padding: clamp(1rem, 1.5vw, 1.5rem);
+  box-shadow:0 4px 12px rgba(0,0,0,0.05);
+  border:2px solid transparent;
+  display:flex; flex-direction:column; height:100%;
+  transition:box-shadow .18s ease, transform .18s ease, border-color .18s ease;
+}
+.task-card:hover{ box-shadow:0 8px 20px rgba(0,0,0,.08); transform: translateY(-1px); }
+.task-card.completed{ border-color:#4CAF50; background-image:linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%); }
+
+.task-header-content{ display:flex; align-items:flex-start; gap: .85rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.task-info h3{ margin: 0 0 .5rem 0; font-size: clamp(14px, 1.8vw, 18px); }
+.task-info p{ margin:0; color:#666; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.task-actions{ display:flex; flex-wrap: wrap; gap: clamp(8px, 1vw, 12px); margin-top: 14px; }
+.mini-summary{ display:flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.completion-badge{ white-space: nowrap; }
+
+/* Progreso */
+.activity-progress { background: #f8f9fa; padding: 1rem; border-radius: 10px; margin: 1.1rem 0; }
+.activity-stats { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+.stat-percentage { font-weight: bold; color: #1976D2; }
+
+/* Loading / errores */
+.loading-container, .error-container { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:4rem 2rem; text-align:center; color:#666; }
+.loading-spinner { width:40px; height:40px; border:4px solid #f3f3f3; border-top:4px solid #1976D2; border-radius:50%; animation: spin 1s linear infinite; margin-bottom:1rem; }
+@keyframes spin { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
+
+/* Espacio para footer fijo */
+.task-view { padding-bottom: calc(var(--footer-h, 120px) + 16px); }
       `}</style>
     </div>
   );

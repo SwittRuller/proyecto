@@ -740,6 +740,9 @@ function ReviewAnswers({ activities, results }) {
                   <div className="rt-dim">{r.meta.explicacion}</div>
                 </div>
               )}
+            <div style={{ color: "#374151", fontSize: 14 }}>
+              <div style={{ marginTop: 4 }}><strong>Respuesta correcta:</strong> {showExpected}</div>
+
             </div>
           </div>
         );
