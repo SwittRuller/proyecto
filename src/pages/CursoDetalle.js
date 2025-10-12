@@ -1,5 +1,5 @@
 // src/pages/CursoDetalle.jsx
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, useOutletContext } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -131,41 +131,59 @@ const CursoDetalle = () => {
       setFooterVisible(false);
       return; // no instalamos observers aún
     }
-    // cleanup al desmontar del componente
-    return () => setFooterVisible(true);
   }, [loading, progressLoading, setFooterVisible]);
 
   // 2) Cuando ya cargó, mostrar SOLO si la página supera el alto de la ventana
   useEffect(() => {
     if (!setFooterVisible) return;
     if (loading || progressLoading) return; // se gestiona en el primer effect
+    const container = document.querySelector(".course-detail") || document.body;
 
     const assess = () => {
-      // Si el documento es más alto que la ventana, hay scroll => mostramos footer
-      const fillsWindow =
-        document.documentElement.scrollHeight > window.innerHeight + 1;
-      setFooterVisible(fillsWindow);
+      // Si el documento es más alto que la ventana, mostramos el footer
+      const docH = document.documentElement.scrollHeight;
+      const winH = window.innerHeight;
+      setFooterVisible(docH > winH + 1);
     };
 
-    // Evaluación inicial
+    // Medición inicial (después de pintar)
+    const raf = requestAnimationFrame(() => setTimeout(assess, 0));
     assess();
 
-    // Re-evaluar en resize
+    // Re-evaluar en resize de ventana
     window.addEventListener("resize", assess);
 
-    // Re-evaluar si cambian tamaños de layout (contenido dinámico)
+    // Re-evaluar en cambios de tamaño del contenedor
     let ro;
     if ("ResizeObserver" in window) {
       ro = new ResizeObserver(assess);
-      ro.observe(document.body);
+      ro.observe(container);
+    }
+
+    // Re-evaluar cuando carguen imágenes (cambian el alto)
+    const imgs = Array.from(document.images);
+    const onImgLoad = () => assess();
+    imgs.forEach(img => { if (!img.complete) img.addEventListener("load", onImgLoad); });
+
+    // Re-evaluar en mutaciones del árbol (apertura/cierre de módulos, etc.)
+    let mo;
+    if ("MutationObserver" in window) {
+      mo = new MutationObserver(assess);
+      mo.observe(container, { childList: true, subtree: true });
     }
 
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("resize", assess);
       if (ro) ro.disconnect();
+      if (mo) mo.disconnect();
+      imgs.forEach(img => img.removeEventListener("load", onImgLoad));
     };
-    // Dependencias: cuando ya hay datos/estructura, volvemos a medir
-  }, [loading, progressLoading, estructura, curso, setFooterVisible]);
+    // Re-medir cuando cambie el contenido visible
+  }, [loading, progressLoading, estructura, curso, openModules, filter, setFooterVisible]);
+
+  // 3) Seguridad: al desmontar, deja el footer visible
+  useEffect(() => () => { setFooterVisible?.(true); }, [setFooterVisible]);
 
   useEffect(() => {
     let isMounted = true;
@@ -373,17 +391,8 @@ const CursoDetalle = () => {
     );
   };
 
-  /* ===== Loading / Empty ===== */
-  if (loading || progressLoading) {
-    return (
-      <div className="loading-wrap">
-        <div className="skeleton hero" />
-        <div className="skeleton row" />
-        <div className="skeleton card" />
-        <div className="skeleton card" />
-      </div>
-    );
-  }
+
+  if (loading) return <LoadingSpinner message="Cargando…" />;
 
   if (!curso) {
     return <div className="error-container"><p>Curso no encontrado</p></div>;
@@ -413,7 +422,6 @@ const CursoDetalle = () => {
     );
   }
 
-  if (loading) return <LoadingSpinner message="Cargando…" />;
 
   /* ===== Vista normal ===== */
   return (

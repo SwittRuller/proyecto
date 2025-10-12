@@ -21,8 +21,9 @@ export default function CourseEnrolledRoute({ children }) {
 
     useEffect(() => {
         if (!setFooterVisible) return;
-        // ocultar mientras valida acceso
-        setFooterVisible(loading ? false : true);
+        // Oculta SOLO mientras valida
+        if (loading) setFooterVisible(false);
+        // Al desmontar, devolver visible
         return () => setFooterVisible(true);
     }, [loading, setFooterVisible]);
 
