@@ -1,7 +1,8 @@
 // src/pages/CursoDetalle.jsx
 import React, { useEffect, useMemo, useState, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useOutletContext } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
+import LoadingSpinner from '../components/LoadingSpinner';
 import {
   BookOpen, Layers, Package, CheckSquare, Play, Trophy, Coins, Zap, Lock,
   ChevronDown, ChevronUp, Filter, Info, FolderOpen
@@ -75,9 +76,11 @@ function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick,
   );
 }
 
+
 const CursoDetalle = () => {
   const { codigoCurso } = useParams();
   const navigate = useNavigate();
+  const { setFooterVisible } = useOutletContext() || {};
   const {
     fetchCourses,
     getCourseStructureStudent,
@@ -120,6 +123,49 @@ const CursoDetalle = () => {
     // refresco ligero al entrar al detalle
     initializeStudentData?.();
   }, [codigoCurso, initializeStudentData]);
+
+  // 1) Mientras carga, oculta el footer; al desmontar, lo devolvemos
+  useEffect(() => {
+    if (!setFooterVisible) return;
+    if (loading || progressLoading) {
+      setFooterVisible(false);
+      return; // no instalamos observers aún
+    }
+    // cleanup al desmontar del componente
+    return () => setFooterVisible(true);
+  }, [loading, progressLoading, setFooterVisible]);
+
+  // 2) Cuando ya cargó, mostrar SOLO si la página supera el alto de la ventana
+  useEffect(() => {
+    if (!setFooterVisible) return;
+    if (loading || progressLoading) return; // se gestiona en el primer effect
+
+    const assess = () => {
+      // Si el documento es más alto que la ventana, hay scroll => mostramos footer
+      const fillsWindow =
+        document.documentElement.scrollHeight > window.innerHeight + 1;
+      setFooterVisible(fillsWindow);
+    };
+
+    // Evaluación inicial
+    assess();
+
+    // Re-evaluar en resize
+    window.addEventListener("resize", assess);
+
+    // Re-evaluar si cambian tamaños de layout (contenido dinámico)
+    let ro;
+    if ("ResizeObserver" in window) {
+      ro = new ResizeObserver(assess);
+      ro.observe(document.body);
+    }
+
+    return () => {
+      window.removeEventListener("resize", assess);
+      if (ro) ro.disconnect();
+    };
+    // Dependencias: cuando ya hay datos/estructura, volvemos a medir
+  }, [loading, progressLoading, estructura, curso, setFooterVisible]);
 
   useEffect(() => {
     let isMounted = true;
@@ -366,6 +412,8 @@ const CursoDetalle = () => {
       </div>
     );
   }
+
+  if (loading) return <LoadingSpinner message="Cargando…" />;
 
   /* ===== Vista normal ===== */
   return (

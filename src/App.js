@@ -1,6 +1,7 @@
 // src/App.jsx
 import React, { Suspense, lazy, useEffect, useState } from "react";
 import { OutageProvider } from "./context/OutageContext";
+import LoadingSpinner from './components/LoadingSpinner';
 import GlobalOutageOverlay from "./components/GlobalOutageOverlay";
 import {
   BrowserRouter as Router,
@@ -8,6 +9,7 @@ import {
   Routes,
   Outlet,
   useParams,
+  useOutletContext,
 } from "react-router-dom";
 
 import { AuthProvider } from "./context/AuthContext";
@@ -160,14 +162,7 @@ function ExamGate() {
       </div>
     );
   }
-
-  if (loading) {
-    return (
-      <div style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>
-        Verificando tu agendamiento…
-      </div>
-    );
-  }
+  if (loading) return <LoadingSpinner message="Verificando tu agendamiento…" />;
 
   // Solo mostramos <Examen /> si HOY && dentro de la ventana (inicio-fin).
   return canStartExam ? <Examen /> : <AgendarExamen />;
@@ -177,11 +172,18 @@ function ExamGate() {
  * Layout con Header/Footer y el modal de sesión
  */
 function ChromeLayout() {
+  const [footerVisible, setFooterVisible] = React.useState(true);
   return (
     <div className="app">
       <div id="chrome-header"><Header /></div>
-      <Outlet />
-      <div id="chrome-footer"><Footer /></div>
+      {/* Exponemos el setter al árbol de rutas */}
+      <Outlet context={{ footerVisible, setFooterVisible }} />
+      <div
+        id="chrome-footer"
+        style={{ display: footerVisible ? "block" : "none" }}
+      >
+        <Footer />
+      </div>
       <SessionExpiryModal />
     </div>
   );
@@ -193,10 +195,13 @@ function ChromeLayout() {
  * - Estar inscrito en el curso (CourseEnrolledRoute) excepto admin/docente (permitidos)
  */
 function CourseLayout() {
+  // ⬇️ tomamos el contexto del layout superior (ChromeLayout)
+  const parentCtx = useOutletContext?.() || {};
   return (
     <ProtectedRoute>
       <CourseEnrolledRoute>
-        <Outlet />
+        {/* ⬇️ lo reenviamos al Outlet de este layout */}
+        <Outlet context={parentCtx} />
       </CourseEnrolledRoute>
     </ProtectedRoute>
   );
@@ -206,15 +211,15 @@ function CourseLayout() {
  * Agrupa rutas de administración con protección y rol admin
  */
 function AdminLayout() {
+  const parentCtx = useOutletContext?.() || {};
   return (
     <ProtectedRoute>
       <AdminRoute>
-        <Outlet />
+        <Outlet context={parentCtx} />
       </AdminRoute>
     </ProtectedRoute>
   );
 }
-
 const App = () => {
   return (
     <Router>
@@ -277,7 +282,7 @@ const App = () => {
                       <Route path="reportes" element={<AdminReportes />} />
                       <Route path="configuracion" element={<AdminConfiguracion />} />
                       <Route path="examenes" element={<AdminExamenes />} />
-                       <Route path="tienda" element={<AdminTienda />} />
+                      <Route path="tienda" element={<AdminTienda />} />
                     </Route>
 
                     {/* 404 */}

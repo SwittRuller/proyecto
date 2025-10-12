@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
 import { ArrowLeft, Target, CheckCircle, RotateCcw } from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
+import LoadingSpinner from '../../components/LoadingSpinner';
 import JuegoRenderer from "./renderers/JuegoRenderer";
 
 export default function ResolverTarea() {
@@ -536,14 +537,8 @@ export default function ResolverTarea() {
       overflow: "auto", // 👈 si el contenido se extiende, scrollea aquí
     },
   };
-
-  if (loading) {
-    return (
-      <div style={{ ...layout.root, display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>
-        Cargando tarea…
-      </div>
-    );
-  }
+  
+  if (loading) return <LoadingSpinner message="Cargando tarea…" />;
   if (!curso || !tarea) {
     return (
       <div style={{ ...layout.root, display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>

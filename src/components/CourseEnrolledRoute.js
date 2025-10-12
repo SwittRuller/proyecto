@@ -1,10 +1,12 @@
 // src/components/CourseEnrolledRoute.jsx
 import React, { useEffect, useRef, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useOutletContext } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
+import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from "../context/AuthContext";
 
 export default function CourseEnrolledRoute({ children }) {
+    const { setFooterVisible } = useOutletContext() || {};
     const { codigoCurso } = useParams();
     const { currentRole } = useAuth();
     const { resolveStudentCourseByCode, listMyCourses } = useFuncion();
@@ -16,6 +18,13 @@ export default function CourseEnrolledRoute({ children }) {
     // Mantén las funciones estables vía ref (evita re-run por cambio de referencia)
     const fnsRef = useRef({ resolveStudentCourseByCode, listMyCourses });
     useEffect(() => { fnsRef.current = { resolveStudentCourseByCode, listMyCourses }; }, [resolveStudentCourseByCode, listMyCourses]);
+
+    useEffect(() => {
+        if (!setFooterVisible) return;
+        // ocultar mientras valida acceso
+        setFooterVisible(loading ? false : true);
+        return () => setFooterVisible(true);
+    }, [loading, setFooterVisible]);
 
     useEffect(() => {
         let abort = false;
@@ -53,7 +62,7 @@ export default function CourseEnrolledRoute({ children }) {
         return () => { abort = true; ctrl.abort(); };
     }, [codigoCurso, currentRole]); // 👈 depende del código Y del rol actual
 
-    if (loading) return <div style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>Verificando tu acceso al curso…</div>;
+    if (loading) return <LoadingSpinner message="Cargando…" />;
 
     if (!allowed) {
         return (
