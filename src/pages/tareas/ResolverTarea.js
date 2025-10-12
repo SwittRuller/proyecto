@@ -1,7 +1,8 @@
+//src/pages/tareas/ResolverTarea.jsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
-import { ArrowLeft, Target, CheckCircle, RotateCcw } from "lucide-react";
+import { ArrowLeft, Target, CheckCircle, RotateCcw,ChevronRight  } from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
 import JuegoRenderer from "./renderers/JuegoRenderer";
 
@@ -14,14 +15,15 @@ export default function ResolverTarea() {
     fetchCourses,
     getCourseStructureStudent,
     isElementCompleted,
-    reportTaskCompletion,   // lo reutilizamos para enviar {curso_id, tarea_id, answers}
-    getTaskSubmission,      // debe devolver {curso_id, tarea_id, answers: [{actividad_id, expected, respuesta, tipo_pregunta, puntos, explicacion}]}
+    reportTaskCompletion, // reutilizado para enviar {curso_id, tarea_id, answers}
+    getTaskSubmission, // debe devolver {curso_id, tarea_id, answers: [{actividad_id, expected, respuesta, tipo_pregunta, puntos, explicacion}]}
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
   const [curso, setCurso] = useState(null);
   const [tarea, setTarea] = useState(null);
   const [componentId, setComponentId] = useState(location.state?.componentId ?? null);
+  const [nextTask, setNextTask] = useState(null);
 
   // Estado
   // results[actividadId] = { correct, attempts, answer, expected, meta:{tipo_pregunta, puntos, explicacion} }
@@ -43,10 +45,14 @@ export default function ResolverTarea() {
   const toStr = (v) => {
     if (v == null) return "";
     if (typeof v === "string") return v;
-    try { return JSON.stringify(v); } catch { return String(v); }
+    try {
+      return JSON.stringify(v);
+    } catch {
+      return String(v);
+    }
   };
   const norm = (s) => toStr(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
-  const toArray = (v) => Array.isArray(v) ? v : (v == null || v === "" ? [] : [v]);
+  const toArray = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
   const isPlainObject = (x) => x != null && typeof x === "object" && !Array.isArray(x);
 
   // Normaliza la respuesta por tipo (para el payload)
@@ -58,13 +64,13 @@ export default function ResolverTarea() {
         return Number.isNaN(Number(raw)) ? String(raw) : Number(raw);
       case "seleccion_multiple":
       case "multi_seleccion": {
-        const arr = Array.isArray(raw) ? raw : (raw == null ? [] : [raw]);
-        const normArr = [...new Set(arr.map(v => Number.isNaN(Number(v)) ? String(v) : Number(v)))];
-        normArr.sort((a, b) => (a > b ? 1 : (a < b ? -1 : 0)));
+        const arr = Array.isArray(raw) ? raw : raw == null ? [] : [raw];
+        const normArr = [...new Set(arr.map((v) => (Number.isNaN(Number(v)) ? String(v) : Number(v))))];
+        normArr.sort((a, b) => (a > b ? 1 : a < b ? -1 : 0));
         return normArr;
       }
       case "verdadero_falso":
-        return typeof raw === "boolean" ? raw : (String(raw).toLowerCase() === "true");
+        return typeof raw === "boolean" ? raw : String(raw).toLowerCase() === "true";
       case "completar":
       case "respuesta_corta":
         return (raw ?? "").toString().trim();
@@ -78,10 +84,13 @@ export default function ResolverTarea() {
     const t = (tipo_pregunta || "").toLowerCase();
 
     if (t === "seleccion_multiple" || t === "multi_seleccion") {
-      const exp = Array.isArray(expected?.correctas) ? expected.correctas
-        : (Array.isArray(expected) ? expected : []);
-      const res = Array.isArray(respuesta) ? respuesta : (respuesta == null ? [] : [respuesta]);
-      const toKey = v => Number.isNaN(Number(v)) ? String(v) : Number(v);
+      const exp = Array.isArray(expected?.correctas)
+        ? expected.correctas
+        : Array.isArray(expected)
+        ? expected
+        : [];
+      const res = Array.isArray(respuesta) ? respuesta : respuesta == null ? [] : [respuesta];
+      const toKey = (v) => (Number.isNaN(Number(v)) ? String(v) : Number(v));
       const A = [...new Set(exp.map(toKey))].sort();
       const B = [...new Set(res.map(toKey))].sort();
       if (A.length === 0) return null;
@@ -136,9 +145,7 @@ export default function ResolverTarea() {
       const rawAnswer = r?.answer ?? null;
       const respuesta = normalizeAnswerByType(tipo, rawAnswer);
       const rawId = a.estructura_pregunta_id ?? a.id;
-      const actividad_id =
-        typeof rawId === 'number' ? rawId :
-          (Number.isFinite(Number(rawId)) ? Number(rawId) : String(rawId));
+      const actividad_id = typeof rawId === "number" ? rawId : Number.isFinite(Number(rawId)) ? Number(rawId) : String(rawId);
 
       return {
         actividad_id,
@@ -213,11 +220,13 @@ export default function ResolverTarea() {
 
   /* ============================== derivados ============================== */
   const total = activities.length;
-  const correctCount = useMemo(
-    () => Object.values(results).filter((r) => r.correct).length,
-    [results]
-  );
+  const correctCount = useMemo(() => Object.values(results).filter((r) => r.correct).length, [results]);
   const done = total > 0 && correctCount === total;
+
+  const questionCount = useMemo(() => activities.filter((a) => a.tipo_actividad === "pregunta").length, [activities]);
+  const gameCount = useMemo(() => activities.filter((a) => a.tipo_actividad === "juego").length, [activities]);
+  const pendingCount = total - correctCount;
+  const pct = total ? Math.round((correctCount / total) * 100) : 0;
 
   /* ====================== envío (solo modo start) ====================== */
   const sendTaskCompletion = useCallback(async () => {
@@ -244,7 +253,11 @@ export default function ResolverTarea() {
   // Normaliza distintas formas de "opciones" que puede traer cada actividad
   const extractOptions = (a) => {
     let op = a?.opciones;
-    if (typeof op === "string") { try { op = JSON.parse(op); } catch { } }
+    if (typeof op === "string") {
+      try {
+        op = JSON.parse(op);
+      } catch {}
+    }
     if (Array.isArray(op)) return op;
     if (Array.isArray(op?.opciones)) return op.opciones;
     if (Array.isArray(op?.options)) return op.options;
@@ -288,14 +301,22 @@ export default function ResolverTarea() {
     if (t === "seleccion_multiple" || t === "multi_seleccion") {
       const arr = Array.isArray(value?.correctas)
         ? value.correctas
-        : (Array.isArray(value) ? value : (value == null ? [] : [value]));
+        : Array.isArray(value)
+        ? value
+        : value == null
+        ? []
+        : [value];
       const labels = arr.map((v) => map.get(toId(v)) ?? String(v));
       return labels.length ? join(labels) : "—";
     }
 
     if (t === "completar" || t === "respuesta_corta") {
       if (value && typeof value === "object" && !Array.isArray(value)) {
-        try { return JSON.stringify(value); } catch { return String(value); }
+        try {
+          return JSON.stringify(value);
+        } catch {
+          return String(value);
+        }
       }
       if (Array.isArray(value)) return join(value.map(String));
       return String(value ?? "—");
@@ -305,7 +326,7 @@ export default function ResolverTarea() {
     return String(value ?? "—");
   };
 
-
+  
   useEffect(() => {
     if (!done || isReview) return;
     if (sentCompletionRef.current) return;
@@ -326,13 +347,8 @@ export default function ResolverTarea() {
     hasLoadedRef.current = true;
 
     const pre = location.state || {};
-    const preloadActs = pre.actividades;
-    const preloadTarea = pre.tarea;
-    const preloadCursoId = pre.cursoId;
-    const preloadComponentId = pre.componentId;
+    const preloadTarea = pre.tarea; // reservado para futuro
 
-
-    // Caso 2: pedir al backend curso + estructura (+ submission si review)
     (async () => {
       setLoading(true);
       try {
@@ -361,22 +377,36 @@ export default function ResolverTarea() {
         const compId = findComponentIdForTask(struct, tid);
         setComponentId(compId);
 
+        // === calcular siguiente tarea en el mismo componente ===
+        let next = null;
+        try {
+          const compNode = struct
+            .flatMap(n => n.children || [])
+            .flatMap(m => m.children || [])
+            .find(c => c.id === compId);
+          const tareasList = (compNode?.children || []).filter(t => t.tipo === "tarea");
+          const idx = tareasList.findIndex(t => String(t.id) === String(tid));
+          if (idx >= 0 && idx + 1 < tareasList.length) {
+            next = tareasList[idx + 1];
+          }
+        } catch {}
+        setNextTask(next);
+
         if (isReview && getTaskSubmission) {
           try {
             const submission = await getTaskSubmission(foundCourse.id, Number(tareaId));
             if (Array.isArray(submission?.answers) && submission.answers.length) {
               const map = {};
               acts.forEach((a) => {
-                // 👇 OJO: usa la misma clave que tengas en DB para empatar actividad
                 const s = submission.answers.find(
-                  x => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
-                ) || {};
+                  (x) => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
+                ) || { };
 
                 const tipo = s.tipo_pregunta ?? a.tipo_pregunta;
-                const expected = s.expected ?? a.expected ?? null;     // crudo (IDs, bool, etc.)
-                const respuesta = s.respuesta ?? a.respuesta ?? null;   // crudo (IDs, bool, etc.)
+                const expected = s.expected ?? a.expected ?? null; // crudo
+                const respuesta = s.respuesta ?? a.respuesta ?? null; // crudo
 
-                // ✨ Texto legible
+                // Texto legible
                 const expectedText = toDisplay(tipo, expected, a);
                 const answerText = toDisplay(tipo, respuesta, a);
 
@@ -385,14 +415,14 @@ export default function ResolverTarea() {
                 map[a.id] = {
                   correct: !!correct,
                   attempts: 1,
-                  answer: respuesta,          // crudo
-                  answerText,                  // ✨ humano
-                  expected,                    // crudo
-                  expectedText,                // ✨ humano
+                  answer: respuesta, // crudo
+                  answerText, // humano
+                  expected, // crudo
+                  expectedText, // humano
                   meta: {
                     tipo_pregunta: tipo,
                     puntos: s.puntos ?? a.puntos ?? 1,
-                    explicacion: s.explicacion ?? a.explicacion ?? '',
+                    explicacion: s.explicacion ?? a.explicacion ?? "",
                   },
                 };
               });
@@ -403,7 +433,7 @@ export default function ResolverTarea() {
               return;
             }
           } catch (e) {
-            console.error('Error cargando review:', e);
+            console.error("Error cargando review:", e);
           }
         }
 
@@ -454,8 +484,8 @@ export default function ResolverTarea() {
 
       const isObj = typeof res === "object" && res !== null;
       const isCorrect = isObj ? !!res.correct : !!res;
-      const answer = isObj ? res.answer ?? null : (results[currentActivity.id]?.answer ?? null);
-      const meta = isObj ? res.meta ?? null : (results[currentActivity.id]?.meta ?? null);
+      const answer = isObj ? res.answer ?? null : results[currentActivity.id]?.answer ?? null;
+      const meta = isObj ? res.meta ?? null : results[currentActivity.id]?.meta ?? null;
 
       setResults((prev) => ({
         ...prev,
@@ -490,6 +520,7 @@ export default function ResolverTarea() {
     sentCompletionRef.current = false;
   }, [activities, isReview]);
 
+
   const handleBackToComponent = useCallback(async () => {
     if (!isReview && done && !sentCompletionRef.current && curso && tarea) {
       try {
@@ -503,171 +534,146 @@ export default function ResolverTarea() {
     else navigate(-1);
   }, [navigate, codigoCurso, componentId, done, curso, tarea, sendTaskCompletion, isReview]);
 
+   const handleGoNextTask = useCallback(async () => {
+   if (isReview || !nextTask) return;
+   try {
+     // si la tarea actual quedó al 100% y aún no se envió, la reportamos
+     if (done && !sentCompletionRef.current && curso && tarea) {
+       setSending(true);
+       await sendTaskCompletion();
+     }
+   } finally {
+     setSending(false);
+   }
+   const targetUrl = `/curso/${codigoCurso}/tarea/${nextTask.id}/resolver`;
+  // Recarga “dura” para resetear todo el estado de la vista
+  // Usa assign() para que el usuario pueda volver con “Atrás”.
+  window.location.assign(targetUrl);
+ }, [isReview, nextTask, done, curso, tarea, sendTaskCompletion, navigate, codigoCurso, componentId]);
+
+
   /* ================================== UI ================================== */
-
-  // Estilos para ocupar toda la pantalla y permitir scroll interno donde toca
-  const layout = {
-    root: {
-      // Altura total de la ventana menos el footer medido por tu Footer.js (var --footer-h)
-      minHeight: "calc(100vh - var(--footer-h, 0px))",
-      padding: "1rem",
-      display: "flex",
-      flexDirection: "column",
-    },
-    inner: {
-      maxWidth: 900,
-      width: "100%",
-      margin: "0 auto",
-      display: "flex",
-      flexDirection: "column",
-      gap: 12,
-      flex: "1 1 auto",
-      minHeight: 0, // 👈 vital para que el hijo pueda hacer overflow
-    },
-    growArea: {
-      flex: "1 1 auto",
-      minHeight: 0,
-      display: "flex",
-      flexDirection: "column",
-    },
-    scrollArea: {
-      flex: "1 1 auto",
-      minHeight: 0,
-      overflow: "auto", // 👈 si el contenido se extiende, scrollea aquí
-    },
-  };
-
   if (loading) {
     return (
-      <div style={{ ...layout.root, display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>
-        Cargando tarea…
+      <div className="rt-root rt-center">
+        <span className="rt-spark">Cargando tarea…</span>
+        {RT_STYLES}
       </div>
     );
   }
   if (!curso || !tarea) {
     return (
-      <div style={{ ...layout.root, display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>
-        No se pudo cargar la tarea.
+      <div className="rt-root rt-center">
+        <span className="rt-dim">No se pudo cargar la tarea.</span>
+        {RT_STYLES}
       </div>
     );
   }
 
   return (
-    <div style={layout.root}>
-      <div style={layout.inner}>
-        {/* Header */}
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button
-            onClick={handleBackToComponent}
-            disabled={sending}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 12px",
-              borderRadius: 8,
-              border: "1px solid #e5e7eb",
-              background: "#f9fafb",
-              cursor: "pointer",
-              opacity: sending ? 0.6 : 1,
-            }}
-          >
-            <ArrowLeft className="w-4 h-4" />
-            {sending ? "Guardando…" : "Volver"}
-          </button>
-          <div>
-            <h2 style={{ margin: 0 }}>
-              {tarea.nombre} {isReview ? "— Revisión" : ""}
-            </h2>
-            <div style={{ color: "#6b7280" }}>{tarea.descripcion}</div>
+    <div className="rt-root">
+      {RT_STYLES}
+
+      <div className="rt-container">
+        {/* Sidebar Derecha */}
+        <aside className="rt-sidebar">
+          {/* Topbar / Volver */}
+          <div className="rt-topbar">
+            <button onClick={handleBackToComponent} disabled={sending} className="rt-btn rt-btn-ghost">
+              <ArrowLeft size={16} /> {sending ? "Guardando…" : "Volver"}
+            </button>
           </div>
-        </div>
 
-        {/* Progreso */}
-        <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "8px 0" }}>
-          <Target className="w-4 h-4" />
-          <strong>{correctCount}/{total}</strong> {isReview ? "contestadas" : "completadas correctamente"}
-        </div>
-        <div style={{ background: "#eee", height: 8, borderRadius: 6, overflow: "hidden" }}>
-          <div
-            style={{
-              height: "100%",
-              width: total ? `${(correctCount / total) * 100}%` : "0%",
-              transition: "width .3s ease",
-              background: "#4CAF50",
-            }}
-          />
-        </div>
+          {/* Info tarea */}
+          <div className="rt-card rt-pop">
+            <div className="rt-eyebrow">Tarea</div>
+            <h2 className="rt-title">{tarea.nombre}{isReview ? " — Revisión" : ""}</h2>
+            {tarea.descripcion && <p className="rt-desc">{tarea.descripcion}</p>}
+          </div>
 
-        {/* Dots */}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {activities.map((a, i) => {
-            const r = results[a.id] || { correct: false };
-            const isCurrent = !isReview && i === (queue[0] ?? null);
-            return (
-              <div
-                key={a.id}
-                title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"}`}
-                style={{
-                  width: 14,
-                  height: 14,
-                  borderRadius: 9999,
-                  background: r.correct ? "#22c55e" : "#e5e7eb",
-                  outline: isCurrent ? "2px solid #2563eb" : "none",
-                  boxShadow: isCurrent ? "0 0 0 2px #bfdbfe" : "none",
-                }}
-              />
-            );
-          })}
-        </div>
+          {/* Progreso */}
+          <div className="rt-card">
+            <div className="rt-row rt-row-gap">
+              <div className="rt-row rt-row-gap">
+                <Target size={16} />
+                <strong>{correctCount}</strong>
+                <span className="rt-dim">/ {total} {isReview ? "contestadas" : "correctas"}</span>
+              </div>
+              <div className={`rt-badge ${done ? "rt-badge-success" : ""}`}>{pct}%</div>
+            </div>
 
-        {/* Zona principal con scroll si crece */}
-        <div style={layout.growArea}>
-          <div style={layout.scrollArea}>
-            {isReview ? (
-              <ReviewAnswers activities={activities} results={results} />
-            ) : (
-              <>
-                {done ? (
-                  <div style={{ textAlign: "center", padding: "2rem 1rem", border: "1px solid #e5e7eb", borderRadius: 12, background: "#f0fdf4" }}>
-                    <CheckCircle size={32} color="#16a34a" />
-                    <h3>¡Tarea completada!</h3>
-                    <p>Todas las actividades fueron respondidas correctamente.</p>
-                    <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-                      <button
-                        onClick={handleBackToComponent}
-                        style={{ padding: "10px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
-                      >
-                        Volver al Componente
-                      </button>
-                      <button
-                        onClick={restartAll}
-                        style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: "#2563eb", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}
-                      >
-                        <RotateCcw size={16} /> Reintentar
-                      </button>
-                    </div>
-                  </div>
-                ) : currentActivity ? (
-                  <ActivityRunner
-                    key={currentActivity.id}
-                    activity={currentActivity}
-                    onResult={handleResult}
-                    onSkip={skipQuestion}
+            <div className="rt-progress">
+              <div className="rt-progress-bar" style={{ width: `${pct}%` }} />
+              <div className="rt-progress-stripes" />
+            </div>
+
+            {/* Dots estado por actividad */}
+            <div className="rt-dots">
+              {activities.map((a, i) => {
+                const r = results[a.id] || { correct: false };
+                const isCurrent = !isReview && i === (queue[0] ?? null);
+                return (
+                  <div
+                    key={a.id}
+                    title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"}`}
+                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${isCurrent ? "rt-dot-current" : ""}`}
                   />
-                ) : (
-                  <div style={{ color: "#6b7280", textAlign: "center", padding: "2rem 1rem" }}>Cargando actividad…</div>
-                )}
-              </>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Contadores */}
+          <div className="rt-grid-2">
+            <div className="rt-kpi rt-kpi-blue">
+              <div className="rt-kpi-label">Preguntas</div>
+              <div className="rt-kpi-value">{questionCount}</div>
+            </div>
+            <div className="rt-kpi rt-kpi-purple">
+              <div className="rt-kpi-label">Juegos</div>
+              <div className="rt-kpi-value">{gameCount}</div>
+            </div>
+            {/*  */}
+            {done && nextTask && !isReview && (
+              <button onClick={handleGoNextTask} className="rt-btn rt-btn-primary" style={{ marginTop: 10 }}>
+                Siguiente tarea <ChevronRight size={16} />
+              </button>
             )}
           </div>
-        </div>
+        </aside>
+
+        {/* Contenido derecho */}
+        <main className="rt-main">
+          {!isReview ? (
+            done ? (
+              <div className="rt-done">
+                <CheckCircle size={36} />
+                <h3>¡Tarea completada!</h3>
+                <p>Todas las actividades fueron respondidas correctamente.</p>
+                <div className="rt-buttons">
+                  <button onClick={handleBackToComponent} className="rt-btn rt-btn-light">
+                    Volver al Componente
+                  </button>
+                  <button onClick={restartAll} className="rt-btn rt-btn-primary">
+                    <RotateCcw size={16} /> Reintentar
+                  </button>
+                </div>
+              </div>
+            ) : currentActivity ? (
+              <ActivityRunner key={currentActivity.id} activity={currentActivity} onResult={handleResult} onSkip={skipQuestion} />
+            ) : (
+              <div className="rt-center rt-dim">Cargando actividad…</div>
+            )
+          ) : (
+            <ReviewAnswers activities={activities} results={results} />
+          )}
+        </main>
       </div>
     </div>
   );
 }
 
-// ÚNICA definición de ActivityRunner
+// ÚNICA definición de ActivityRunner (sin cambios funcionales)
 function ActivityRunner({ activity, onResult, onSkip }) {
   const isGame = activity?.tipo_actividad === "juego";
   const isQuestion = activity?.tipo_actividad === "pregunta";
@@ -682,17 +688,13 @@ function ActivityRunner({ activity, onResult, onSkip }) {
 
   // Fallback
   return (
-    <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
-      <div style={{ fontSize: 14, color: "#6b7280", marginBottom: 6 }}>Actividad</div>
-      <h3 style={{ marginTop: 0, marginBottom: 8 }}>{activity?.nombre || "Actividad"}</h3>
-      <p style={{ color: "#6b7280" }}>Renderer pendiente de implementar.</p>
-      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <button onClick={() => onResult(true)} style={{ padding: 10, borderRadius: 8, border: "none", background: "#22c55e", color: "#fff", cursor: "pointer" }}>
-          Marcar Correcto
-        </button>
-        <button onClick={() => onResult(false)} style={{ padding: 10, borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", cursor: "pointer" }}>
-          Marcar Incorrecto
-        </button>
+    <div className="rt-fallback">
+      <div className="rt-eyebrow">Actividad</div>
+      <h3 className="rt-title-sm">{activity?.nombre || "Actividad"}</h3>
+      <p className="rt-desc">Renderer pendiente de implementar.</p>
+      <div className="rt-buttons">
+        <button onClick={() => onResult(true)} className="rt-btn rt-btn-success">Marcar Correcto</button>
+        <button onClick={() => onResult(false)} className="rt-btn rt-btn-light">Marcar Incorrecto</button>
       </div>
     </div>
   );
@@ -703,26 +705,41 @@ function ReviewAnswers({ activities, results }) {
     if (v == null || v === "") return "—";
     if (Array.isArray(v)) return v.join(", ");
     if (typeof v === "object") {
-      try { return JSON.stringify(v); } catch { return String(v); }
+      try {
+        return JSON.stringify(v);
+      } catch {
+        return String(v);
+      }
     }
     return String(v);
   };
 
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div className="rt-review">
       {activities.map((a, idx) => {
         const r = results[a.id] || {};
         const showAnswer = r.answerText ?? formatValue(r.answer);
         const showExpected = r.expectedText ?? formatValue(r.expected);
 
         return (
-          <div key={a.id} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <strong>Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}</strong>
+          <div key={a.id} className={`rt-card rt-review-card ${r.correct ? "rt-review-ok" : ""}`}>
+            <div className="rt-row rt-row-between">
+              <strong>
+                Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}
+              </strong>
+              {r.correct && <span className="rt-dot rt-dot-ok" />}
             </div>
-            <div style={{ color: "#374151", fontSize: 14 }}>
-              <div style={{ marginTop: 4 }}><strong>Respuesta correcta:</strong> {showExpected}</div>
-              {r.meta?.explicacion && (<div style={{ marginTop: 6, color: "#6b7280" }}><strong>Explicación:</strong> {r.meta.explicacion}</div>)}
+            <div className="rt-review-grid">
+              <div>
+                <div className="rt-eyebrow">Respuesta correcta</div>
+                <div>{showExpected}</div>
+              </div>
+              {r.meta?.explicacion && (
+                <div className="rt-explain">
+                  <div className="rt-eyebrow">Explicación</div>
+                  <div className="rt-dim">{r.meta.explicacion}</div>
+                </div>
+              )}
             </div>
           </div>
         );
@@ -730,3 +747,159 @@ function ReviewAnswers({ activities, results }) {
     </div>
   );
 }
+
+/* ============================= Estilos locales ============================= */
+const RT_STYLES = (
+  <style>{`
+  :root {
+    --rt-bg: #313131ff; /* fondo oscuro sutil gamificado */
+    --rt-card: #09230c7c;
+    --rt-card-2: #09230c86;
+    --rt-border: rgba(255,255,255,.08);
+    --rt-text: #e5e7eb;
+    --rt-dim: #9ca3af;
+    --rt-primary: #6366f1;
+    --rt-primary-2: #8b5cf6;
+    --rt-green: #10b981;
+    --rt-amber: #f59e0b;
+    --rt-blue: #3b82f6;
+    --rt-purple: #a855f7;
+    --rt-gradient:
+    radial-gradient(1200px 600px at 10% -10%, rgba(99, 241, 111, 0.25), transparent 60%),
+    radial-gradient(900px 500px at 100% 10%, rgba(88, 238, 7, 0.18), transparent 60%),
+    var(--rt-bg);
+  }
+
+  .rt-root {
+    min-height: calc(100vh - var(--footer-h, 0px));
+    padding: 14px 16px;
+    background: radial-gradient(1200px 600px at 10% -10%, rgba(99, 241, 111, 0.25), transparent 60%),
+                radial-gradient(900px 500px at 100% 10%, rgba(88, 238, 7, 0.18), transparent 60%),
+                var(--rt-bg);
+    color: var(--rt-text);
+    display: flex; flex-direction: column;
+  }
+  .rt-center { display:flex; align-items:center; justify-content:center; }
+  .rt-dim { color: var(--rt-dim); }
+  .rt-spark { position: relative; }
+  .rt-spark:after{ content:""; position:absolute; inset: -4px; border-radius: 8px; box-shadow: 0 0 0 0 rgba(99,102,241,.2); animation: rtPulse 1.8s ease-in-out infinite; }
+
+ .rt-container {
+  max-width: 1280px; width: 100%; margin: 0 auto;
+  display: grid;
+  /* 1fr + sidebar fijo; minmax(0, 1fr) es CLAVE para evitar que el main invada la col del sidebar */
+  grid-template-columns: minmax(0, 1fr) 360px;
+  column-gap: clamp(16px, 2.2vw, 28px);  /* un poco más de espacio entre main y sidebar */
+  row-gap: 16px;
+  align-items: start;          /* alinea ambos arriba */
+  flex: 1 1 auto; min-height: 0;
+}
+
+.rt-main {
+  grid-column: 1;
+  grid-row: 1;                 /* misma fila que el sidebar */
+  border: 1px solid var(--rt-border);
+  background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.01));
+  border-radius: 14px; padding: 14px;
+  min-height: 0;
+  min-width: 0;                /* 👈 EVITA que el contenido invada la 2da columna */
+  /* opcional si algún renderer es muy ancho:
+  overflow: hidden;
+  */
+}
+
+.rt-sidebar {
+  grid-column: 2;
+  grid-row: 1;                 /* misma fila que el main */
+  position: sticky; top: 10px;
+  align-self: start;
+  display: grid; gap: 12px; height: fit-content;
+  margin-left: 15px;
+  transition: transform .2s ease, opacity .2s ease;            /* 👈 un pelín más a la derecha como pediste */
+  /* si notas que visualmente “flota” encima al hacer scroll, puedes darle z-index:
+  z-index: 1;
+  */
+}
+  .rt-topbar { display:flex; justify-content:flex-start; }
+
+  .rt-card { border: 1px solid var(--rt-border); background: var(--rt-card); border-radius: 14px; padding: 14px; }
+  .rt-pop { position: relative; overflow: hidden; }
+  .rt-pop:before{ content:""; position:absolute; inset: -1px; border-radius: 16px; background: radial-gradient(400px 120px at -20% -20%, rgba(99,102,241,.25), transparent 60%); pointer-events:none; }
+
+  .rt-title { margin: 6px 0 4px 0; font-size: 18px; font-weight: 800; letter-spacing:.2px; }
+  .rt-title-sm { margin: 6px 0 4px 0; font-size: 16px; font-weight: 700; }
+  .rt-eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--rt-dim); }
+  .rt-desc { margin: 6px 0 0 0; color: var(--rt-dim); }
+
+  .rt-row { display:flex; align-items:center; gap: 8px; }
+  .rt-row-between { display:flex; align-items:center; justify-content:space-between; gap: 8px; }
+  .rt-row-gap { gap: 8px; }
+
+  .rt-badge { padding: 4px 10px; border-radius: 999px; border:1px solid var(--rt-border); background: rgba(255,255,255,.04); font-weight:700; font-size:12px; }
+  .rt-badge-success { background: rgba(16,185,129,.15); border-color: rgba(16,185,129,.3); }
+
+  .rt-progress { position: relative; height: 10px; border-radius: 999px; overflow: hidden; border:1px solid var(--rt-border); background: linear-gradient(180deg, #0e200bff, #1b1b1bff); margin-top: 10px; }
+  .rt-progress-bar { position:absolute; inset:0; width:0; background: linear-gradient(90deg, var(--rt-primary), var(--rt-primary-2)); animation: rtGrow .45s ease; }
+  .rt-progress-stripes { position:absolute; inset:0; background-size: 20px 20px; background-image: linear-gradient(45deg, rgba(255,255,255,.08) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.08) 50%, rgba(255,255,255,.08) 75%, transparent 75%, transparent); mix-blend-mode: overlay; animation: rtMove 1.2s linear infinite; pointer-events:none; }
+
+  .rt-dots { display:flex; flex-wrap:wrap; gap: 6px; margin-top: 12px; }
+  .rt-dot { width: 12px; height: 12px; border-radius: 999px; background: #1f2937; border:1px solid var(--rt-border); }
+  .rt-dot-ok { background: var(--rt-green); box-shadow: 0 0 0 2px rgba(16,185,129,.15); }
+  .rt-dot-current { outline:2px solid var(--rt-blue); box-shadow: 0 0 0 2px rgba(147,197,253,.35); }
+
+  .rt-grid-2 { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .rt-kpi { border: 1px solid var(--rt-border); border-radius: 12px; padding: 10px; background: var(--rt-card-2); }
+  .rt-kpi-label { font-size: 11px; color: var(--rt-dim); letter-spacing:.08em; text-transform:uppercase; }
+  .rt-kpi-value { font-size: 22px; font-weight: 800; }
+  .rt-kpi-blue { box-shadow: inset 0 0 0 1px rgba(59,130,246,.12); }
+  .rt-kpi-purple { box-shadow: inset 0 0 0 1px rgba(168,85,247,.12); }
+  .rt-kpi-amber { box-shadow: inset 0 0 0 1px rgba(245,158,11,.12); }
+  .rt-kpi-green { box-shadow: inset 0 0 0 1px rgba(16,185,129,.12); }
+
+  .rt-btn { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:10px; border:1px solid var(--rt-border); cursor:pointer; font-weight:700; }
+  .rt-btn svg { flex: 0 0 auto; }
+  .rt-btn-primary { background: linear-gradient(90deg, var(--rt-primary), var(--rt-primary-2)); color:#fff; border:none; box-shadow: 0 10px 24px rgba(99,102,241,.18); }
+  .rt-btn-primary:hover{ transform: translateY(-1px); filter: brightness(1.03); }
+  .rt-btn-success { background: var(--rt-green); color:#00110a; border:none; }
+  .rt-btn-light { background: rgba(255,255,255,.06); color:#fff; }
+  .rt-btn-ghost { background: rgba(255,255,255,.04); color:#fff; }
+
+  .rt-done { border: 1px solid var(--rt-border); background: radial-gradient(600px 200px at -10% -40%, rgba(16,185,129,.18), transparent 60%), var(--rt-card); border-radius: 16px; padding: 20px; text-align:center; display:grid; place-items:center; gap: 8px; }
+  .rt-buttons { display:flex; gap: 10px; justify-content:center; flex-wrap:wrap; margin-top: 4px; }
+
+  .rt-fallback { border: 1px solid var(--rt-border); background: var(--rt-card); border-radius: 16px; padding: 16px; }
+
+  .rt-review { display: grid; gap: 12px; }
+  .rt-review-card { transition: transform .15s ease; }
+  .rt-review-card:hover{ transform: translateY(-1px); }
+  .rt-review-grid { display:grid; gap:8px; grid-template-columns: 1fr; }
+  .rt-explain { border-top: 1px dashed var(--rt-border); padding-top: 8px; }
+  .rt-review-ok { box-shadow: inset 0 0 0 1px rgba(16,185,129,.18); }
+
+ @media (max-width: 900px){
+  .rt-container { grid-template-columns: 1fr; }
+  .rt-main, .rt-sidebar {
+    grid-column: 1;
+    grid-row: auto;            /* 👈 evita solaparse al colapsar */
+  }
+  .rt-sidebar { position: static; }
+}
+
+  /* Animaciones */
+  @keyframes rtGrow { from { width:0 } to { width: var(--rt-pct,100%) } }
+  @keyframes rtMove { 0%{ background-position:0 0 } 100%{ background-position:40px 0 } }
+  @keyframes rtPulse { 0%{ box-shadow: 0 0 0 0 rgba(99,102,241,.18) } 70%{ box-shadow: 0 0 0 12px rgba(99,102,241,0) } 100%{ box-shadow: 0 0 0 0 rgba(99,102,241,0) } }
+
+  html, body{
+  height: 100%;
+  margin: 0;
+  background: var(--rt-gradient);
+  background-attachment: fixed; /* ancla al viewport y evita “grietas” al hacer scroll */
+}
+
+#root, .app{
+  min-height: 100%;
+  background: transparent; /* que no tape el gradiente del body */
+}
+  `}</style>
+);

@@ -8,6 +8,7 @@ import {
   Routes,
   Outlet,
   useParams,
+  useLocation, matchPath
 } from "react-router-dom";
 
 import { AuthProvider } from "./context/AuthContext";
@@ -177,11 +178,22 @@ function ExamGate() {
  * Layout con Header/Footer y el modal de sesión
  */
 function ChromeLayout() {
+   // Rutas donde NO debe existir footer
+  const HIDE_FOOTER_PATTERNS = [
+    "/curso/:codigoCurso/tarea/:tareaId/resolver",
+    "/curso/:codigoCurso/tarea/:tareaId/resolver/*",
+  ];
+  const { pathname } = useLocation();
+  const hideFooter = HIDE_FOOTER_PATTERNS.some((p) =>
+    matchPath({ path: p, end: false }, pathname)
+  );
   return (
     <div className="app">
       <div id="chrome-header"><Header /></div>
       <Outlet />
-      <div id="chrome-footer"><Footer /></div>
+      {!hideFooter && (
+                <div id="chrome-footer"><Footer /></div>
+      )}
       <SessionExpiryModal />
     </div>
   );
