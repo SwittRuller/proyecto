@@ -4,6 +4,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
 import { ArrowLeft, Target, CheckCircle, RotateCcw,ChevronRight  } from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
+import LoadingSpinner from '../../components/LoadingSpinner';
 import JuegoRenderer from "./renderers/JuegoRenderer";
 
 export default function ResolverTarea() {
@@ -551,16 +552,39 @@ export default function ResolverTarea() {
   window.location.assign(targetUrl);
  }, [isReview, nextTask, done, curso, tarea, sendTaskCompletion, navigate, codigoCurso, componentId]);
 
-
-  /* ================================== UI ================================== */
-  if (loading) {
-    return (
-      <div className="rt-root rt-center">
-        <span className="rt-spark">Cargando tarea…</span>
-        {RT_STYLES}
-      </div>
-    );
-  }
+  // Estilos para ocupar toda la pantalla y permitir scroll interno donde toca
+  const layout = {
+    root: {
+      // Altura total de la ventana menos el footer medido por tu Footer.js (var --footer-h)
+      minHeight: "calc(100vh - var(--footer-h, 0px))",
+      padding: "1rem",
+      display: "flex",
+      flexDirection: "column",
+    },
+    inner: {
+      maxWidth: 900,
+      width: "100%",
+      margin: "0 auto",
+      display: "flex",
+      flexDirection: "column",
+      gap: 12,
+      flex: "1 1 auto",
+      minHeight: 0, // 👈 vital para que el hijo pueda hacer overflow
+    },
+    growArea: {
+      flex: "1 1 auto",
+      minHeight: 0,
+      display: "flex",
+      flexDirection: "column",
+    },
+    scrollArea: {
+      flex: "1 1 auto",
+      minHeight: 0,
+      overflow: "auto", // 👈 si el contenido se extiende, scrollea aquí
+    },
+  };
+  
+  if (loading) return <LoadingSpinner message="Cargando tarea…" />;
   if (!curso || !tarea) {
     return (
       <div className="rt-root rt-center">

@@ -1,6 +1,7 @@
 // src/App.jsx
 import React, { Suspense, lazy, useEffect, useState } from "react";
 import { OutageProvider } from "./context/OutageContext";
+import LoadingSpinner from './components/LoadingSpinner';
 import GlobalOutageOverlay from "./components/GlobalOutageOverlay";
 import {
   BrowserRouter as Router,
@@ -9,6 +10,7 @@ import {
   Outlet,
   useParams,
   useLocation, matchPath
+  useOutletContext,
 } from "react-router-dom";
 
 import { AuthProvider } from "./context/AuthContext";
@@ -161,14 +163,7 @@ function ExamGate() {
       </div>
     );
   }
-
-  if (loading) {
-    return (
-      <div style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>
-        Verificando tu agendamiento…
-      </div>
-    );
-  }
+  if (loading) return <LoadingSpinner message="Verificando tu agendamiento…" />;
 
   // Solo mostramos <Examen /> si HOY && dentro de la ventana (inicio-fin).
   return canStartExam ? <Examen /> : <AgendarExamen />;
@@ -178,26 +173,45 @@ function ExamGate() {
  * Layout con Header/Footer y el modal de sesión
  */
 function ChromeLayout() {
-   // Rutas donde NO debe existir footer
+  // Control manual del footer
+  const [footerVisible, setFooterVisible] = React.useState(true);
+
+  // Rutas donde NO debe existir footer
   const HIDE_FOOTER_PATTERNS = [
     "/curso/:codigoCurso/tarea/:tareaId/resolver",
     "/curso/:codigoCurso/tarea/:tareaId/resolver/*",
   ];
+
   const { pathname } = useLocation();
-  const hideFooter = HIDE_FOOTER_PATTERNS.some((p) =>
+
+  // Verificamos si el path actual coincide con alguno
+  const hideFooterByRoute = HIDE_FOOTER_PATTERNS.some((p) =>
     matchPath({ path: p, end: false }, pathname)
   );
+
+  // Footer visible solo si no está oculto por ruta y está activado manualmente
+  const showFooter = footerVisible && !hideFooterByRoute;
+
   return (
     <div className="app">
-      <div id="chrome-header"><Header /></div>
-      <Outlet />
-      {!hideFooter && (
-                <div id="chrome-footer"><Footer /></div>
+      <div id="chrome-header">
+        <Header />
+      </div>
+
+      {/* Pasamos el control manual al árbol de rutas */}
+      <Outlet context={{ footerVisible, setFooterVisible }} />
+
+      {showFooter && (
+        <div id="chrome-footer">
+          <Footer />
+        </div>
       )}
+
       <SessionExpiryModal />
     </div>
   );
 }
+
 
 /**
  * Agrupa rutas que requieren:
@@ -205,10 +219,13 @@ function ChromeLayout() {
  * - Estar inscrito en el curso (CourseEnrolledRoute) excepto admin/docente (permitidos)
  */
 function CourseLayout() {
+  // ⬇️ tomamos el contexto del layout superior (ChromeLayout)
+  const parentCtx = useOutletContext?.() || {};
   return (
     <ProtectedRoute>
       <CourseEnrolledRoute>
-        <Outlet />
+        {/* ⬇️ lo reenviamos al Outlet de este layout */}
+        <Outlet context={parentCtx} />
       </CourseEnrolledRoute>
     </ProtectedRoute>
   );
@@ -218,15 +235,15 @@ function CourseLayout() {
  * Agrupa rutas de administración con protección y rol admin
  */
 function AdminLayout() {
+  const parentCtx = useOutletContext?.() || {};
   return (
     <ProtectedRoute>
       <AdminRoute>
-        <Outlet />
+        <Outlet context={parentCtx} />
       </AdminRoute>
     </ProtectedRoute>
   );
 }
-
 const App = () => {
   return (
     <Router>
@@ -289,7 +306,7 @@ const App = () => {
                       <Route path="reportes" element={<AdminReportes />} />
                       <Route path="configuracion" element={<AdminConfiguracion />} />
                       <Route path="examenes" element={<AdminExamenes />} />
-                       <Route path="tienda" element={<AdminTienda />} />
+                      <Route path="tienda" element={<AdminTienda />} />
                     </Route>
 
                     {/* 404 */}

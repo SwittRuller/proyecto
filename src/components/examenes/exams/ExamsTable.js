@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import LoadingSpinner from '../../../components/LoadingSpinner';
 
 export default function ExamsTable({
   loading,
@@ -89,14 +90,9 @@ export default function ExamsTable({
     if (isGlobal(ex)) return "(Global)";
     return ex.curso_nombre || (ex.curso_id != null ? `Curso #${ex.curso_id}` : "—");
   };
+  
+  if (loading) return <LoadingSpinner message="⏳ Cargando exámenes..." />;
 
-  if (loading) {
-    return (
-      <div style={{ background: "white", padding: 32, borderRadius: 16, textAlign: "center", boxShadow: "0 4px 18px rgba(0,0,0,.08)" }}>
-        ⏳ Cargando exámenes...
-      </div>
-    );
-  }
   if (error) {
     return (
       <div style={{ background: "#ffebee", padding: 24, borderRadius: 12, border: "1px solid #f44336", color: "#b71c1c" }}>
