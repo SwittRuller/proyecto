@@ -111,6 +111,25 @@ const CursoDetalle = () => {
   const todayYMD = getEcuadorYMD();
   const canClaimToday = lastClaimYMD !== todayYMD;
 
+// ===== Aggregate progress =====
+const courseProgress = curso ? getCourseProgress(curso.id) : 0;
+
+// Valor animado del anillo (igual que en ComponenteTareas)
+const [ringValue, setRingValue] = useState(0);
+useEffect(() => {
+  const t0 = performance.now();
+  const start = ringValue;
+  const end = toNumber(courseProgress, 0);
+  let raf = null;
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / 800);
+    setRingValue(Math.round(start + (end - start) * easeOutCubic(p)));
+    if (p < 1) raf = requestAnimationFrame(step);
+  };
+  if (raf) cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(step);
+  return () => { if (raf) cancelAnimationFrame(raf); };
+}, [courseProgress]);
   /* +5 monedas en UI al reclamar (reflejo inmediato en botón) */
   const [coinsDelta, setCoinsDelta] = useState(0);
   const coinsDisplay = (utmCoins?.cantidad_actual ?? 0) + coinsDelta;
@@ -256,6 +275,7 @@ const CursoDetalle = () => {
     if (isUnlockedItem(component)) navigate(`/curso/${codigoCurso}/tarea/${component.id}`);
   };
 
+
   const courseProgress = curso ? getCourseProgress(curso.id) : 0;
 
   const LinearProgress = ({ value, color, height = 10, label }) => (
@@ -284,7 +304,32 @@ const CursoDetalle = () => {
     );
   };
 
+  /* ===== Utilidades de animación (copiadas de ComponenteTareas) ===== */
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+const AnimatedNumber = ({ value = 0, duration = 700 }) => {
+  const [display, setDisplay] = React.useState(0);
+  const prev = React.useRef(0);
+  React.useEffect(() => {
+    const start = prev.current;
+    const end = Number(value) || 0;
+    const t0 = performance.now();
+    let raf;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / duration);
+      setDisplay(Math.round(start + (end - start) * easeOutCubic(p)));
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(step);
+    prev.current = end;
+    return () => cancelAnimationFrame(raf);
+  }, [value, duration]);
+  return <>{display}</>;
+};
+
   /* ===== Renderers ===== */
+
   const CircularComponent = ({ component }) => {
     const progress = toNumber(calculateRealProgress(component), 0);
     const completed = isCompletedItem(component);
@@ -317,7 +362,7 @@ const CursoDetalle = () => {
         </div>
 
         <div className="component-info">
-          <h4 className="component-name" title={component.nombre}>{component.descripcion}</h4>
+          <h2 className="component-title">{component.nombre}</h2>
           <div className="tags-row">
             <span className="pill muted">{component.tipo}</span>
             {completed ? <span className="pill win">Completado</span> : null}
@@ -442,15 +487,24 @@ const CursoDetalle = () => {
         </div>
 
         <div className="hero-right">
-          <div className="course-ring">
+          <div className="course-ring glow">
             <Ring
               size={140}
               stroke={12}
-              value={courseProgress}
-              color={getProgressColor(courseProgress)}
+              value={ringValue}
+              color={getProgressColor(ringValue)}
             />
             <div className="course-ring-center">
               <span className="cr-title">Progreso</span>
+              <span
+                className="cr-value"
+                style={{ color: getProgressColor(ringValue) }}
+              >
+                <AnimatedNumber value={ringValue} />%
+              </span>
+            </div>
+      </div>
+          <GamificationStats />
               <span className="cr-value" style={{ color: getProgressColor(courseProgress) }}>
                 {toNumber(courseProgress, 0)}%
               </span>
@@ -546,12 +600,27 @@ const CursoDetalle = () => {
           --border: #e5e7eb;
           --bg: #fafafa;
           --brand: #0f5fb8;
+          --ring-glow:#a5b4fc;
         }
         .course-detail{
           padding: clamp(16px, 2vw, 28px);
           max-width: 1200px; margin: 0 auto;
           color: var(--text);
-        }
+        }          /* Anillo con halo y pulso (idéntico al de ComponenteTareas) */
+          .course-ring.glow::after{
+            content:"";
+            position:absolute; inset:-6px; border-radius:9999px;
+            box-shadow: 0 0 0 3px rgba(165,180,252,.35), 0 0 35px var(--ring-glow);
+            pointer-events:none; opacity:.6;
+            animation: pulseGlow 2.2s ease-in-out infinite;
+          }
+
+          @keyframes pulseGlow{
+            0%,100%{ opacity:.55 }
+            50%{ opacity:.85 }
+          }
+
+        /* HERO */
         .hero{
           display:grid; grid-template-columns: 1fr auto; gap:24px;
           background: linear-gradient(135deg,#eef5ff,#f7fbff 60%,#ffffff);

@@ -9,6 +9,7 @@ import {
   Routes,
   Outlet,
   useParams,
+  useLocation, matchPath
   useOutletContext,
 } from "react-router-dom";
 
@@ -172,22 +173,45 @@ function ExamGate() {
  * Layout con Header/Footer y el modal de sesión
  */
 function ChromeLayout() {
+  // Control manual del footer
   const [footerVisible, setFooterVisible] = React.useState(true);
+
+  // Rutas donde NO debe existir footer
+  const HIDE_FOOTER_PATTERNS = [
+    "/curso/:codigoCurso/tarea/:tareaId/resolver",
+    "/curso/:codigoCurso/tarea/:tareaId/resolver/*",
+  ];
+
+  const { pathname } = useLocation();
+
+  // Verificamos si el path actual coincide con alguno
+  const hideFooterByRoute = HIDE_FOOTER_PATTERNS.some((p) =>
+    matchPath({ path: p, end: false }, pathname)
+  );
+
+  // Footer visible solo si no está oculto por ruta y está activado manualmente
+  const showFooter = footerVisible && !hideFooterByRoute;
+
   return (
     <div className="app">
-      <div id="chrome-header"><Header /></div>
-      {/* Exponemos el setter al árbol de rutas */}
-      <Outlet context={{ footerVisible, setFooterVisible }} />
-      <div
-        id="chrome-footer"
-        style={{ display: footerVisible ? "block" : "none" }}
-      >
-        <Footer />
+      <div id="chrome-header">
+        <Header />
       </div>
+
+      {/* Pasamos el control manual al árbol de rutas */}
+      <Outlet context={{ footerVisible, setFooterVisible }} />
+
+      {showFooter && (
+        <div id="chrome-footer">
+          <Footer />
+        </div>
+      )}
+
       <SessionExpiryModal />
     </div>
   );
 }
+
 
 /**
  * Agrupa rutas que requieren:
