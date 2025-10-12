@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { useFuncion } from "../../context/FuncionContext";
 import { useNavigate } from "react-router-dom"; 
+import LoadingSpinner from '../../components/LoadingSpinner';
 
 export default function ProfileView() {
   const { getMyProfile } = useFuncion(); // alias de getMyProfileOverview
@@ -25,16 +26,7 @@ export default function ProfileView() {
     })();
   }, [getMyProfile]);
 
-  if (loading) {
-    return (
-      <div style={styles.page}>
-        <div style={styles.cardCenter}>
-          <div style={{ fontSize: "2rem", marginBottom: 8 }}>👤</div>
-          <div style={{ fontWeight: 700, fontSize: "1.1rem" }}>Cargando perfil…</div>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <LoadingSpinner message="Cargando perfil…" />;
 
   if (err || !data) {
     return (
