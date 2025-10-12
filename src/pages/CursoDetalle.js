@@ -2,9 +2,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, useOutletContext } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
-import LoadingSpinner from '../components/LoadingSpinner';
+import LoadingSpinner from "../components/LoadingSpinner";
 import {
-  BookOpen, Layers, Package, CheckSquare, Play, Trophy, Coins, Zap, Lock,
+  BookOpen, Layers, Package, CheckSquare, Play, Coins, Zap, Lock,
   ChevronDown, ChevronUp, Filter, Info, FolderOpen
 } from "lucide-react";
 import StreakModal from "../components/gamification/StreakModal";
@@ -76,6 +76,29 @@ function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick,
   );
 }
 
+/* ===== Utilidades de animación ===== */
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+const AnimatedNumber = ({ value = 0, duration = 700 }) => {
+  const [display, setDisplay] = React.useState(0);
+  const prev = React.useRef(0);
+  React.useEffect(() => {
+    const start = prev.current;
+    const end = Number(value) || 0;
+    const t0 = performance.now();
+    let raf;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / duration);
+      setDisplay(Math.round(start + (end - start) * easeOutCubic(p)));
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    if (raf) cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(step);
+    prev.current = end;
+    return () => cancelAnimationFrame(raf);
+  }, [value, duration]);
+  return <>{display}</>;
+};
 
 const CursoDetalle = () => {
   const { codigoCurso } = useParams();
@@ -103,33 +126,14 @@ const CursoDetalle = () => {
   const [filter, setFilter] = useState("all");
 
   /* ===== Racha local (resetea al recargar) ===== */
-  const [streakDays, setStreakDays] = useState(0);        // días ya reclamados
-  const [claimedMap, setClaimedMap] = useState({});       // { [dayNumber]: true }
-  const [lastClaimYMD, setLastClaimYMD] = useState(null); // yyyy-mm-dd Ecuador
+  const [streakDays, setStreakDays] = useState(0);
+  const [claimedMap, setClaimedMap] = useState({});
+  const [lastClaimYMD, setLastClaimYMD] = useState(null);
   const [openStreak, setOpenStreak] = useState(false);
 
   const todayYMD = getEcuadorYMD();
   const canClaimToday = lastClaimYMD !== todayYMD;
 
-// ===== Aggregate progress =====
-const courseProgress = curso ? getCourseProgress(curso.id) : 0;
-
-// Valor animado del anillo (igual que en ComponenteTareas)
-const [ringValue, setRingValue] = useState(0);
-useEffect(() => {
-  const t0 = performance.now();
-  const start = ringValue;
-  const end = toNumber(courseProgress, 0);
-  let raf = null;
-  const step = (now) => {
-    const p = Math.min(1, (now - t0) / 800);
-    setRingValue(Math.round(start + (end - start) * easeOutCubic(p)));
-    if (p < 1) raf = requestAnimationFrame(step);
-  };
-  if (raf) cancelAnimationFrame(raf);
-  raf = requestAnimationFrame(step);
-  return () => { if (raf) cancelAnimationFrame(raf); };
-}, [courseProgress]);
   /* +5 monedas en UI al reclamar (reflejo inmediato en botón) */
   const [coinsDelta, setCoinsDelta] = useState(0);
   const coinsDisplay = (utmCoins?.cantidad_actual ?? 0) + coinsDelta;
@@ -139,71 +143,10 @@ useEffect(() => {
   }, [utmCoins, initializeStudentData]);
 
   useEffect(() => {
-    // refresco ligero al entrar al detalle
     initializeStudentData?.();
   }, [codigoCurso, initializeStudentData]);
 
-  // 1) Mientras carga, oculta el footer; al desmontar, lo devolvemos
-  useEffect(() => {
-    if (!setFooterVisible) return;
-    if (loading || progressLoading) {
-      setFooterVisible(false);
-      return; // no instalamos observers aún
-    }
-  }, [loading, progressLoading, setFooterVisible]);
-
-  // 2) Cuando ya cargó, mostrar SOLO si la página supera el alto de la ventana
-  useEffect(() => {
-    if (!setFooterVisible) return;
-    if (loading || progressLoading) return; // se gestiona en el primer effect
-    const container = document.querySelector(".course-detail") || document.body;
-
-    const assess = () => {
-      // Si el documento es más alto que la ventana, mostramos el footer
-      const docH = document.documentElement.scrollHeight;
-      const winH = window.innerHeight;
-      setFooterVisible(docH > winH + 1);
-    };
-
-    // Medición inicial (después de pintar)
-    const raf = requestAnimationFrame(() => setTimeout(assess, 0));
-    assess();
-
-    // Re-evaluar en resize de ventana
-    window.addEventListener("resize", assess);
-
-    // Re-evaluar en cambios de tamaño del contenedor
-    let ro;
-    if ("ResizeObserver" in window) {
-      ro = new ResizeObserver(assess);
-      ro.observe(container);
-    }
-
-    // Re-evaluar cuando carguen imágenes (cambian el alto)
-    const imgs = Array.from(document.images);
-    const onImgLoad = () => assess();
-    imgs.forEach(img => { if (!img.complete) img.addEventListener("load", onImgLoad); });
-
-    // Re-evaluar en mutaciones del árbol (apertura/cierre de módulos, etc.)
-    let mo;
-    if ("MutationObserver" in window) {
-      mo = new MutationObserver(assess);
-      mo.observe(container, { childList: true, subtree: true });
-    }
-
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", assess);
-      if (ro) ro.disconnect();
-      if (mo) mo.disconnect();
-      imgs.forEach(img => img.removeEventListener("load", onImgLoad));
-    };
-    // Re-medir cuando cambie el contenido visible
-  }, [loading, progressLoading, estructura, curso, openModules, filter, setFooterVisible]);
-
-  // 3) Seguridad: al desmontar, deja el footer visible
-  useEffect(() => () => { setFooterVisible?.(true); }, [setFooterVisible]);
-
+  // Fetch del curso/estructura
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
@@ -236,6 +179,64 @@ useEffect(() => {
     })();
     return () => { isMounted = false; };
   }, [codigoCurso, fetchCourses, getCourseStructureStudent]);
+
+  // ===== Ocultar footer mientras carga
+  useEffect(() => {
+    if (!setFooterVisible) return;
+    if (loading || progressLoading) {
+      setFooterVisible(false);
+    }
+  }, [loading, progressLoading, setFooterVisible]);
+
+  // ===== Al terminar, mostrar footer solo si hay scroll (contenido > ventana)
+  useEffect(() => {
+    if (!setFooterVisible) return;
+    if (loading || progressLoading) return;
+
+    const container = document.querySelector(".course-detail") || document.body;
+
+    const assess = () => {
+      const docH = document.documentElement.scrollHeight;
+      const winH = window.innerHeight;
+      setFooterVisible(docH > winH + 1);
+    };
+
+    // Medición inicial
+    const raf = requestAnimationFrame(() => setTimeout(assess, 0));
+    assess();
+
+    // Eventos que pueden cambiar la altura total
+    window.addEventListener("resize", assess);
+
+    let ro;
+    if ("ResizeObserver" in window) {
+      ro = new ResizeObserver(assess);
+      ro.observe(container);
+    }
+
+    // Imágenes
+    const imgs = Array.from(document.images);
+    const onImgLoad = () => assess();
+    imgs.forEach(img => { if (!img.complete) img.addEventListener("load", onImgLoad); });
+
+    // Mutaciones (apertura/cierre de módulos)
+    let mo;
+    if ("MutationObserver" in window) {
+      mo = new MutationObserver(assess);
+      mo.observe(container, { childList: true, subtree: true });
+    }
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", assess);
+      if (ro) ro.disconnect();
+      if (mo) mo.disconnect();
+      imgs.forEach(img => img.removeEventListener("load", onImgLoad));
+    };
+  }, [loading, progressLoading, estructura, curso, openModules, filter, setFooterVisible]);
+
+  // Seguridad: al desmontar, deja el footer visible
+  useEffect(() => () => { setFooterVisible?.(true); }, [setFooterVisible]);
 
   /* ===== Helpers ===== */
   const calculateRealProgress = (item) =>
@@ -275,9 +276,6 @@ useEffect(() => {
     if (isUnlockedItem(component)) navigate(`/curso/${codigoCurso}/tarea/${component.id}`);
   };
 
-
-  const courseProgress = curso ? getCourseProgress(curso.id) : 0;
-
   const LinearProgress = ({ value, color, height = 10, label }) => (
     <div className="lp-wrap">
       <div className="lp-track" style={{ height }}>
@@ -304,32 +302,34 @@ useEffect(() => {
     );
   };
 
-  /* ===== Utilidades de animación (copiadas de ComponenteTareas) ===== */
-const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
-
-const AnimatedNumber = ({ value = 0, duration = 700 }) => {
-  const [display, setDisplay] = React.useState(0);
-  const prev = React.useRef(0);
-  React.useEffect(() => {
-    const start = prev.current;
-    const end = Number(value) || 0;
+  // ===== Progreso total y animación del anillo
+  const courseProgress = curso ? getCourseProgress(curso.id) : 0;
+  const [ringValue, setRingValue] = useState(0);
+  useEffect(() => {
     const t0 = performance.now();
+    const start = ringValue;
+    const end = toNumber(courseProgress, 0);
     let raf;
     const step = (now) => {
-      const p = Math.min(1, (now - t0) / duration);
-      setDisplay(Math.round(start + (end - start) * easeOutCubic(p)));
+      const p = Math.min(1, (now - t0) / 800);
+      setRingValue(Math.round(start + (end - start) * easeOutCubic(p)));
       if (p < 1) raf = requestAnimationFrame(step);
     };
-    cancelAnimationFrame(raf);
+    if (raf) cancelAnimationFrame(raf);
     raf = requestAnimationFrame(step);
-    prev.current = end;
-    return () => cancelAnimationFrame(raf);
-  }, [value, duration]);
-  return <>{display}</>;
-};
+    return () => { if (raf) cancelAnimationFrame(raf); };
+  }, [courseProgress]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ===== Loading ===== */
+  if (loading || progressLoading) {
+    return <LoadingSpinner message="Cargando…" />;
+  }
+
+  if (!curso) {
+    return <div className="error-container"><p>Curso no encontrado</p></div>;
+  }
 
   /* ===== Renderers ===== */
-
   const CircularComponent = ({ component }) => {
     const progress = toNumber(calculateRealProgress(component), 0);
     const completed = isCompletedItem(component);
@@ -362,7 +362,7 @@ const AnimatedNumber = ({ value = 0, duration = 700 }) => {
         </div>
 
         <div className="component-info">
-          <h2 className="component-title">{component.nombre}</h2>
+          <h4 className="component-name" title={component.nombre}>{component.nombre}</h4>
           <div className="tags-row">
             <span className="pill muted">{component.tipo}</span>
             {completed ? <span className="pill win">Completado</span> : null}
@@ -436,19 +436,11 @@ const AnimatedNumber = ({ value = 0, duration = 700 }) => {
     );
   };
 
-
-  if (loading) return <LoadingSpinner message="Cargando…" />;
-
-  if (!curso) {
-    return <div className="error-container"><p>Curso no encontrado</p></div>;
-  }
-
-  /* ===== Vista examen_solo (sin cambios visuales) ===== */
+  /* ===== Vista examen_solo ===== */
   if (String(curso?.tipo) === "examen_solo") {
     return (
       <div className="exSolo-wrap" aria-live="polite" role="region" aria-label="Curso solo examen">
         <section className="exSolo-hero" aria-labelledby="exSolo-title">
-          {/* ... tu hero de examen_solo se mantiene (omitido por brevedad) ... */}
           <div className="exSolo-ctaRow">
             <button
               className="exSolo-btn exSolo-btn--primary"
@@ -466,7 +458,6 @@ const AnimatedNumber = ({ value = 0, duration = 700 }) => {
       </div>
     );
   }
-
 
   /* ===== Vista normal ===== */
   return (
@@ -496,17 +487,8 @@ const AnimatedNumber = ({ value = 0, duration = 700 }) => {
             />
             <div className="course-ring-center">
               <span className="cr-title">Progreso</span>
-              <span
-                className="cr-value"
-                style={{ color: getProgressColor(ringValue) }}
-              >
+              <span className="cr-value" style={{ color: getProgressColor(ringValue) }}>
                 <AnimatedNumber value={ringValue} />%
-              </span>
-            </div>
-      </div>
-          <GamificationStats />
-              <span className="cr-value" style={{ color: getProgressColor(courseProgress) }}>
-                {toNumber(courseProgress, 0)}%
               </span>
             </div>
           </div>
@@ -565,10 +547,7 @@ const AnimatedNumber = ({ value = 0, duration = 700 }) => {
         )}
       </div>
 
-      {/* ===== Modal de Racha =====
-          Importante: onClaim SÓLO actualiza estado local; el modal
-          se encarga de mostrar el toast encima y el tip de “regresa mañana”.
-      */}
+      {/* Modal de Racha */}
       <StreakModal
         open={openStreak}
         onClose={() => setOpenStreak(false)}
@@ -579,17 +558,15 @@ const AnimatedNumber = ({ value = 0, duration = 700 }) => {
         onClaim={async (day) => {
           const todayIndex = streakDays + 1;
           if (day !== todayIndex || !canClaimToday) return { ok: false };
-          // Actualiza estados locales
           setClaimedMap(prev => ({ ...prev, [day]: true }));
           setStreakDays(s => s + 1);
           setCoinsDelta(c => c + 5);
           setLastClaimYMD(getEcuadorYMD());
-          // No cerramos el modal; el toast lo maneja StreakModal
           return { ok: true };
         }}
       />
 
-      {/* ====== STYLES (mismo look que tenías) ====== */}
+      {/* ====== STYLES ====== */}
       <style>{`
         :root{
           --radius: 16px;
@@ -606,19 +583,19 @@ const AnimatedNumber = ({ value = 0, duration = 700 }) => {
           padding: clamp(16px, 2vw, 28px);
           max-width: 1200px; margin: 0 auto;
           color: var(--text);
-        }          /* Anillo con halo y pulso (idéntico al de ComponenteTareas) */
-          .course-ring.glow::after{
-            content:"";
-            position:absolute; inset:-6px; border-radius:9999px;
-            box-shadow: 0 0 0 3px rgba(165,180,252,.35), 0 0 35px var(--ring-glow);
-            pointer-events:none; opacity:.6;
-            animation: pulseGlow 2.2s ease-in-out infinite;
-          }
-
-          @keyframes pulseGlow{
-            0%,100%{ opacity:.55 }
-            50%{ opacity:.85 }
-          }
+        }
+        /* Anillo con halo y pulso */
+        .course-ring.glow::after{
+          content:"";
+          position:absolute; inset:-6px; border-radius:9999px;
+          box-shadow: 0 0 0 3px rgba(165,180,252,.35), 0 0 35px var(--ring-glow);
+          pointer-events:none; opacity:.6;
+          animation: pulseGlow 2.2s ease-in-out infinite;
+        }
+        @keyframes pulseGlow{
+          0%,100%{ opacity:.55 }
+          50%{ opacity:.85 }
+        }
 
         /* HERO */
         .hero{
@@ -727,16 +704,6 @@ const AnimatedNumber = ({ value = 0, duration = 700 }) => {
         .empty-state{ text-align:center; background:#fff; border:1px dashed var(--border); border-radius: 14px; padding: 28px; color: var(--muted); }
         .empty-icon{ width:48px; height:48px; color:#9ca3af; margin-bottom: 8px; }
         .error-container{ padding: 40px 12px; text-align:center; color:#b91c1c; }
-
-        .loading-wrap{ max-width: 1100px; margin: 14px auto; padding: 14px; display:grid; gap:12px; }
-        .skeleton{ background: linear-gradient(90deg,#f2f3f5 25%, #f6f7f9 37%, #f2f3f5 63%); background-size: 400% 100%; animation: shimmer 1.4s infinite; border-radius: 14px; }
-        .skeleton.hero{ height: 120px; }
-        .skeleton.row{ height: 28px; }
-        .skeleton.card{ height: 180px; }
-        @keyframes shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
-
-        .muted{ color: var(--muted); }
-        .mtop{ margin-top: 6px; }
 
         @media (max-width: 860px){
           .hero{ grid-template-columns: 1fr; }

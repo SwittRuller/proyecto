@@ -1,16 +1,17 @@
-//src/pages/tareas/ResolverTarea.jsx
+// src/pages/tareas/ResolverTarea.jsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { useParams, useNavigate, useLocation, useOutletContext } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
-import { ArrowLeft, Target, CheckCircle, RotateCcw,ChevronRight  } from "lucide-react";
+import { ArrowLeft, Target, CheckCircle, RotateCcw, ChevronRight } from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
-import LoadingSpinner from '../../components/LoadingSpinner';
+import LoadingSpinner from "../../components/LoadingSpinner";
 import JuegoRenderer from "./renderers/JuegoRenderer";
 
 export default function ResolverTarea() {
   const { codigoCurso, tareaId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const { setFooterVisible } = useOutletContext() || {};
 
   const {
     fetchCourses,
@@ -238,7 +239,7 @@ export default function ResolverTarea() {
     // 👉 Payload nuevo: {curso_id, tarea_id, answers:[...]}
     const answersPayload = buildSubmissionPayload(curso.id, tarea.id, activities, results);
 
-    // Puedes adjuntar metadata si tu backend lo guarda
+    // Metadata opcional
     const metaWrap = {
       ...answersPayload,
       started_at: startedAt.toISOString(),
@@ -327,7 +328,7 @@ export default function ResolverTarea() {
     return String(value ?? "—");
   };
 
-  
+  // Envía al completar todo (modo start)
   useEffect(() => {
     if (!done || isReview) return;
     if (sentCompletionRef.current) return;
@@ -346,9 +347,6 @@ export default function ResolverTarea() {
   useEffect(() => {
     if (hasLoadedRef.current) return;
     hasLoadedRef.current = true;
-
-    const pre = location.state || {};
-    const preloadTarea = pre.tarea; // reservado para futuro
 
     (async () => {
       setLoading(true);
@@ -378,15 +376,15 @@ export default function ResolverTarea() {
         const compId = findComponentIdForTask(struct, tid);
         setComponentId(compId);
 
-        // === calcular siguiente tarea en el mismo componente ===
+        // siguiente tarea en mismo componente
         let next = null;
         try {
           const compNode = struct
-            .flatMap(n => n.children || [])
-            .flatMap(m => m.children || [])
-            .find(c => c.id === compId);
-          const tareasList = (compNode?.children || []).filter(t => t.tipo === "tarea");
-          const idx = tareasList.findIndex(t => String(t.id) === String(tid));
+            .flatMap((n) => n.children || [])
+            .flatMap((m) => m.children || [])
+            .find((c) => c.id === compId);
+          const tareasList = (compNode?.children || []).filter((t) => t.tipo === "tarea");
+          const idx = tareasList.findIndex((t) => String(t.id) === String(tid));
           if (idx >= 0 && idx + 1 < tareasList.length) {
             next = tareasList[idx + 1];
           }
@@ -399,13 +397,14 @@ export default function ResolverTarea() {
             if (Array.isArray(submission?.answers) && submission.answers.length) {
               const map = {};
               acts.forEach((a) => {
-                const s = submission.answers.find(
-                  (x) => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
-                ) || { };
+                const s =
+                  submission.answers.find(
+                    (x) => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
+                  ) || {};
 
                 const tipo = s.tipo_pregunta ?? a.tipo_pregunta;
-                const expected = s.expected ?? a.expected ?? null; // crudo
-                const respuesta = s.respuesta ?? a.respuesta ?? null; // crudo
+                const expected = s.expected ?? a.expected ?? null;
+                const respuesta = s.respuesta ?? a.respuesta ?? null;
 
                 // Texto legible
                 const expectedText = toDisplay(tipo, expected, a);
@@ -462,6 +461,66 @@ export default function ResolverTarea() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codigoCurso, tareaId, isReview]);
+
+  /* ===================== Footer: ocultar/mostrar según altura ===================== */
+  // 1) Mientras carga => oculto
+  useEffect(() => {
+    if (!setFooterVisible) return;
+    if (loading) setFooterVisible(false);
+  }, [loading, setFooterVisible]);
+
+  // 2) Al terminar, mostrar SOLO si hay scroll
+  useEffect(() => {
+    if (!setFooterVisible) return;
+    if (loading) return;
+
+    const container = document.querySelector(".rt-root") || document.body;
+
+    const assess = () => {
+      const docH = document.documentElement.scrollHeight;
+      const winH = window.innerHeight;
+      setFooterVisible(docH > winH + 1);
+    };
+
+    // inicial
+    const raf = requestAnimationFrame(() => setTimeout(assess, 0));
+    assess();
+
+    // resize
+    window.addEventListener("resize", assess);
+
+    // ResizeObserver
+    let ro;
+    if ("ResizeObserver" in window) {
+      ro = new ResizeObserver(assess);
+      ro.observe(container);
+    }
+
+    // imágenes
+    const imgs = Array.from(document.images);
+    const onImgLoad = () => assess();
+    imgs.forEach((img) => {
+      if (!img.complete) img.addEventListener("load", onImgLoad);
+    });
+
+    // Mutations (contenido dinámico)
+    let mo;
+    if ("MutationObserver" in window) {
+      mo = new MutationObserver(assess);
+      mo.observe(container, { childList: true, subtree: true });
+    }
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", assess);
+      if (ro) ro.disconnect();
+      if (mo) mo.disconnect();
+      imgs.forEach((img) => img.removeEventListener("load", onImgLoad));
+    };
+  }, [loading, activities.length, queue.length, results, sending, isReview, setFooterVisible]);
+
+  // 3) Al desmontar, deja el footer visible
+  useEffect(() => () => { setFooterVisible?.(true); }, [setFooterVisible]);
 
   /* ============================== interacción ============================== */
   const currentIndex = queue[0] ?? null;
@@ -521,7 +580,6 @@ export default function ResolverTarea() {
     sentCompletionRef.current = false;
   }, [activities, isReview]);
 
-
   const handleBackToComponent = useCallback(async () => {
     if (!isReview && done && !sentCompletionRef.current && curso && tarea) {
       try {
@@ -535,56 +593,22 @@ export default function ResolverTarea() {
     else navigate(-1);
   }, [navigate, codigoCurso, componentId, done, curso, tarea, sendTaskCompletion, isReview]);
 
-   const handleGoNextTask = useCallback(async () => {
-   if (isReview || !nextTask) return;
-   try {
-     // si la tarea actual quedó al 100% y aún no se envió, la reportamos
-     if (done && !sentCompletionRef.current && curso && tarea) {
-       setSending(true);
-       await sendTaskCompletion();
-     }
-   } finally {
-     setSending(false);
-   }
-   const targetUrl = `/curso/${codigoCurso}/tarea/${nextTask.id}/resolver`;
-  // Recarga “dura” para resetear todo el estado de la vista
-  // Usa assign() para que el usuario pueda volver con “Atrás”.
-  window.location.assign(targetUrl);
- }, [isReview, nextTask, done, curso, tarea, sendTaskCompletion, navigate, codigoCurso, componentId]);
+  const handleGoNextTask = useCallback(async () => {
+    if (isReview || !nextTask) return;
+    try {
+      if (done && !sentCompletionRef.current && curso && tarea) {
+        setSending(true);
+        await sendTaskCompletion();
+      }
+    } finally {
+      setSending(false);
+    }
+    const targetUrl = `/curso/${codigoCurso}/tarea/${nextTask.id}/resolver`;
+    window.location.assign(targetUrl);
+  }, [isReview, nextTask, done, curso, tarea, sendTaskCompletion, codigoCurso]);
 
-  // Estilos para ocupar toda la pantalla y permitir scroll interno donde toca
-  const layout = {
-    root: {
-      // Altura total de la ventana menos el footer medido por tu Footer.js (var --footer-h)
-      minHeight: "calc(100vh - var(--footer-h, 0px))",
-      padding: "1rem",
-      display: "flex",
-      flexDirection: "column",
-    },
-    inner: {
-      maxWidth: 900,
-      width: "100%",
-      margin: "0 auto",
-      display: "flex",
-      flexDirection: "column",
-      gap: 12,
-      flex: "1 1 auto",
-      minHeight: 0, // 👈 vital para que el hijo pueda hacer overflow
-    },
-    growArea: {
-      flex: "1 1 auto",
-      minHeight: 0,
-      display: "flex",
-      flexDirection: "column",
-    },
-    scrollArea: {
-      flex: "1 1 auto",
-      minHeight: 0,
-      overflow: "auto", // 👈 si el contenido se extiende, scrollea aquí
-    },
-  };
-  
   if (loading) return <LoadingSpinner message="Cargando tarea…" />;
+
   if (!curso || !tarea) {
     return (
       <div className="rt-root rt-center">
@@ -611,7 +635,10 @@ export default function ResolverTarea() {
           {/* Info tarea */}
           <div className="rt-card rt-pop">
             <div className="rt-eyebrow">Tarea</div>
-            <h2 className="rt-title">{tarea.nombre}{isReview ? " — Revisión" : ""}</h2>
+            <h2 className="rt-title">
+              {tarea.nombre}
+              {isReview ? " — Revisión" : ""}
+            </h2>
             {tarea.descripcion && <p className="rt-desc">{tarea.descripcion}</p>}
           </div>
 
@@ -647,7 +674,7 @@ export default function ResolverTarea() {
             </div>
           </div>
 
-          {/* Contadores */}
+          {/* Contadores y “Siguiente tarea” */}
           <div className="rt-grid-2">
             <div className="rt-kpi rt-kpi-blue">
               <div className="rt-kpi-label">Preguntas</div>
@@ -657,7 +684,7 @@ export default function ResolverTarea() {
               <div className="rt-kpi-label">Juegos</div>
               <div className="rt-kpi-value">{gameCount}</div>
             </div>
-            {/*  */}
+
             {done && nextTask && !isReview && (
               <button onClick={handleGoNextTask} className="rt-btn rt-btn-primary" style={{ marginTop: 10 }}>
                 Siguiente tarea <ChevronRight size={16} />
@@ -684,7 +711,12 @@ export default function ResolverTarea() {
                 </div>
               </div>
             ) : currentActivity ? (
-              <ActivityRunner key={currentActivity.id} activity={currentActivity} onResult={handleResult} onSkip={skipQuestion} />
+              <ActivityRunner
+                key={currentActivity.id}
+                activity={currentActivity}
+                onResult={handleResult}
+                onSkip={skipQuestion}
+              />
             ) : (
               <div className="rt-center rt-dim">Cargando actividad…</div>
             )
@@ -753,20 +785,23 @@ function ReviewAnswers({ activities, results }) {
               </strong>
               {r.correct && <span className="rt-dot rt-dot-ok" />}
             </div>
+
             <div className="rt-review-grid">
+              <div>
+                <div className="rt-eyebrow">Tu respuesta</div>
+                <div>{showAnswer}</div>
+              </div>
               <div>
                 <div className="rt-eyebrow">Respuesta correcta</div>
                 <div>{showExpected}</div>
               </div>
+
               {r.meta?.explicacion && (
                 <div className="rt-explain">
                   <div className="rt-eyebrow">Explicación</div>
                   <div className="rt-dim">{r.meta.explicacion}</div>
                 </div>
               )}
-            <div style={{ color: "#374151", fontSize: 14 }}>
-              <div style={{ marginTop: 4 }}><strong>Respuesta correcta:</strong> {showExpected}</div>
-
             </div>
           </div>
         );
@@ -816,37 +851,32 @@ const RT_STYLES = (
   display: grid;
   /* 1fr + sidebar fijo; minmax(0, 1fr) es CLAVE para evitar que el main invada la col del sidebar */
   grid-template-columns: minmax(0, 1fr) 360px;
-  column-gap: clamp(16px, 2.2vw, 28px);  /* un poco más de espacio entre main y sidebar */
+  column-gap: clamp(16px, 2.2vw, 28px);
   row-gap: 16px;
-  align-items: start;          /* alinea ambos arriba */
+  align-items: start;
   flex: 1 1 auto; min-height: 0;
 }
 
 .rt-main {
   grid-column: 1;
-  grid-row: 1;                 /* misma fila que el sidebar */
+  grid-row: 1;
   border: 1px solid var(--rt-border);
   background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.01));
   border-radius: 14px; padding: 14px;
   min-height: 0;
-  min-width: 0;                /* 👈 EVITA que el contenido invada la 2da columna */
-  /* opcional si algún renderer es muy ancho:
-  overflow: hidden;
-  */
+  min-width: 0;
 }
 
 .rt-sidebar {
   grid-column: 2;
-  grid-row: 1;                 /* misma fila que el main */
+  grid-row: 1;
   position: sticky; top: 10px;
   align-self: start;
   display: grid; gap: 12px; height: fit-content;
   margin-left: 15px;
-  transition: transform .2s ease, opacity .2s ease;            /* 👈 un pelín más a la derecha como pediste */
-  /* si notas que visualmente “flota” encima al hacer scroll, puedes darle z-index:
-  z-index: 1;
-  */
+  transition: transform .2s ease, opacity .2s ease;
 }
+
   .rt-topbar { display:flex; justify-content:flex-start; }
 
   .rt-card { border: 1px solid var(--rt-border); background: var(--rt-card); border-radius: 14px; padding: 14px; }
@@ -907,7 +937,7 @@ const RT_STYLES = (
   .rt-container { grid-template-columns: 1fr; }
   .rt-main, .rt-sidebar {
     grid-column: 1;
-    grid-row: auto;            /* 👈 evita solaparse al colapsar */
+    grid-row: auto;
   }
   .rt-sidebar { position: static; }
 }
@@ -918,15 +948,15 @@ const RT_STYLES = (
   @keyframes rtPulse { 0%{ box-shadow: 0 0 0 0 rgba(99,102,241,.18) } 70%{ box-shadow: 0 0 0 12px rgba(99,102,241,0) } 100%{ box-shadow: 0 0 0 0 rgba(99,102,241,0) } }
 
   html, body{
-  height: 100%;
-  margin: 0;
-  background: var(--rt-gradient);
-  background-attachment: fixed; /* ancla al viewport y evita “grietas” al hacer scroll */
-}
+    height: 100%;
+    margin: 0;
+    background: var(--rt-gradient);
+    background-attachment: fixed; /* ancla al viewport y evita “grietas” al hacer scroll */
+  }
 
-#root, .app{
-  min-height: 100%;
-  background: transparent; /* que no tape el gradiente del body */
-}
+  #root, .app{
+    min-height: 100%;
+    background: transparent; /* que no tape el gradiente del body */
+  }
   `}</style>
 );
