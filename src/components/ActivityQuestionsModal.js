@@ -12,8 +12,8 @@ export default function ActivityQuestionsModal({
   toAbsoluteUrlA
 }) {
   const [pregunta, setPregunta] = useState("");
-  const [tipo, setTipo] = useState("respuesta_corta");
-  const [respuestaCorrecta, setRespuestaCorrecta] = useState("");
+  const [tipo, setTipo] = useState("seleccion_multiple");
+  // const [respuestaCorrecta, setRespuestaCorrecta] = useState("");
   const [explicacion, setExplicacion] = useState("");
   const [nivel, setNivel] = useState("medio");
   const [puntos, setPuntos] = useState(1);
@@ -54,7 +54,11 @@ export default function ActivityQuestionsModal({
 
   const loadQuestionData = useCallback((question) => {
     setPregunta(question.pregunta || question.enunciado || question.nombre || "");
-    setTipo(question.tipo_pregunta || "respuesta_corta");
+
+    // RESP_CORTA OFF: si viene 'respuesta_corta', forzamos a 'seleccion_multiple'
+    const incomingType = question.tipo_pregunta || "seleccion_multiple";
+    setTipo(incomingType === "respuesta_corta" ? "seleccion_multiple" : incomingType);
+
     setExplicacion(question.explicacion || "");
     setNivel(question.nivel_dificultad || "medio");
     setPuntos(question.puntos || 1);
@@ -69,15 +73,12 @@ export default function ActivityQuestionsModal({
       setMediaAlt(m.alt || "");
       setMediaCaption(m.caption || "");
       if (m.url) {
-        // ✅ Corregir el nombre de la función
-        const abs = absUrl(m.url);// Era: toAbsoluteUrlA
-
-        // importante: esto NO es blob URL, así que no se debe revocar
+        const abs = absUrl(m.url);
         setMediaPreview(abs);
       } else {
         setMediaPreview("");
       }
-      setMediaFile(null); // al editar mostramos lo existente, sin archivo nuevo aún
+      setMediaFile(null);
       setMediaRemoved(false);
     } else {
       clearMedia();
@@ -85,14 +86,16 @@ export default function ActivityQuestionsModal({
     }
 
     setTimeout(() => {
-      loadTipoSpecificData(question.tipo_pregunta || "respuesta_corta", question);
+      // RESP_CORTA OFF: nunca cargar específicos de 'respuesta_corta'
+      const t = (question.tipo_pregunta || "seleccion_multiple");
+      loadTipoSpecificData(t === "respuesta_corta" ? "seleccion_multiple" : t, question);
     }, 0);
   }, []);
 
   const resetForm = useCallback(() => {
     setPregunta("");
-    setTipo("respuesta_corta");
-    setRespuestaCorrecta("");
+    setTipo("seleccion_multiple");
+    //setRespuestaCorrecta("");
     setExplicacion("");
     setNivel("medio");
     setPuntos(1);
@@ -182,11 +185,16 @@ export default function ActivityQuestionsModal({
           setTextosCompletar(textoCompleto);
         }
         break;
+      /* RESP_CORTA OFF:
       case "respuesta_corta":
       default:
         if (question.respuesta_correcta?.respuesta) {
           setRespuestaCorrecta(question.respuesta_correcta.respuesta);
         }
+        break;
+      */
+      default:
+        // Sin acción para tipos no soportados
         break;
     }
   };
@@ -360,10 +368,15 @@ export default function ActivityQuestionsModal({
         };
         respuestaCorrectaFinal = { respuestas: textosCompletar.respuestasCorrectas };
         break;
+      /* RESP_CORTA OFF:
       case "respuesta_corta":
       default:
         opcionesFinales = {};
         respuestaCorrectaFinal = { respuesta: respuestaCorrecta };
+        break;
+      */
+      default:
+        // Nada que agregar para tipos no soportados
         break;
     }
 
@@ -580,8 +593,8 @@ export default function ActivityQuestionsModal({
             </div>
           </div>
         );
+      /* RESP_CORTA OFF:
       case "respuesta_corta":
-      default:
         return (
           <div className="form-group">
             <label>Respuesta correcta</label>
@@ -593,8 +606,12 @@ export default function ActivityQuestionsModal({
             />
           </div>
         );
+      */
+      default:
+        return null;
     }
   };
+
 
   if (!isOpen) return null;
 
