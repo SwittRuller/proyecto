@@ -14,18 +14,39 @@ const toNumber = (v, d = 0) => {
   const n = typeof v === "string" ? parseFloat(v) : Number(v);
   return Number.isFinite(n) ? n : d;
 };
-/* Zona horaria Ecuador para comparar “hoy” */
+
+// Ecuador TZ yyyy-mm-dd de "hoy"
 const ECUADOR_TZ = "America/Guayaquil";
 const getEcuadorYMD = () => {
   const dtf = new Intl.DateTimeFormat("es-EC", {
-    timeZone: ECUADOR_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
+    timeZone: ECUADOR_TZ, year: "numeric", month: "2-digit", day: "2-digit",
   });
   const parts = Object.fromEntries(dtf.formatToParts(new Date()).map(p => [p.type, p.value]));
-  return `${parts.year}-${parts.month}-${parts.day}`; // yyyy-mm-dd
+  return `${parts.year}-${parts.month}-${parts.day}`;
 };
+
+// Acepta lo que venga del backend: { racha:{...} } o ya normalizado
+const normalizeStreak = (rawIn) => {
+  const r = rawIn?.racha ?? rawIn ?? {};
+  const current = Number(r.current ?? r.racha_actual_dias ?? 0);
+  const best = Number(r.best ?? r.mejor_racha_dias ?? 0);
+  const lastClaimYMD =
+    r.lastClaimYMD ??
+    (r.fecha_ultima_conexion
+      ? new Date(r.fecha_ultima_conexion).toISOString().slice(0, 10)
+      : null);
+  const claimedToday = r.claimedToday ?? (lastClaimYMD === getEcuadorYMD());
+  return { current, best, lastClaimYMD, claimedToday };
+};
+
+const buildClaimedMap = (n) => {
+  const m = {};
+  const total = Number(n || 0);
+  for (let i = 1; i <= total; i++) m[i] = true;
+  return m;
+};
+
+
 
 /* ===== Header stats ===== */
 function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick, streakAttention = false }) {
@@ -114,6 +135,9 @@ const CursoDetalle = () => {
     getElementProgress,
     initializeStudentData,
     getCourseProgress,
+    studentStreak,
+    getStudentStreak,
+    claimStudentStreak,
   } = useFuncion();
 
   const [curso, setCurso] = useState(null);
@@ -126,25 +150,21 @@ const CursoDetalle = () => {
   const [filter, setFilter] = useState("all");
 
   /* ===== Racha local (resetea al recargar) ===== */
-  const [streakDays, setStreakDays] = useState(0);
-  const [claimedMap, setClaimedMap] = useState({});
-  const [lastClaimYMD, setLastClaimYMD] = useState(null);
   const [openStreak, setOpenStreak] = useState(false);
 
-  const todayYMD = getEcuadorYMD();
-  const canClaimToday = lastClaimYMD !== todayYMD;
 
-  /* +5 monedas en UI al reclamar (reflejo inmediato en botón) */
-  const [coinsDelta, setCoinsDelta] = useState(0);
-  const coinsDisplay = (utmCoins?.cantidad_actual ?? 0) + coinsDelta;
+  const uiStreak = normalizeStreak(studentStreak);
 
-  useEffect(() => {
-    if (!utmCoins) initializeStudentData?.();
-  }, [utmCoins, initializeStudentData]);
-
+  
   useEffect(() => {
     initializeStudentData?.();
   }, [codigoCurso, initializeStudentData]);
+
+  useEffect(() => {
+    getStudentStreak?.().catch(() => { });
+  }, [codigoCurso, getStudentStreak]);
+
+  const coinsDisplay = (utmCoins?.cantidad_actual ?? 0);
 
   // Fetch del curso/estructura
   useEffect(() => {
@@ -495,11 +515,12 @@ const CursoDetalle = () => {
 
           <GamificationStats
             coins={{ cantidad_actual: coinsDisplay }}
-            streak={streakDays}
+            streak={uiStreak.current}
             onCoinsClick={() => navigate(`/curso/${codigoCurso}/store`)}
             onStreakClick={() => setOpenStreak(true)}
-            streakAttention={canClaimToday}
+            streakAttention={!uiStreak.claimedToday}
           />
+
         </div>
       </div>
 
@@ -551,18 +572,22 @@ const CursoDetalle = () => {
       <StreakModal
         open={openStreak}
         onClose={() => setOpenStreak(false)}
-        streakDays={streakDays}
-        claimedMap={claimedMap}
-        lastClaimYMD={lastClaimYMD}
+        streakDays={uiStreak.current}
+        lastClaimYMD={uiStreak.lastClaimYMD}
+        claimedMap={buildClaimedMap(uiStreak.current)}
         totalDays={100}
-        onClaim={async (day) => {
-          const todayIndex = streakDays + 1;
-          if (day !== todayIndex || !canClaimToday) return { ok: false };
-          setClaimedMap(prev => ({ ...prev, [day]: true }));
-          setStreakDays(s => s + 1);
-          setCoinsDelta(c => c + 5);
-          setLastClaimYMD(getEcuadorYMD());
-          return { ok: true };
+        onClaim={async () => {
+          try {
+            const res = await claimStudentStreak?.();
+            console.log('[streak] onClaim result', res);
+            if (!res?.ok) return { ok: false };
+            if (res?.claimedToday) return { ok: false };
+            if ((res?.awarded ?? 0) <= 0) return { ok: false };
+            return { ok: true };
+          } catch (e) {
+            console.error('[streak] onClaim error', e);
+            return { ok: false };
+          }
         }}
       />
 

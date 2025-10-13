@@ -1115,12 +1115,20 @@ export const FuncionProvider = ({ children }) => {
   const adminToggleItemActive = useCallback(async (itemId, active) => {
     return await funcionService.adminToggleItemActive(itemId, active);
   }, []);
+
+  const claimStudentStreak = useCallback(async () => {
+    const data = await funcionService.claimStudentStreak();
+    console.log('[streak] will refresh after claim', data);
+    await Promise.all([getStudentStreak(), refreshUTMCoins()]);
+    return data;
+  }, [getStudentStreak, refreshUTMCoins]);
   // ===========================================================
 
 
   return (
     <FuncionContext.Provider value={{
       // ===== TIENDA (admin) =====
+      claimStudentStreak,
       adminListStoreItems,
       adminCreateStoreItem,
       adminUpdateStoreItem,

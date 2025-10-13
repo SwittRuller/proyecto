@@ -169,11 +169,15 @@ class AuthService {
       'x-api-key': API_KEY,
       ...(options.headers || {}),
     };
+    const config = { ...options, headers };
     const isFormData = typeof FormData !== 'undefined' && (options.body instanceof FormData);
-    if (!isFormData && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    // Solo poner application/json cuando realmente hay body a serializar
+    if (!isFormData && !headers['Content-Type'] && config.body != null) {
+      headers['Content-Type'] = 'application/json';
+    }
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const config = { ...options, headers };
+
     const method = (config.method || 'GET').toUpperCase();
     const dedupeEnabled = options.dedupe !== false;
     const key = `${method} ${finalUrl} :: ${bodyToKey(config.body)}`;

@@ -1707,51 +1707,51 @@ export const funcionService = {
   },
 
   // === ADMIN TIENDA ===
-async adminListStoreItems({ page=1, limit=20, search='', category='', sort='popular', activo='' }) {
-  const params = new URLSearchParams();
-  params.set('page', page); params.set('limit', limit);
-  if (search) params.set('search', search);
-  if (category) params.set('category', category);
-  if (sort) params.set('sort', sort);
-  if (activo !== '') params.set('activo', String(activo));
-  return authenticatedRequest(`/api/store/admin/items?${params.toString()}`, { method: 'GET' });
-},
+  async adminListStoreItems({ page = 1, limit = 20, search = '', category = '', sort = 'popular', activo = '' }) {
+    const params = new URLSearchParams();
+    params.set('page', page); params.set('limit', limit);
+    if (search) params.set('search', search);
+    if (category) params.set('category', category);
+    if (sort) params.set('sort', sort);
+    if (activo !== '') params.set('activo', String(activo));
+    return authenticatedRequest(`/api/store/admin/items?${params.toString()}`, { method: 'GET' });
+  },
 
-async adminCreateStoreItem(payload) {
-  return authenticatedRequest(`/api/store/admin/items`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-},
+  async adminCreateStoreItem(payload) {
+    return authenticatedRequest(`/api/store/admin/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  },
 
-async adminUpdateStoreItem(itemId, payload) {
-  return authenticatedRequest(`/api/store/admin/items/${itemId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-},
+  async adminUpdateStoreItem(itemId, payload) {
+    return authenticatedRequest(`/api/store/admin/items/${itemId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  },
 
-async adminDeleteStoreItem(itemId) {
-  return authenticatedRequest(`/api/store/admin/items/${itemId}`, { method: 'DELETE' });
-},
+  async adminDeleteStoreItem(itemId) {
+    return authenticatedRequest(`/api/store/admin/items/${itemId}`, { method: 'DELETE' });
+  },
 
-async adminRestockItem(itemId, { delta }) {
-  return authenticatedRequest(`/api/store/admin/items/${itemId}/restock`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ delta })
-  });
-},
+  async adminRestockItem(itemId, { delta }) {
+    return authenticatedRequest(`/api/store/admin/items/${itemId}/restock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ delta })
+    });
+  },
 
-async adminToggleItemActive(itemId, active) {
-  return authenticatedRequest(`/api/store/admin/items/${itemId}/toggle`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ active })
-  });
-},
+  async adminToggleItemActive(itemId, active) {
+    return authenticatedRequest(`/api/store/admin/items/${itemId}/toggle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active })
+    });
+  },
 
   // Inicializar comodines si no existen
   async initComodinIfAbsent(tareaId) {
@@ -1778,5 +1778,23 @@ async adminToggleItemActive(itemId, active) {
   }
   ,
 
+  async claimStudentStreak() {
+    try {
+      const resp = await authenticatedRequest(`/api/gamification/streak/claim`, {
+        method: 'POST',
+        body: JSON.stringify({}), // evita FST_ERR_CTP_EMPTY_JSON_BODY
+        dedupe: false,            // por si acaso, evita compartir la misma Response entre listeners
+      });
+
+      // Soporta ambas cosas: Response nativa o JSON ya parseado
+      const data = (resp && typeof resp.json === 'function') ? await resp.json() : resp;
+
+      console.log('[streak] status/payload', resp?.status ?? 'data', data);
+      return data; // { ok, current, best, lastClaimYMD, claimedToday, awarded }
+    } catch (error) {
+      console.error('[streak] fetch error:', error);
+      throw error;
+    }
+  },
 
 };
