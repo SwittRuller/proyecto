@@ -121,6 +121,35 @@ const GAMI_STYLES = (
   `}</style>
 );
 
+const FLIP_STYLES = (
+  <style>{`
+    .memo-card { perspective: 900px; }
+    .memo-inner {
+      position: relative;
+      width: 100%; height: 100%;
+      transform-style: preserve-3d;
+      transition: transform .35s ease;
+      border-radius: 10px;
+    }
+    .memo-card.flipped .memo-inner { transform: rotateY(180deg); }
+    .memo-face {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      backface-visibility: hidden;
+      border-radius: 10px;
+      padding: 8px; text-align: center;
+    }
+    .memo-front {
+      background: #f8fafc;
+    }
+    .memo-back {
+      background: #f0f9ff;
+      transform: rotateY(180deg); /* <- evita texto espejo */
+    }
+  `}</style>
+);
+
+
 /** Utilidades */
 function normalize(s = "") {
   return String(s)
@@ -459,6 +488,7 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult }) {
         {mostrarTiempo && tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
 
+      {FLIP_STYLES}
       <div
         style={{
           display: "grid",
@@ -468,30 +498,33 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult }) {
         }}
       >
         {deck.map((c, idx) => {
-          const isFlipped = flipped.includes(idx) || matched.has(c.pairId);
-          return (
-            <button
-              key={c.id}
-              onClick={() => clickCard(idx)}
-              disabled={finished != null}
-              style={{
-                height: 90,
-                borderRadius: 10,
-                border: "1px solid #e5e7eb",
-                background: isFlipped ? "#f0f9ff" : "#f8fafc",
-                cursor: finished != null ? "not-allowed" : "pointer",
-                padding: 8,
-                textAlign: "center",
-                boxShadow: isFlipped ? "inset 0 0 0 2px rgba(14,165,233,.25)" : "0 4px 14px rgba(2,8,23,.25)",
-                transition: "transform .35s ease, box-shadow .2s ease, background .2s ease",
-                transform: isFlipped ? "rotateY(180deg)" : "none",
-              }}
-            >
-              {isFlipped ? c.text : "🃏"}
-            </button>
-          );
-        })}
-      </div>
+    const isFlipped = flipped.includes(idx) || matched.has(c.pairId);
+    return (
+      <button
+        key={c.id}
+        onClick={() => clickCard(idx)}
+        disabled={finished != null}
+        className={`memo-card ${isFlipped ? "flipped" : ""}`}
+        style={{
+          height: 90,
+          borderRadius: 10,
+          border: "1px solid #e5e7eb",
+          cursor: finished != null ? "not-allowed" : "pointer",
+          boxShadow: isFlipped
+            ? "inset 0 0 0 2px rgba(14,165,233,.25)"
+            : "0 4px 14px rgba(2,8,23,.25)",
+          padding: 0,
+        }}
+        title={isFlipped ? c.text : "Carta"}
+      >
+        <div className="memo-inner">
+          <div className="memo-face memo-front">🃏</div>
+          <div className="memo-face memo-back">{c.text}</div>
+        </div>
+      </button>
+    );
+  })}
+</div>
 
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button

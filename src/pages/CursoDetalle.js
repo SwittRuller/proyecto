@@ -402,6 +402,7 @@ const CursoDetalle = () => {
     const progress = toNumber(calculateRealProgress(component), 0);
     const completed = isCompletedItem(component);
     const unlocked = isUnlockedItem(component);
+    const showBeacon = unlocked && !completed && progress < 100; 
     const t = typeStyle[component.tipo] || {};
     const SIZE = 156;
     const STROKE = 10;
@@ -417,13 +418,20 @@ const CursoDetalle = () => {
         aria-label={`${component.nombre} ${progress}%`}
       >
         <div className="component-circle">
+          {/* 🔔 Beacon guía */}
+        {showBeacon && (
+          <span className="guide-beacon" aria-hidden="true">
+            <span className="beacon-ping" />
+            <span className="beacon-dot" />
+          </span>
+        )}
           <Ring size={SIZE} stroke={STROKE} value={progress} color={COLOR} />
           <div className="inner-disk" />
           <div className="component-icon" style={{ color: t.color }} />
           <div className="center-percent" style={{ color: COLOR }}>{progress}%</div>
 
           {!unlocked && (
-            <div className="lock-overlay" aria-hidden="true">
+            <div className="lock-overlay" aria-hidden="true" title="Completa el paso anterior para desbloquear">
               <Lock className="w-4 h-4" />
             </div>
           )}
@@ -449,6 +457,7 @@ const CursoDetalle = () => {
     }
   };
 
+  
   const renderModule = (mod) => {
     const progress = toNumber(calculateRealProgress(mod), 0);
     const open = !!openModules[mod.id];
@@ -482,12 +491,7 @@ const CursoDetalle = () => {
               )}
             </button>
 
-            <button
-              className="ghost-btn"
-              onClick={() => setOpenModules((s) => ({ ...s, [mod.id]: !open }))}
-            >
-              {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-            </button>
+            
           </div>
         </header>
 
@@ -742,7 +746,7 @@ const CursoDetalle = () => {
         }
         .progress-text{ color: var(--muted); font-size:.85rem; min-width: 40px; text-align:right; }
 
-        .lp-wrap{ display:flex; align-items:center; gap:10px; flex:1; }
+        .lp-wrap{ display:flex; align-items:center; gap:10px; flex:1; width:250px; left:-2rem}
         .lp-track{ flex:1; background:#f2f4f7; border-radius:999px; overflow:hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.04); }
         .lp-fill{ height:100%; border-radius:999px; transition: width .35s ease; }
 
@@ -782,7 +786,34 @@ const CursoDetalle = () => {
           .hero{ grid-template-columns: 1fr; }
           .hero-right{ justify-content:flex-start; }
         }
-      `}</style>
+
+        /* ===== Beacon guía en componentes pendientes ===== */
+        .guide-beacon{
+          position:absolute;
+          top:8px; left:-2rem ;
+          width:20px; height:20px;
+          z-index:4; /* por encima del anillo y la inner-disk */
+          pointer-events:none;
+        }
+        .beacon-ping{
+          position:absolute; inset:0;
+          border-radius:9999px;
+          background:#16a34a;            /* verde base */
+          opacity:.35;
+          animation: beaconPing 1.6s cubic-bezier(0,0,.2,1) infinite;
+        }
+        .beacon-dot{
+          position:absolute; left:50%; top:50%;
+          width:15px; height:15px; transform:translate(-50%,-50%);
+          border-radius:9999px; background:#22c55e; /* verde vivo */
+          box-shadow: 0 0 14px rgba(34,197,94,.85), inset 0 0 1px rgba(0,0,0,.2);
+        }
+        @keyframes beaconPing{
+          0%   { transform: scale(.6); opacity:.60; }
+          70%  { transform: scale(1.35); opacity:.12; }
+          100% { transform: scale(1.6); opacity:0; }
+        }
+              `}</style>
     </div>
   );
 };
