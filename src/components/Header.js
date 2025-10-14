@@ -45,6 +45,10 @@ const Header = () => {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const location = useLocation();
 
+  // Flags traídos desde CourseList (location.state o sessionStorage)
+  const [courseFlags, setCourseFlags] = useState(null);
+
+
   const { user, logout, currentRole, switchRole } = useAuth();
 
   const dropdownRef = useRef(null);
@@ -151,6 +155,43 @@ const Header = () => {
   const homeHref = inCourse ? `/curso/${currentCodigoCurso}` : '/';
   const helpHref = inCourse ? `/curso/${currentCodigoCurso}/ayuda` : '/ayuda';
 
+  useEffect(() => {
+    // Si no estamos en /curso/:codigoCurso limpiamos
+    if (!inCourse || !currentCodigoCurso) {
+      setCourseFlags(null);
+      return;
+    }
+
+    // 1) Intentar con location.state (si la navegación vino desde CourseList)
+    const state = location.state;
+    if (state && (state.examEligible != null || state.completedCourse != null)) {
+      const flags = {
+        examEligible: Boolean(state.examEligible),
+        completedCourse: Boolean(state.completedCourse),
+        minRequired: state.minRequired,
+        progress: state.progress,
+      };
+      setCourseFlags(flags);
+      // Persistimos para recargas y subrutas
+      try {
+        sessionStorage.setItem(`courseFlags:${currentCodigoCurso}`, JSON.stringify(flags));
+      } catch { }
+      return;
+    }
+
+    // 2) Fallback: sessionStorage (por recarga o navegación interna)
+    try {
+      const raw = sessionStorage.getItem(`courseFlags:${currentCodigoCurso}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        setCourseFlags(parsed);
+        return;
+      }
+    } catch { }
+
+    setCourseFlags(null);
+  }, [inCourse, currentCodigoCurso, location.state]);
+
   const navAlign = 'left';
 
   return (
@@ -209,7 +250,7 @@ const Header = () => {
                 </SafeNavLink>
               )} */}
 
-              {inCourse && (
+             {inCourse && courseFlags?.examEligible && (
                 <SafeNavLink
                   to={`/curso/${currentCodigoCurso}/examen`}
                   onClick={handleLinkClick}

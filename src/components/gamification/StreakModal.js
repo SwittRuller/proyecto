@@ -272,10 +272,10 @@ const NextDayTip = ({ anchorEl, open, onClose }) => {
 const StreakModal = ({
   open,
   onClose,
-  streakDays = 0,          // días reclamados
-  claimedMap = {},          // { [nDia]:true }
-  lastClaimYMD = null,      // yyyy-mm-dd
-  onClaim,                  // async (day) => { ok:true }
+  streakDays = 0,
+  claimedMap = {},       // { [nDia]: true }
+  lastClaimYMD = null,
+  onClaim,
   totalDays = 100,
   variant = "default"
 }) => {
@@ -284,8 +284,26 @@ const StreakModal = ({
   const [toastText, setToastText] = useState("");
   const [tip, setTip] = useState({ open: false, anchor: null });
 
-  const canClaimToday = lastClaimYMD !== formatEcuadorYMD();
+  const [localClaimed, setLocalClaimed] = useState({});
+
+  const canClaimToday = lastClaimYMD
+    ? lastClaimYMD !== formatEcuadorYMD()
+    : true;
   const currentDay = streakDays + 1;
+
+  // Si no pasan claimedMap, lo derivamos: 1..streakDays = reclamados
+  const baseClaimedMap = useMemo(() => {
+    if (claimedMap && Object.keys(claimedMap).length > 0) return claimedMap;
+    const m = {};
+    for (let i = 1; i <= streakDays; i++) m[i] = true;
+    return m;
+  }, [claimedMap, streakDays]);
+
+
+  const mergedClaimedMap = useMemo(
+    () => ({ ...baseClaimedMap, ...localClaimed }),
+    [baseClaimedMap, localClaimed]
+  );
 
   // Calcular páginas de 15 días
   const pages = Math.ceil(totalDays / 15);
@@ -307,19 +325,20 @@ const StreakModal = ({
     const ok = await onClaim?.(day);
     if (!ok?.ok) return;
 
-    // 1) Mostrar TOAST encima del modal (sin cerrarlo)
+    // Optimista: marcar día actual como reclamado
+    setLocalClaimed(prev => ({ ...prev, [day]: true }));
+
+    // Toast & tip (como lo tenías)
     const phrase = getNextStreakPhrase();
     setToastText(phrase);
     setShowToast(true);
 
-    // 2) Tras el toast, mostrar TIP en el día siguiente
     const next = day + 1;
     setTimeout(() => {
       const anchor = document.querySelector(`[data-streak-day="${next}"]`);
       if (anchor) setTip({ open: true, anchor });
-    }, 6200); // tras ~6.2s
+    }, 6200);
   };
-
   if (!open) return null;
 
   return ReactDOM.createPortal(
@@ -345,11 +364,25 @@ const StreakModal = ({
         <div className="grid">
           {days.slice(page * 15, page * 15 + 15).map((d) => {
             const absolute = d;
-            const claimed = !!claimedMap[absolute];
+            const claimed = !!mergedClaimedMap[absolute]; // <-- usar el merged
             const isCurrent = absolute === currentDay;
             const locked = absolute > currentDay;
-            const status = claimed ? "claimed" : isCurrent ? "pending" : locked ? "locked" : "passed";
-            const label = claimed ? "Reclamado" : isCurrent ? (canClaimToday ? "Pendiente" : "Mañana") : locked ? "Bloqueado" : "Pasado";
+
+            const status = claimed
+              ? "claimed"
+              : isCurrent
+                ? "pending"
+                : locked
+                  ? "locked"
+                  : "passed";
+
+            const label = claimed
+              ? "Reclamado"
+              : isCurrent
+                ? (canClaimToday ? "Pendiente" : "Mañana")
+                : locked
+                  ? "Bloqueado"
+                  : "Pasado";
 
             return (
               <button
@@ -357,7 +390,7 @@ const StreakModal = ({
                 className={`day ${status}`}
                 data-streak-day={absolute}
                 onClick={(e) => tryClaim(absolute, e)}
-                disabled={!isCurrent || !canClaimToday}
+                disabled={claimed || !isCurrent || !canClaimToday} // <-- incluye `claimed`
                 title={`Día ${absolute} • ${label}`}
                 aria-label={`Día ${absolute} • ${label}`}
               >
@@ -376,7 +409,7 @@ const StreakModal = ({
         onDone={() => setShowToast(false)}
         duration={6000}
         variant={variant}
-        
+
       />
 
       {/* Tip “Regresa mañana” */}
