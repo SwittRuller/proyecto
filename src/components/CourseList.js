@@ -6,6 +6,29 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 import '../CSS/CourseList.css';
 
+// === Elegibilidad/Completado para examen desde el listado ===
+const clamp = (n) => Math.max(0, Math.min(100, Number(n) || 0));
+
+const computeEligibility = (course, getCourseProgress) => {
+  const isExamOnly = String(course?.tipo || '').toLowerCase() === 'examen_solo';
+  const m = Number(course?.minExamPercentage);
+  const min = Number.isFinite(m) ? Math.max(0, Math.min(100, m)) : 100;
+
+  const progress = clamp(
+    (getCourseProgress?.(course.id)) ??
+    (course.finalGrade ?? course.progress ?? 0)
+  );
+
+  const completed =
+    isExamOnly ||
+    course?.enrollmentStatus === 'completado' ||
+    (course?.finalGrade != null
+      ? Number(course.finalGrade) >= min
+      : progress >= min);
+
+  return { isExamOnly, min, progress, completed };
+};
+
 const fmtTime = (t) => {
   if (!t) return '';
   try { return new Date(`2000-01-01T${String(t).slice(0, 5)}`).toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" }); }
@@ -66,7 +89,7 @@ function ExamQuickAction({ course, examApi }) {
 
   if (loadingAll) {
     return (
-      <div  style={{ marginTop: 10, border: "1px dashed #e5e7eb", borderRadius: 12, padding: 10, background: "#fff" }}>
+      <div style={{ marginTop: 10, border: "1px dashed #e5e7eb", borderRadius: 12, padding: 10, background: "#fff" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span role="img" aria-label="exam">📝</span><span>Examen</span>
@@ -106,11 +129,11 @@ function ExamQuickAction({ course, examApi }) {
               Agendado
             </span>
             <button
-            className="enroll-btn student-btn"
-            onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}/examen`); }}
-          >
-            Ir al examen
-          </button>
+              className="enroll-btn student-btn"
+              onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}/examen`); }}
+            >
+              Ir al examen
+            </button>
           </div>
         ) : (
           <button
@@ -147,11 +170,11 @@ const Ring = ({ size = 76, stroke = 8, value = 0, track = "#e9ecef", color }) =>
   const c = 2 * Math.PI * r;
   return (
     <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${val}%`}>
-      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
       <circle
-        cx={size/2} cy={size/2} r={r} fill="none" stroke={color}
-        strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={c * (1 - val/100)}
-        transform={`rotate(-90 ${size/2} ${size/2})`}
+        cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color}
+        strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={c * (1 - val / 100)}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
         style={{ transition: "stroke-dashoffset .45s ease" }}
       />
     </svg>
@@ -390,17 +413,58 @@ const CourseList = () => {
                 className={`course-card course-row ${course.featured ? 'featured' : ''} ${!course.active ? 'inactive' : ''} ${studentStatus ? 'enrolled' : ''} ${isStudent ? 'clickable' : ''}`}
                 role={isStudent ? 'button' : undefined}
                 tabIndex={isStudent ? 0 : undefined}
-                onClick={isStudent ? () => navigate(`/curso/${course.code}`) : undefined}
+                onClick={isStudent ? () => {
+                  const flags = computeEligibility(course, getCourseProgress);
+                  // persistimos para recargas / subrutas
+                  try {
+                    sessionStorage.setItem(
+                      `courseFlags:${course.code}`,
+                      JSON.stringify({
+                        examEligible: !!flags.completed,
+                        completedCourse: !!flags.completed,
+                        minRequired: flags.min,
+                        progress: flags.progress,
+                      })
+                    );
+                  } catch { }
+                  navigate(`/curso/${course.code}`, {
+                    state: {
+                      examEligible: !!flags.completed,
+                      completedCourse: !!flags.completed,
+                      minRequired: flags.min,
+                      progress: flags.progress,
+                    }
+                  });
+                } : undefined}
                 onKeyDown={isStudent ? (e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    navigate(`/curso/${course.code}`);
+                    const flags = computeEligibility(course, getCourseProgress);
+                    try {
+                      sessionStorage.setItem(
+                        `courseFlags:${course.code}`,
+                        JSON.stringify({
+                          examEligible: !!flags.completed,
+                          completedCourse: !!flags.completed,
+                          minRequired: flags.min,
+                          progress: flags.progress,
+                        })
+                      );
+                    } catch { }
+                    navigate(`/curso/${course.code}`, {
+                      state: {
+                        examEligible: !!flags.completed,
+                        completedCourse: !!flags.completed,
+                        minRequired: flags.min,
+                        progress: flags.progress,
+                      }
+                    });
                   }
                 } : undefined}
               >
                 {course.featured && <div className="featured-badge">Destacado</div>}
                 {!course.active && <div className="inactive-badge">Inactivo</div>}
-                
+
 
                 {/* Media/Imagen */}
                 <div className="cr-media">
@@ -414,11 +478,11 @@ const CourseList = () => {
                 <div className="course-content cr-main">
                   <div className="course-meta">
                     <h3 className="course-title">{course.title} <span className="course-code">{course.code}</span> </h3>
-                    
+
                     {/* espacio para tags o mini-kpis si quisieras */}
                   </div>
 
-                  
+
                   <p className="course-description">{course.description}</p>
 
                   {/* ADMIN */}
@@ -461,9 +525,9 @@ const CourseList = () => {
                   {/* ESTUDIANTE */}
                   {currentRole === 'estudiante' && (
                     <>
-                      <div className="student-info" 
-                       >
-                        
+                      <div className="student-info"
+                      >
+
                         <div className="enrollment-details" >
                           {/* <div className="detail-item"><span className="detail-label">Estado:</span><span className={`detail-value status-${studentStatus.color}`}>{studentStatus.text}</span></div> */}
                           <div className="detail-item"><span className="detail-label">Fecha de inscripción:</span><span className="detail-value">{course.enrollmentDate ? course.enrollmentDate.toLocaleDateString() : 'No disponible'}</span></div>
@@ -532,7 +596,10 @@ const CourseList = () => {
 
                   {/* ESTUDIANTE */}
                   {currentRole === 'estudiante' && (() => {
-                    const clamp = (n) => Math.max(0, Math.min(100, n));
+                    // === Elegibilidad/Completado para examen desde el listado ===
+                    const clamp = (n) => Math.max(0, Math.min(100, Number(n) || 0));
+
+
                     const realProgress = clamp(
                       Number(
                         (getCourseProgress?.(course.id)) ??
@@ -559,7 +626,7 @@ const CourseList = () => {
                         >
                           {course.enrollmentStatus === 'activo' ? 'Continuar'
                             : course.enrollmentStatus === 'completado' ? 'Completado'
-                            : course.enrollmentStatus === 'retirado' ? 'Retirado' : 'Acceder'}
+                              : course.enrollmentStatus === 'retirado' ? 'Retirado' : 'Acceder'}
                         </button>
                       </>
                     );

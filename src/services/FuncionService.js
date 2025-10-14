@@ -493,12 +493,14 @@ export const funcionService = {
     if (opts.status) params.set('status', opts.status);
     if (opts.upcoming) params.set('upcoming', '1');
 
-    const res = await authService.authenticatedRequest(`/api/users/exam-schedules?${params.toString()}`);
-    if (res.status === 404) return { items: [] };
-    return handleResponse(res);
+    return authenticatedRequest(
+      `/api/users/exam-schedules?${params.toString()}`,
+      { method: 'GET' }
+    );
   },
 
-  async fetchMyExamBookings(params = {}, { ttlMs = 60_000 } = {}) {
+
+  async fetchMyExamBookings(params = {}) {
     const qp = new URLSearchParams();
     if (params.curso_id != null) qp.set('curso_id', String(params.curso_id));
     if (params.upcoming != null) qp.set('upcoming', params.upcoming ? '1' : '0');
@@ -510,44 +512,12 @@ export const funcionService = {
     const basePath = `/api/users/student/exam-bookings`;
     const url = qp.toString() ? `${basePath}?${qp.toString()}` : basePath;
 
-    const userId = params.user_id ?? 'me'; // fallback
-    const cacheKey = makeKey({ url, userId });
-    const cached = getCached(cacheKey);
-
-    // 1) Si está fresco, devolver inmediato (casi gratis)
-    if (isFresh(cached)) return cached.data;
-
-    // 2) Single-flight para no duplicar peticiones simultáneas
-    return singleFlight(cacheKey, async () => {
-      const extraHeaders = {};
-      if (cached?.etag) extraHeaders['If-None-Match'] = cached.etag;
-
-      const res = await authService.authenticatedRequest(url, { headers: extraHeaders });
-
-      // 304: nada cambió → refrescamos timestamp y devolvemos desde caché
-      if (res.status === 304 && cached?.data) {
-        touch(cacheKey);
-        return cached.data;
-      }
-
-      if (res.status === 404) {
-        const data = { items: [] };
-        setCached(cacheKey, { data, etag: res.headers.get('ETag'), ttlMs });
-        return data;
-      }
-
-      const data = await handleResponse(res);
-      setCached(cacheKey, { data, etag: res.headers.get('ETag'), ttlMs });
-      return data;
-    });
+    return authenticatedRequest(url, { method: 'GET' });
   },
 
   // Llama a esto después de crear/cancelar agendamientos para no servir datos viejos
-  invalidateExamBookingsCache(userId) {
-    const prefix = `examBookings:${userId}:`;
-    // import on-demand to avoid circular:
-    const { invalidateByPrefix } = require('./cacheService');
-    invalidateByPrefix(prefix);
+  invalidateExamBookingsCache(/* userId */) {
+    // no-op (sin caché para bookings de examen)
   },
 
 
@@ -562,9 +532,10 @@ export const funcionService = {
     });
   },
 
-
   async getExamTermsCurrent() {
-    return authenticatedRequest(`/api/exams/terms/current`);
+    return authenticatedRequest(`/api/exams/terms/current`, {
+      method: 'GET',
+    });
   },
 
   async cancelMyExamBooking(bookingId, userID) {
