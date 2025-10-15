@@ -5,11 +5,9 @@ import '../CSS/Home.css';
 const Home = () => {
   return (
     <div className="home">
-      <main>
-        <CourseList />
-      </main>
+      <CourseList />
     </div>
-  );
-};
+  )
+}
 
-export default Home;
+export default Home

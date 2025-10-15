@@ -189,14 +189,16 @@ function ChromeLayout() {
   const showHeader = headerVisible
 
   return (
-    <div className="app">
+    <div className="app" style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
       {showHeader && (
         <div id="chrome-header">
           <Header />
         </div>
       )}
 
-      <Outlet context={{ footerVisible, setFooterVisible, headerVisible, setHeaderVisible }} />
+      <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+        <Outlet context={{ footerVisible, setFooterVisible, headerVisible, setHeaderVisible }} />
+      </main>
 
       {showFooter && (
         <div id="chrome-footer">

@@ -1,65 +1,73 @@
-// src/pages/CursoDetalle.jsx
-import React, { useEffect, useMemo, useState } from "react";
-import { useParams, useNavigate, useOutletContext, useLocation } from "react-router-dom";
-import { useFuncion } from "../context/FuncionContext";
-import LoadingSpinner from "../components/LoadingSpinner";
+"use client"
+
+import React, { useEffect, useMemo, useState } from "react"
+import { useParams, useNavigate, useOutletContext, useLocation } from "react-router-dom"
+import { useFuncion } from "../context/FuncionContext"
+import LoadingSpinner from "../components/LoadingSpinner"
 import {
-  BookOpen, Layers, Package, CheckSquare, Play, Coins, Zap, Lock,
-  ChevronDown, ChevronUp, Filter, Info, FolderOpen
-} from "lucide-react";
-import StreakModal from "../components/gamification/StreakModal";
+  BookOpen,
+  Layers,
+  Package,
+  CheckSquare,
+  Play,
+  Coins,
+  Zap,
+  Lock,
+  ChevronDown,
+  ChevronUp,
+  Filter,
+  Info,
+  FolderOpen,
+} from "lucide-react"
+import StreakModal from "../components/gamification/StreakModal"
 
 /* ===== Utils ===== */
 const toNumber = (v, d = 0) => {
-  const n = typeof v === "string" ? parseFloat(v) : Number(v);
-  return Number.isFinite(n) ? n : d;
-};
+  const n = typeof v === "string" ? Number.parseFloat(v) : Number(v)
+  return Number.isFinite(n) ? n : d
+}
 
-// Ecuador TZ yyyy-mm-dd de "hoy"
-const ECUADOR_TZ = "America/Guayaquil";
+const ECUADOR_TZ = "America/Guayaquil"
 const getEcuadorYMD = () => {
   const dtf = new Intl.DateTimeFormat("es-EC", {
-    timeZone: ECUADOR_TZ, year: "numeric", month: "2-digit", day: "2-digit",
-  });
-  const parts = Object.fromEntries(dtf.formatToParts(new Date()).map(p => [p.type, p.value]));
-  return `${parts.year}-${parts.month}-${parts.day}`;
-};
+    timeZone: ECUADOR_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+  const parts = Object.fromEntries(dtf.formatToParts(new Date()).map((p) => [p.type, p.value]))
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
 
-// Acepta lo que venga del backend: { racha:{...} } o ya normalizado
 const normalizeStreak = (rawIn) => {
-  const r = rawIn?.racha ?? rawIn ?? {};
-  const current = Number(r.current ?? r.racha_actual_dias ?? 0);
-  const best = Number(r.best ?? r.mejor_racha_dias ?? 0);
+  const r = rawIn?.racha ?? rawIn ?? {}
+  const current = Number(r.current ?? r.racha_actual_dias ?? 0)
+  const best = Number(r.best ?? r.mejor_racha_dias ?? 0)
   const lastClaimYMD =
-    r.lastClaimYMD ??
-    (r.fecha_ultima_conexion
-      ? new Date(r.fecha_ultima_conexion).toISOString().slice(0, 10)
-      : null);
-  const claimedToday = r.claimedToday ?? (lastClaimYMD === getEcuadorYMD());
-  return { current, best, lastClaimYMD, claimedToday };
-};
+    r.lastClaimYMD ?? (r.fecha_ultima_conexion ? new Date(r.fecha_ultima_conexion).toISOString().slice(0, 10) : null)
+  const claimedToday = r.claimedToday ?? lastClaimYMD === getEcuadorYMD()
+  return { current, best, lastClaimYMD, claimedToday }
+}
 
 const buildClaimedMap = (n) => {
-  const m = {};
-  const total = Number(n || 0);
-  for (let i = 1; i <= total; i++) m[i] = true;
-  return m;
-};
-
-
+  const m = {}
+  const total = Number(n || 0)
+  for (let i = 1; i <= total; i++) m[i] = true
+  return m
+}
 
 /* ===== Header stats ===== */
 function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick, streakAttention = false }) {
-  const baseCoins = typeof coins === "object" ? (coins?.cantidad_actual ?? 0) : (Number(coins) || 0);
-  const streakNum = typeof streak === "number" ? streak : Number(streak) || 0;
+  const baseCoins = typeof coins === "object" ? (coins?.cantidad_actual ?? 0) : Number(coins) || 0
+  const streakNum = typeof streak === "number" ? streak : Number(streak) || 0
 
   const onKey = (cb) => (e) => {
-    if (!cb) return;
+    if (!cb) return
     if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      cb();
+      e.preventDefault()
+      cb()
     }
-  };
+  }
 
   return (
     <div className="gamification-stats">
@@ -71,7 +79,9 @@ function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick,
         aria-label="Ir a Store"
         title="Ir a Store"
       >
-        <div className="stat-icon"><Coins className="w-5 h-5" /></div>
+        <div className="stat-icon">
+          <Coins className="w-5 h-5" />
+        </div>
         <div className="stat-info">
           <span className="stat-value">{baseCoins}</span>
           <span className="stat-label">UTMCoins</span>
@@ -86,7 +96,9 @@ function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick,
         aria-label="Abrir racha diaria"
         title="Racha diaria"
       >
-        <div className="stat-icon"><Zap className="w-5 h-5" /></div>
+        <div className="stat-icon">
+          <Zap className="w-5 h-5" />
+        </div>
         <div className="stat-info">
           <span className="stat-value">{streakNum}</span>
           <span className="stat-label">Racha (días)</span>
@@ -94,39 +106,39 @@ function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick,
         {streakAttention && <span className="streak-badge">¡Reclama!</span>}
       </button>
     </div>
-  );
+  )
 }
 
 /* ===== Utilidades de animación ===== */
-const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
 
 const AnimatedNumber = ({ value = 0, duration = 700 }) => {
-  const [display, setDisplay] = React.useState(0);
-  const prev = React.useRef(0);
+  const [display, setDisplay] = React.useState(0)
+  const prev = React.useRef(0)
   React.useEffect(() => {
-    const start = prev.current;
-    const end = Number(value) || 0;
-    const t0 = performance.now();
-    let raf;
+    const start = prev.current
+    const end = Number(value) || 0
+    const t0 = performance.now()
+    let raf
     const step = (now) => {
-      const p = Math.min(1, (now - t0) / duration);
-      setDisplay(Math.round(start + (end - start) * easeOutCubic(p)));
-      if (p < 1) raf = requestAnimationFrame(step);
-    };
-    if (raf) cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(step);
-    prev.current = end;
-    return () => cancelAnimationFrame(raf);
-  }, [value, duration]);
-  return <>{display}</>;
-};
+      const p = Math.min(1, (now - t0) / duration)
+      setDisplay(Math.round(start + (end - start) * easeOutCubic(p)))
+      if (p < 1) raf = requestAnimationFrame(step)
+    }
+    if (raf) cancelAnimationFrame(raf)
+    raf = requestAnimationFrame(step)
+    prev.current = end
+    return () => cancelAnimationFrame(raf)
+  }, [value, duration])
+  return <>{display}</>
+}
 
 const CursoDetalle = () => {
-  const { codigoCurso } = useParams();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const prevFlagsRef = React.useRef(null);
-  const { setFooterVisible } = useOutletContext() || {};
+  const { codigoCurso } = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const prevFlagsRef = React.useRef(null)
+  const { setFooterVisible } = useOutletContext() || {}
   const {
     fetchCourses,
     getCourseStructureStudent,
@@ -140,207 +152,198 @@ const CursoDetalle = () => {
     studentStreak,
     getStudentStreak,
     claimStudentStreak,
-  } = useFuncion();
+  } = useFuncion()
 
-  const [curso, setCurso] = useState(null);
-  const [estructura, setEstructura] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [firstComponentId, setFirstComponentId] = useState(null);
+  const [curso, setCurso] = useState(null)
+  const [estructura, setEstructura] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [firstComponentId, setFirstComponentId] = useState(null)
 
-  // UI toggles
-  const [openModules, setOpenModules] = useState({});
-  const [filter, setFilter] = useState("all");
+  const [openModules, setOpenModules] = useState({})
+  const [filter, setFilter] = useState("all")
+  const [openStreak, setOpenStreak] = useState(false)
 
-  /* ===== Racha local (resetea al recargar) ===== */
-  const [openStreak, setOpenStreak] = useState(false);
-
-
-  const uiStreak = normalizeStreak(studentStreak);
-
+  const uiStreak = normalizeStreak(studentStreak)
 
   useEffect(() => {
-    initializeStudentData?.();
-  }, [codigoCurso, initializeStudentData]);
+    initializeStudentData?.()
+  }, [codigoCurso, initializeStudentData])
 
   useEffect(() => {
-    if (!curso || progressLoading) return;
+    if (!curso || progressLoading) return
 
-    // tomar el mínimo del curso tal cual viene del backend
-    const rawMin =
-      curso.porcentaje_minimo_examen ??
-      curso.porcentaje_minimo_aprobacion ?? // por si existe en tu modelo anterior
-      100;
+    const rawMin = curso.porcentaje_minimo_examen ?? curso.porcentaje_minimo_aprobacion ?? 100
 
-    const min = Math.max(0, Math.min(100, Number(rawMin) || 100));
-    const progress = Number(getCourseProgress?.(curso.id)) || 0;
+    const min = Math.max(0, Math.min(100, Number(rawMin) || 100))
+    const progress = Number(getCourseProgress?.(curso.id)) || 0
 
-    // si tienes estas propiedades, úsalas para cerrar la lógica
-    const isExamOnly = String(curso?.tipo || '').toLowerCase() === 'examen_solo';
-    const enrollmentStatus = curso?.estado;         // si la tienes disponible aquí
-    const finalGrade = curso?.nota_final != null ? Number(curso.nota_final) : null;
+    const isExamOnly = String(curso?.tipo || "").toLowerCase() === "examen_solo"
+    const enrollmentStatus = curso?.estado
+    const finalGrade = curso?.nota_final != null ? Number(curso.nota_final) : null
 
     const eligible =
-      isExamOnly ||
-      enrollmentStatus === 'completado' ||
-      (finalGrade != null ? finalGrade >= min : progress >= min);
+      isExamOnly || enrollmentStatus === "completado" || (finalGrade != null ? finalGrade >= min : progress >= min)
 
     const flags = {
       examEligible: !!eligible,
       completedCourse: !!eligible,
       minRequired: min,
-      progress
-    };
-
-    const serialized = JSON.stringify(flags);
-    const prevSerialized = JSON.stringify(prevFlagsRef.current);
-    if (serialized !== prevSerialized) {
-      prevFlagsRef.current = flags;
-      try {
-        sessionStorage.setItem(`courseFlags:${curso.codigo_curso}`, serialized);
-      } catch { }
-      // ⬇️ fuerza actualización del Header (cambia location.state sin cambiar la URL)
-      navigate('.', {
-        replace: true,
-        state: { ...(location.state || {}), ...flags }
-      });
+      progress,
     }
-  }, [curso, progressLoading, getCourseProgress, navigate, location.state]);
 
-  useEffect(() => {
-    getStudentStreak?.().catch(() => { });
-  }, [codigoCurso, getStudentStreak]);
-
-  const coinsDisplay = (utmCoins?.cantidad_actual ?? 0);
-
-  // Fetch del curso/estructura
-  useEffect(() => {
-    let isMounted = true;
-    setLoading(true);
-    (async () => {
+    const serialized = JSON.stringify(flags)
+    const prevSerialized = JSON.stringify(prevFlagsRef.current)
+    if (serialized !== prevSerialized) {
+      prevFlagsRef.current = flags
       try {
-        const courseData = await fetchCourses({ search: codigoCurso });
-        if (!isMounted) return;
-        const found = courseData.courses.find(c => c.codigo_curso === codigoCurso);
-        setCurso(found || null);
+        sessionStorage.setItem(`courseFlags:${curso.codigo_curso}`, serialized)
+      } catch {}
+      navigate(".", {
+        replace: true,
+        state: { ...(location.state || {}), ...flags },
+      })
+    }
+  }, [curso, progressLoading, getCourseProgress, navigate, location.state])
+
+  useEffect(() => {
+    getStudentStreak?.().catch(() => {})
+  }, [codigoCurso, getStudentStreak])
+
+  const coinsDisplay = utmCoins?.cantidad_actual ?? 0
+
+  useEffect(() => {
+    let isMounted = true
+    setLoading(true)
+    ;(async () => {
+      try {
+        const courseData = await fetchCourses({ search: codigoCurso })
+        if (!isMounted) return
+        const found = courseData.courses.find((c) => c.codigo_curso === codigoCurso)
+        setCurso(found || null)
 
         if (found && String(found.tipo) !== "examen_solo") {
-          const structureData = await getCourseStructureStudent(found.id);
-          if (!isMounted) return;
+          const structureData = await getCourseStructureStudent(found.id)
+          if (!isMounted) return
 
           if (structureData.structure.length > 0) {
-            const niv = structureData.structure[0];
-            const mod = niv.children?.[0];
-            const comp = mod?.children?.[0];
-            if (comp) setFirstComponentId(comp.id);
+            const niv = structureData.structure[0]
+            const mod = niv.children?.[0]
+            const comp = mod?.children?.[0]
+            if (comp) setFirstComponentId(comp.id)
           }
-          setEstructura(structureData.structure);
+          setEstructura(structureData.structure)
         } else {
-          setEstructura([]);
+          setEstructura([])
         }
       } catch (e) {
-        console.error("Error cargando curso:", e);
+        console.error("Error cargando curso:", e)
       } finally {
-        if (isMounted) setLoading(false);
+        if (isMounted) setLoading(false)
       }
-    })();
-    return () => { isMounted = false; };
-  }, [codigoCurso, fetchCourses, getCourseStructureStudent]);
-
-  // ===== Ocultar footer mientras carga
-  useEffect(() => {
-    if (!setFooterVisible) return;
-    if (loading || progressLoading) {
-      setFooterVisible(false);
+    })()
+    return () => {
+      isMounted = false
     }
-  }, [loading, progressLoading, setFooterVisible]);
+  }, [codigoCurso, fetchCourses, getCourseStructureStudent])
 
-  // ===== Al terminar, mostrar footer solo si hay scroll (contenido > ventana)
   useEffect(() => {
-    if (!setFooterVisible) return;
-    if (loading || progressLoading) return;
+    if (!setFooterVisible) return
+    if (loading || progressLoading) {
+      setFooterVisible(false)
+    }
+  }, [loading, progressLoading, setFooterVisible])
 
-    const container = document.querySelector(".course-detail") || document.body;
+  useEffect(() => {
+    if (!setFooterVisible) return
+    if (loading || progressLoading) return
+
+    const container = document.querySelector(".course-detail") || document.body
 
     const assess = () => {
-      const docH = document.documentElement.scrollHeight;
-      const winH = window.innerHeight;
-      setFooterVisible(docH > winH + 1);
-    };
-
-    // Medición inicial
-    const raf = requestAnimationFrame(() => setTimeout(assess, 0));
-    assess();
-
-    // Eventos que pueden cambiar la altura total
-    window.addEventListener("resize", assess);
-
-    let ro;
-    if ("ResizeObserver" in window) {
-      ro = new ResizeObserver(assess);
-      ro.observe(container);
+      const docH = document.documentElement.scrollHeight
+      const winH = window.innerHeight
+      setFooterVisible(docH > winH + 1)
     }
 
-    // Imágenes
-    const imgs = Array.from(document.images);
-    const onImgLoad = () => assess();
-    imgs.forEach(img => { if (!img.complete) img.addEventListener("load", onImgLoad); });
+    const raf = requestAnimationFrame(() => setTimeout(assess, 0))
+    assess()
 
-    // Mutaciones (apertura/cierre de módulos)
-    let mo;
+    window.addEventListener("resize", assess)
+
+    let ro
+    if ("ResizeObserver" in window) {
+      ro = new ResizeObserver(assess)
+      ro.observe(container)
+    }
+
+    const imgs = Array.from(document.images)
+    const onImgLoad = () => assess()
+    imgs.forEach((img) => {
+      if (!img.complete) img.addEventListener("load", onImgLoad)
+    })
+
+    let mo
     if ("MutationObserver" in window) {
-      mo = new MutationObserver(assess);
-      mo.observe(container, { childList: true, subtree: true });
+      mo = new MutationObserver(assess)
+      mo.observe(container, { childList: true, subtree: true })
     }
 
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", assess);
-      if (ro) ro.disconnect();
-      if (mo) mo.disconnect();
-      imgs.forEach(img => img.removeEventListener("load", onImgLoad));
-    };
-  }, [loading, progressLoading, estructura, curso, openModules, filter, setFooterVisible]);
+      cancelAnimationFrame(raf)
+      window.removeEventListener("resize", assess)
+      if (ro) ro.disconnect()
+      if (mo) mo.disconnect()
+      imgs.forEach((img) => img.removeEventListener("load", onImgLoad))
+    }
+  }, [loading, progressLoading, estructura, curso, openModules, filter, setFooterVisible])
 
-  // Seguridad: al desmontar, deja el footer visible
-  useEffect(() => () => { setFooterVisible?.(true); }, [setFooterVisible]);
+  useEffect(
+    () => () => {
+      setFooterVisible?.(true)
+    },
+    [setFooterVisible],
+  )
 
   /* ===== Helpers ===== */
-  const calculateRealProgress = (item) =>
-    curso ? toNumber(getElementProgress(curso.id, item.id), 0) : 0;
+  const calculateRealProgress = (item) => (curso ? toNumber(getElementProgress(curso.id, item.id), 0) : 0)
 
-  const isCompletedItem = (item) => (curso ? isElementCompleted(curso.id, item.id) : false);
+  const isCompletedItem = (item) => (curso ? isElementCompleted(curso.id, item.id) : false)
 
   const isUnlockedItem = (item) => {
-    if (!curso) return false;
-    if (item.tipo === "componente" && item.id === firstComponentId) return true;
-    return isElementUnlocked(curso.id, item.id);
-  };
+    if (!curso) return false
+    if (item.tipo === "componente" && item.id === firstComponentId) return true
+    return isElementUnlocked(curso.id, item.id)
+  }
 
-  const getIcon = (type) => ({
-    nivel: <BookOpen className="w-4 h-4" />,
-    modulo: <Layers className="w-4 h-4" />,
-    componente: <Package className="w-4 h-4" />,
-    tarea: <CheckSquare className="w-4 h-4" />,
-    actividad: <Play className="w-4 h-4" />,
-  }[type] || <BookOpen className="w-4 h-4" />);
+  const getIcon = (type) =>
+    ({
+      nivel: <BookOpen className="w-4 h-4" />,
+      modulo: <Layers className="w-4 h-4" />,
+      componente: <Package className="w-4 h-4" />,
+      tarea: <CheckSquare className="w-4 h-4" />,
+      actividad: <Play className="w-4 h-4" />,
+    })[type] || <BookOpen className="w-4 h-4" />
 
-  const typeStyle = useMemo(() => ({
-    nivel: { color: "#1e6f4a", bg: "linear-gradient(135deg,#e8f5f1,#f5fffb)" },
-    modulo: { color: "#0f5fb8", bg: "linear-gradient(135deg,#e8f1fb,#f5f9ff)" },
-    componente: { color: "#6b1fa2", bg: "linear-gradient(135deg,#f4e9fb,#fcf7ff)" },
-    tarea: { color: "#d96b00", bg: "linear-gradient(135deg,#fff1e6,#fff8f2)" },
-    actividad: { color: "#b31919", bg: "linear-gradient(135deg,#fdeaea,#fff7f7)" },
-  }), []);
+  const typeStyle = useMemo(
+    () => ({
+      nivel: { color: "#1e6f4a", bg: "linear-gradient(135deg,#e8f5f1,#f5fffb)" },
+      modulo: { color: "#0f5fb8", bg: "linear-gradient(135deg,#e8f1fb,#f5f9ff)" },
+      componente: { color: "#6b1fa2", bg: "linear-gradient(135deg,#f4e9fb,#fcf7ff)" },
+      tarea: { color: "#d96b00", bg: "linear-gradient(135deg,#fff1e6,#fff8f2)" },
+      actividad: { color: "#b31919", bg: "linear-gradient(135deg,#fdeaea,#fff7f7)" },
+    }),
+    [],
+  )
 
   const getProgressColor = (pRaw) => {
-    const p = toNumber(pRaw, 0);
-    return p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6";
-  };
+    const p = toNumber(pRaw, 0)
+    return p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6"
+  }
 
   const handleComponentClick = (component) => {
-    if (!curso) return;
-    if (isUnlockedItem(component)) navigate(`/curso/${codigoCurso}/tarea/${component.id}`);
-  };
+    if (!curso) return
+    if (isUnlockedItem(component)) navigate(`/curso/${codigoCurso}/tarea/${component.id}`)
+  }
 
   const LinearProgress = ({ value, color, height = 10, label }) => (
     <div className="lp-wrap">
@@ -349,63 +352,70 @@ const CursoDetalle = () => {
       </div>
       {label ? <span className="lp-label">{label}</span> : null}
     </div>
-  );
+  )
 
   const Ring = ({ size = 120, stroke = 10, value = 0, track = "#e9ecef", color }) => {
-    const val = toNumber(value, 0);
-    const r = (size - stroke) / 2;
-    const c = 2 * Math.PI * r;
+    const val = toNumber(value, 0)
+    const r = (size - stroke) / 2
+    const c = 2 * Math.PI * r
     return (
       <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${val}%`}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
         <circle
-          cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color}
-          strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={c * (1 - val / 100)}
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - val / 100)}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
           style={{ transition: "stroke-dashoffset .45s ease" }}
         />
       </svg>
-    );
-  };
+    )
+  }
 
-  // ===== Progreso total y animación del anillo
-  const courseProgress = curso ? getCourseProgress(curso.id) : 0;
-  const [ringValue, setRingValue] = useState(0);
+  const courseProgress = curso ? getCourseProgress(curso.id) : 0
+  const [ringValue, setRingValue] = useState(0)
   useEffect(() => {
-    const t0 = performance.now();
-    const start = ringValue;
-    const end = toNumber(courseProgress, 0);
-    let raf;
+    const t0 = performance.now()
+    const start = ringValue
+    const end = toNumber(courseProgress, 0)
+    let raf
     const step = (now) => {
-      const p = Math.min(1, (now - t0) / 800);
-      setRingValue(Math.round(start + (end - start) * easeOutCubic(p)));
-      if (p < 1) raf = requestAnimationFrame(step);
-    };
-    if (raf) cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(step);
-    return () => { if (raf) cancelAnimationFrame(raf); };
-  }, [courseProgress]); // eslint-disable-line react-hooks/exhaustive-deps
+      const p = Math.min(1, (now - t0) / 800)
+      setRingValue(Math.round(start + (end - start) * easeOutCubic(p)))
+      if (p < 1) raf = requestAnimationFrame(step)
+    }
+    if (raf) cancelAnimationFrame(raf)
+    raf = requestAnimationFrame(step)
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+    }
+  }, [courseProgress]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ===== Loading ===== */
   if (loading || progressLoading) {
-    return <LoadingSpinner message="Cargando…" />;
+    return <LoadingSpinner message="Cargando…" />
   }
 
   if (!curso) {
-    return <div className="error-container"><p>Curso no encontrado</p></div>;
+    return (
+      <div className="error-container">
+        <p>Curso no encontrado</p>
+      </div>
+    )
   }
 
-
-
-  /* ===== Renderers ===== */
   const CircularComponent = ({ component }) => {
-    const progress = toNumber(calculateRealProgress(component), 0);
-    const completed = isCompletedItem(component);
-    const unlocked = isUnlockedItem(component);
-    const t = typeStyle[component.tipo] || {};
-    const SIZE = 156;
-    const STROKE = 10;
-    const COLOR = getProgressColor(progress);
+    const progress = toNumber(calculateRealProgress(component), 0)
+    const completed = isCompletedItem(component)
+    const unlocked = isUnlockedItem(component)
+    const t = typeStyle[component.tipo] || {}
+    const SIZE = 156
+    const STROKE = 10
+    const COLOR = getProgressColor(progress)
 
     return (
       <button
@@ -420,7 +430,9 @@ const CursoDetalle = () => {
           <Ring size={SIZE} stroke={STROKE} value={progress} color={COLOR} />
           <div className="inner-disk" />
           <div className="component-icon" style={{ color: t.color }} />
-          <div className="center-percent" style={{ color: COLOR }}>{progress}%</div>
+          <div className="center-percent" style={{ color: COLOR }}>
+            {progress}%
+          </div>
 
           {!unlocked && (
             <div className="lock-overlay" aria-hidden="true">
@@ -430,7 +442,9 @@ const CursoDetalle = () => {
         </div>
 
         <div className="component-info">
-          <h4 className="component-name" title={component.nombre}>{component.nombre}</h4>
+          <h4 className="component-name" title={component.nombre}>
+            {component.nombre}
+          </h4>
           <div className="tags-row">
             <span className="pill muted">{component.tipo}</span>
             {completed ? <span className="pill win">Completado</span> : null}
@@ -438,23 +452,26 @@ const CursoDetalle = () => {
           </div>
         </div>
       </button>
-    );
-  };
+    )
+  }
 
   const filterComponents = (items = []) => {
     switch (filter) {
-      case "completed": return items.filter(isCompletedItem);
-      case "unlocked": return items.filter(isUnlockedItem);
-      default: return items;
+      case "completed":
+        return items.filter(isCompletedItem)
+      case "unlocked":
+        return items.filter(isUnlockedItem)
+      default:
+        return items
     }
-  };
+  }
 
   const renderModule = (mod) => {
-    const progress = toNumber(calculateRealProgress(mod), 0);
-    const open = !!openModules[mod.id];
-    const t = typeStyle[mod.tipo] || {};
-    const compsAll = (mod.children || []).filter((c) => c.tipo === "componente");
-    const comps = filterComponents(compsAll);
+    const progress = toNumber(calculateRealProgress(mod), 0)
+    const open = !!openModules[mod.id]
+    const t = typeStyle[mod.tipo] || {}
+    const compsAll = (mod.children || []).filter((c) => c.tipo === "componente")
+    const comps = filterComponents(compsAll)
 
     return (
       <section key={mod.id} className="module-section" style={{ background: t.bg }}>
@@ -477,15 +494,10 @@ const CursoDetalle = () => {
               style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
             >
               <FolderOpen size={16} /> Recursos
-              {typeof mod.recursos_count === "number" && (
-                <span className="count-badge">{mod.recursos_count}</span>
-              )}
+              {typeof mod.recursos_count === "number" && <span className="count-badge">{mod.recursos_count}</span>}
             </button>
 
-            <button
-              className="ghost-btn"
-              onClick={() => setOpenModules((s) => ({ ...s, [mod.id]: !open }))}
-            >
+            <button className="ghost-btn" onClick={() => setOpenModules((s) => ({ ...s, [mod.id]: !open }))}>
               {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
             </button>
           </div>
@@ -501,145 +513,105 @@ const CursoDetalle = () => {
           )}
         </div>
       </section>
-    );
-  };
-
-  /* ===== Vista examen_solo ===== */
-  if (String(curso?.tipo) === "examen_solo") {
-    return (
-      <div className="exSolo-wrap" aria-live="polite" role="region" aria-label="Curso solo examen">
-        <section className="exSolo-hero" aria-labelledby="exSolo-title">
-          <div className="exSolo-ctaRow">
-            <button
-              className="exSolo-btn exSolo-btn--primary"
-              onClick={() => navigate(`/curso/${codigoCurso}/examen`)}
-              aria-label="Ir al examen"
-            >
-              Ir al examen
-            </button>
-            <div className="exSolo-hint" role="note">
-              <span className="exSolo-icon"><Info size={16} aria-hidden="true" /></span>
-              <span>Agenda o rinde tu examen desde la siguiente pantalla.</span>
-            </div>
-          </div>
-        </section>
-      </div>
-    );
+    )
   }
 
-  /* ===== Vista normal ===== */
-  return (
-    <div className="course-detail">
-      {/* HERO */}
-      <div className="hero">
-        <div className="hero-left">
-          <div className="hero-title-row">
-            <h1>{curso.nombre} <span className="code-pill">{curso.codigo_curso}</span></h1>
-          </div>
-          <p className="hero-desc">
-            {curso.descripcion || "Este curso aún no tiene descripción."}
-          </p>
-          <div className="hero-hints">
-            <Info size={16} />{" "}
-            <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
-          </div>
-        </div>
-
-        <div className="hero-right">
-          <div className="course-ring glow">
-            <Ring
-              size={140}
-              stroke={12}
-              value={ringValue}
-              color={getProgressColor(ringValue)}
-            />
-            <div className="course-ring-center">
-              <span className="cr-title">Progreso</span>
-              <span className="cr-value" style={{ color: getProgressColor(ringValue) }}>
-                <AnimatedNumber value={ringValue} />%
-              </span>
-            </div>
-          </div>
-
-          <GamificationStats
-            coins={{ cantidad_actual: coinsDisplay }}
-            streak={uiStreak.current}
-            onCoinsClick={() => navigate(`/curso/${codigoCurso}/store`)}
-            onStreakClick={() => setOpenStreak(true)}
-            streakAttention={!uiStreak.claimedToday}
-          />
-
-        </div>
-      </div>
-
-      {/* ESTRUCTURA */}
-      <div className="course-structure">
-        {estructura.length > 0 ? (
-          estructura.map((nivel) => {
-            const progress = calculateRealProgress(nivel);
-            const t = typeStyle[nivel.tipo] || {};
-            return (
-              <section key={nivel.id} className="level-section">
-                <header className="level-header">
-                  <div className="level-title">
-                    <div className="level-icon" style={{ background: t.bg, color: t.color }}>
-                      {getIcon(nivel.tipo)}
-                    </div>
-                    <h2 className="level-name" style={{ color: t.color }}>{nivel.nombre}</h2>
-                  </div>
-                  <div className="level-progress-inline">
-                    <LinearProgress value={progress} color={t.color} height={10} />
-                    <span className="progress-text">{progress}%</span>
-                  </div>
-                  <div className="filters-inline">
-                    <Filter size={16} className="muted-icon" />
-                    <button className={`chip ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>Todos</button>
-                    <button className={`chip ${filter === "unlocked" ? "active" : ""}`} onClick={() => setFilter("unlocked")}>Desbloqueados</button>
-                    <button className={`chip ${filter === "completed" ? "active" : ""}`} onClick={() => setFilter("completed")}>Completados</button>
-                  </div>
-                </header>
-
-                {nivel.descripcion ? <p className="muted level-desc">{nivel.descripcion}</p> : null}
-
-                <div className="modules-list">
-                  {nivel.children?.filter((m) => m.tipo === "modulo").map(renderModule)}
-                </div>
-              </section>
-            );
-          })
-        ) : (
-          <div className="empty-state">
-            <BookOpen className="empty-icon" />
-            <h3>No hay estructura definida</h3>
-            <p>Cuando el docente agregue niveles y módulos, podrás verlos aquí.</p>
-          </div>
-        )}
-      </div>
-
-      {/* Modal de Racha */}
-      <StreakModal
-        open={openStreak}
-        onClose={() => setOpenStreak(false)}
-        streakDays={uiStreak.current}
-        lastClaimYMD={uiStreak.lastClaimYMD}
-        claimedMap={buildClaimedMap(uiStreak.current)}
-        totalDays={100}
-        onClaim={async () => {
-          try {
-            const res = await claimStudentStreak?.();
-            console.log('[streak] onClaim result', res);
-            if (!res?.ok) return { ok: false };
-            if (res?.claimedToday) return { ok: false };
-            if ((res?.awarded ?? 0) <= 0) return { ok: false };
-            return { ok: true };
-          } catch (e) {
-            console.error('[streak] onClaim error', e);
-            return { ok: false };
+  if (String(curso?.tipo) === "examen_solo") {
+    return (
+      <>
+        <style>{`
+          .exSolo-wrap {
+            padding: clamp(16px, 2vw, 28px);
+            max-width: 800px;
+            margin: 0 auto;
           }
-        }}
-      />
+          .exSolo-hero {
+            background: linear-gradient(135deg, #eef5ff, #f7fbff 60%, #ffffff);
+            border: 1px solid #e5e7eb;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+            text-align: center;
+          }
+          .exSolo-ctaRow {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+          }
+          .exSolo-btn {
+            padding: 14px 32px;
+            border: none;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+          }
+          .exSolo-btn--primary {
+            background: #0f5fb8;
+            color: white;
+          }
+          .exSolo-btn--primary:hover {
+            background: #0d4a8f;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(15, 95, 184, 0.3);
+          }
+          .exSolo-hint {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #6b7280;
+            font-size: 14px;
+          }
+          .exSolo-icon {
+            display: flex;
+            align-items: center;
+          }
 
-      {/* ====== STYLES ====== */}
+          @media (max-width: 640px) {
+            .exSolo-wrap {
+              padding: 16px;
+            }
+            .exSolo-hero {
+              padding: 24px 16px;
+            }
+            .exSolo-btn {
+              width: 100%;
+              padding: 12px 24px;
+              font-size: 14px;
+            }
+            .exSolo-hint {
+              font-size: 13px;
+              text-align: center;
+            }
+          }
+        `}</style>
+        <div className="exSolo-wrap" aria-live="polite" role="region" aria-label="Curso solo examen">
+          <section className="exSolo-hero" aria-labelledby="exSolo-title">
+            <div className="exSolo-ctaRow">
+              <button
+                className="exSolo-btn exSolo-btn--primary"
+                onClick={() => navigate(`/curso/${codigoCurso}/examen`)}
+                aria-label="Ir al examen"
+              >
+                Ir al examen
+              </button>
+              <div className="exSolo-hint" role="note">
+                <span className="exSolo-icon">
+                  <Info size={16} aria-hidden="true" />
+                </span>
+                <span>Agenda o rinde tu examen desde la siguiente pantalla.</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <>
       <style>{`
         :root{
           --radius: 16px;
@@ -654,10 +626,10 @@ const CursoDetalle = () => {
         }
         .course-detail{
           padding: clamp(16px, 2vw, 28px);
-          max-width: 1200px; margin: 0 auto;
+          max-width: 1800px;
+          margin: 0 auto;
           color: var(--text);
         }
-        /* Anillo con halo y pulso */
         .course-ring.glow::after{
           content:"";
           position:absolute; inset:-6px; border-radius:9999px;
@@ -670,7 +642,6 @@ const CursoDetalle = () => {
           50%{ opacity:.85 }
         }
 
-        /* HERO */
         .hero{
           display:grid; grid-template-columns: 1fr auto; gap:24px;
           background: linear-gradient(135deg,#eef5ff,#f7fbff 60%,#ffffff);
@@ -683,7 +654,7 @@ const CursoDetalle = () => {
           font-size: clamp(22px, 3vw, 30px);
           letter-spacing: .2px;
         }
-        .hero-desc{ color: var(--muted); max-width: 720px; }
+        .hero-desc{ color: var(--muted); max-width: 720px; line-height: 1.6; }
         .code-pill{
           display:inline-flex; align-items:center; gap:8px;
           background:#fff; border:1px dashed #c7d2fe; color:#4338ca;
@@ -734,12 +705,15 @@ const CursoDetalle = () => {
           border-radius: var(--radius); padding:18px; margin: 16px 0 22px;
           box-shadow: var(--shadow-1);
         }
-        .level-header{ display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom: 12px; }
+        .level-header{ display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom: 12px; flex-wrap: wrap; }
         .level-title{ display:flex; align-items:flex-start; gap:12px; }
         .level-icon{
           width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;
           border:1px solid var(--border);
         }
+        .level-name{ margin: 0; font-size: clamp(18px, 2vw, 22px); }
+        .level-progress-inline{ display: flex; align-items: center; gap: 10px; flex: 1; min-width: 200px; }
+        .filters-inline{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .progress-text{ color: var(--muted); font-size:.85rem; min-width: 40px; text-align:right; }
 
         .lp-wrap{ display:flex; align-items:center; gap:10px; flex:1; }
@@ -748,16 +722,23 @@ const CursoDetalle = () => {
 
         .modules-list{ display:grid; gap:14px; }
         .module-section{ border:1px solid var(--border); border-radius: 14px; padding:14px 14px 10px; box-shadow: var(--shadow-1); }
-        .module-header{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:2px; margin-top:-1rem; }
+        .module-header{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:2px; margin-top:-1rem; flex-wrap: wrap; }
         .module-title{ display:flex; align-items:center; gap:10px; min-width: 200px; }
         .module-toolbar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; flex: 1 1 auto; min-width: 320px; }
         .module-progress{ display:flex; align-items:center; gap:8px; min-width: 220px; max-width: 420px; flex: 1 1 280px; }
         .type-dot{ width:10px; height:10px; border-radius:999px; display:inline-block; }
         .count-badge{ margin-left:6px; font-size:.75rem; color:#1f2937; background:#fff; border:1px solid var(--border); border-radius:999px; padding:3px 8px; font-weight:700; }
-        .chip{ border:1px solid var(--border); background:#fff; color:#374151; padding:6px 10px; border-radius:999px; font-size:.85rem; transition: all .2s ease; }
+        .chip{ border:1px solid var(--border); background:#fff; color:#374151; padding:6px 10px; border-radius:999px; font-size:.85rem; transition: all .2s ease; cursor: pointer; }
         .chip:hover{ transform: translateY(-1px); box-shadow: var(--shadow-1); }
+        .chip.active{ background: var(--brand); color: white; border-color: var(--brand); }
+        .ghost-btn{ background: transparent; border: 1px solid var(--border); padding: 6px; border-radius: 8px; cursor: pointer; transition: all .2s ease; display: flex; align-items: center; justify-content: center; }
+        .ghost-btn:hover{ background: #f9fafb; }
+        .muted{ color: var(--muted); font-size: .9rem; }
+        .mtop{ margin-top: 8px; }
 
         .components-grid{ display:grid; gap: 18px; padding: 12px 4px 14px; grid-template-columns: repeat(auto-fit, minmax(156px, 1fr)); }
+        .components-grid.closed{ display: none; }
+        .components-grid.open{ display: grid; }
         .circular-component{ appearance:none; background:transparent; border:0; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:10px; padding:10px; border-radius: 14px; transition: transform .2s, box-shadow .2s, background .2s; }
         .circular-component:hover:not(.is-locked){ transform: translateY(-4px); background: #fff; box-shadow: var(--shadow-2); }
         .circular-component.is-locked{ cursor:not-allowed; opacity:.75; }
@@ -776,15 +757,196 @@ const CursoDetalle = () => {
 
         .empty-state{ text-align:center; background:#fff; border:1px dashed var(--border); border-radius: 14px; padding: 28px; color: var(--muted); }
         .empty-icon{ width:48px; height:48px; color:#9ca3af; margin-bottom: 8px; }
+        .empty-mini{ text-align: center; padding: 20px; color: var(--muted); font-size: .9rem; }
         .error-container{ padding: 40px 12px; text-align:center; color:#b91c1c; }
 
-        @media (max-width: 860px){
+        /* Media queries para responsividad en tablets y móviles */
+        @media (max-width: 1024px){
           .hero{ grid-template-columns: 1fr; }
-          .hero-right{ justify-content:flex-start; }
+          .hero-right{ justify-content:flex-start; flex-wrap: wrap; }
+          .level-header{ flex-direction: column; align-items: flex-start; }
+          .level-progress-inline{ width: 100%; }
+          .filters-inline{ width: 100%; justify-content: flex-start; }
+          .module-header{ flex-direction: column; align-items: flex-start; }
+          .module-toolbar{ width: 100%; justify-content: flex-start; }
+          .module-progress{ max-width: 100%; }
+        }
+
+        @media (max-width: 768px){
+          .course-detail{ padding: 16px; }
+          .hero{ padding: 20px; gap: 20px; }
+          .hero-left h1{ font-size: 22px; }
+          .hero-desc{ font-size: 14px; }
+          .course-ring{ width: 100px; height: 100px; }
+          .cr-value{ font-size: 1.2rem; }
+          .gamification-stats{ width: 100%; }
+          .stat-card{ min-width: 0; flex: 1; }
+          .level-section{ padding: 14px; }
+          .level-icon{ width: 36px; height: 36px; }
+          .level-name{ font-size: 18px; }
+          .module-section{ padding: 12px; }
+          .components-grid{ grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; }
+          .component-circle{ width: 140px; height: 140px; }
+          .inner-disk{ width: 94px; height: 94px; }
+          .center-percent{ font-size: .9rem; }
+        }
+
+        @media (max-width: 640px){
+          .course-detail{ padding: 12px; }
+          .hero{ padding: 16px; gap: 16px; }
+          .hero-left h1{ font-size: 20px; }
+          .code-pill{ font-size: .75rem; padding: 4px 8px; }
+          .hero-hints{ font-size: .85rem; }
+          .course-ring{ width: 90px; height: 90px; }
+          .cr-title{ font-size: .7rem; }
+          .cr-value{ font-size: 1.1rem; }
+          .gamification-stats{ flex-direction: column; width: 100%; }
+          .stat-card{ width: 100%; min-width: 0; }
+          .level-section{ padding: 12px; margin: 12px 0 16px; }
+          .level-icon{ width: 32px; height: 32px; }
+          .level-name{ font-size: 16px; }
+          .module-section{ padding: 10px; }
+          .module-title h3{ font-size: 16px; }
+          .chip{ font-size: .75rem; padding: 5px 8px; }
+          .components-grid{ grid-template-columns: 1fr; gap: 12px; }
+          .component-circle{ width: 120px; height: 120px; }
+          .inner-disk{ width: 80px; height: 80px; }
+          .center-percent{ font-size: .85rem; }
+          .component-name{ font-size: .85rem; }
+        }
+
+        @media (max-width: 480px){
+          .hero-left h1{ font-size: 18px; }
+          .hero-desc{ font-size: 13px; }
+          .course-ring{ width: 80px; height: 80px; }
+          .cr-value{ font-size: 1rem; }
+          .stat-card{ padding: 10px 12px; }
+          .stat-icon{ width: 32px; height: 32px; }
+          .stat-value{ font-size: 1.1rem; }
+          .stat-label{ font-size: .75rem; }
+          .level-name{ font-size: 15px; }
+          .module-title h3{ font-size: 15px; }
         }
       `}</style>
-    </div>
-  );
-};
 
-export default CursoDetalle;
+      <div className="course-detail">
+        {/* HERO */}
+        <div className="hero">
+          <div className="hero-left">
+            <div className="hero-title-row">
+              <h1>
+                {curso.nombre} <span className="code-pill">{curso.codigo_curso}</span>
+              </h1>
+            </div>
+            <p className="hero-desc">{curso.descripcion || "Este curso aún no tiene descripción."}</p>
+            <div className="hero-hints">
+              <Info size={16} /> <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
+            </div>
+          </div>
+
+          <div className="hero-right">
+            <div className="course-ring glow">
+              <Ring size={140} stroke={12} value={ringValue} color={getProgressColor(ringValue)} />
+              <div className="course-ring-center">
+                <span className="cr-title">Progreso</span>
+                <span className="cr-value" style={{ color: getProgressColor(ringValue) }}>
+                  <AnimatedNumber value={ringValue} />%
+                </span>
+              </div>
+            </div>
+
+            <GamificationStats
+              coins={{ cantidad_actual: coinsDisplay }}
+              streak={uiStreak.current}
+              onCoinsClick={() => navigate(`/curso/${codigoCurso}/store`)}
+              onStreakClick={() => setOpenStreak(true)}
+              streakAttention={!uiStreak.claimedToday}
+            />
+          </div>
+        </div>
+
+        {/* ESTRUCTURA */}
+        <div className="course-structure">
+          {estructura.length > 0 ? (
+            estructura.map((nivel) => {
+              const progress = calculateRealProgress(nivel)
+              const t = typeStyle[nivel.tipo] || {}
+              return (
+                <section key={nivel.id} className="level-section">
+                  <header className="level-header">
+                    <div className="level-title">
+                      <div className="level-icon" style={{ background: t.bg, color: t.color }}>
+                        {getIcon(nivel.tipo)}
+                      </div>
+                      <h2 className="level-name" style={{ color: t.color }}>
+                        {nivel.nombre}
+                      </h2>
+                    </div>
+                    <div className="level-progress-inline">
+                      <LinearProgress value={progress} color={t.color} height={10} />
+                      <span className="progress-text">{progress}%</span>
+                    </div>
+                    <div className="filters-inline">
+                      <Filter size={16} className="muted-icon" />
+                      <button className={`chip ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>
+                        Todos
+                      </button>
+                      <button
+                        className={`chip ${filter === "unlocked" ? "active" : ""}`}
+                        onClick={() => setFilter("unlocked")}
+                      >
+                        Desbloqueados
+                      </button>
+                      <button
+                        className={`chip ${filter === "completed" ? "active" : ""}`}
+                        onClick={() => setFilter("completed")}
+                      >
+                        Completados
+                      </button>
+                    </div>
+                  </header>
+
+                  {nivel.descripcion ? <p className="muted level-desc">{nivel.descripcion}</p> : null}
+
+                  <div className="modules-list">
+                    {nivel.children?.filter((m) => m.tipo === "modulo").map(renderModule)}
+                  </div>
+                </section>
+              )
+            })
+          ) : (
+            <div className="empty-state">
+              <BookOpen className="empty-icon" />
+              <h3>No hay estructura definida</h3>
+              <p>Cuando el docente agregue niveles y módulos, podrás verlos aquí.</p>
+            </div>
+          )}
+        </div>
+
+        {/* Modal de Racha */}
+        <StreakModal
+          open={openStreak}
+          onClose={() => setOpenStreak(false)}
+          streakDays={uiStreak.current}
+          lastClaimYMD={uiStreak.lastClaimYMD}
+          claimedMap={buildClaimedMap(uiStreak.current)}
+          totalDays={100}
+          onClaim={async () => {
+            try {
+              const res = await claimStudentStreak?.()
+              if (!res?.ok) return { ok: false }
+              if (res?.claimedToday) return { ok: false }
+              if ((res?.awarded ?? 0) <= 0) return { ok: false }
+              return { ok: true }
+            } catch (e) {
+              console.error("[streak] onClaim error", e)
+              return { ok: false }
+            }
+          }}
+        />
+      </div>
+    </>
+  )
+}
+
+export default CursoDetalle
