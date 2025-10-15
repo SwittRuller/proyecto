@@ -178,6 +178,7 @@ function ChromeLayout() {
   const HIDE_FOOTER_PATTERNS = [
     "/curso/:codigoCurso/tarea/:tareaId/resolver",
     "/curso/:codigoCurso/tarea/:tareaId/resolver/*",
+    "/login"
   ]
 
   const { pathname } = useLocation()

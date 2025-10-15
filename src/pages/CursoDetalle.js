@@ -160,6 +160,7 @@ const CursoDetalle = () => {
   const [firstComponentId, setFirstComponentId] = useState(null)
 
   const [openModules, setOpenModules] = useState({})
+  const [openLevels, setOpenLevels] = useState({})
   const [filter, setFilter] = useState("all")
   const [openStreak, setOpenStreak] = useState(false)
 
@@ -409,14 +410,13 @@ const CursoDetalle = () => {
   }
 
   const CircularComponent = ({ component }) => {
-    const progress = toNumber(calculateRealProgress(component), 0);
-    const completed = isCompletedItem(component);
-    const unlocked = isUnlockedItem(component);
-    const showBeacon = unlocked && !completed && progress < 100; 
-    const t = typeStyle[component.tipo] || {};
-    const SIZE = 156;
-    const STROKE = 10;
-    const COLOR = getProgressColor(progress);
+    const progress = toNumber(calculateRealProgress(component), 0)
+    const completed = isCompletedItem(component)
+    const unlocked = isUnlockedItem(component)
+    const t = typeStyle[component.tipo] || {}
+    const SIZE = 156
+    const STROKE = 10
+    const COLOR = getProgressColor(progress)
 
     return (
       <button
@@ -428,13 +428,6 @@ const CursoDetalle = () => {
         aria-label={`${component.nombre} ${progress}%`}
       >
         <div className="component-circle">
-          {/* 🔔 Beacon guía */}
-        {showBeacon && (
-          <span className="guide-beacon" aria-hidden="true">
-            <span className="beacon-ping" />
-            <span className="beacon-dot" />
-          </span>
-        )}
           <Ring size={SIZE} stroke={STROKE} value={progress} color={COLOR} />
           <div className="inner-disk" />
           <div className="component-icon" style={{ color: t.color }} />
@@ -443,7 +436,7 @@ const CursoDetalle = () => {
           </div>
 
           {!unlocked && (
-            <div className="lock-overlay" aria-hidden="true" title="Completa el paso anterior para desbloquear">
+            <div className="lock-overlay" aria-hidden="true">
               <Lock className="w-4 h-4" />
             </div>
           )}
@@ -474,10 +467,8 @@ const CursoDetalle = () => {
     }
   }
 
-  
   const renderModule = (mod) => {
     const progress = toNumber(calculateRealProgress(mod), 0)
-    const open = !!openModules[mod.id]
     const t = typeStyle[mod.tipo] || {}
     const compsAll = (mod.children || []).filter((c) => c.tipo === "componente")
     const comps = filterComponents(compsAll)
@@ -505,16 +496,12 @@ const CursoDetalle = () => {
               <FolderOpen size={16} /> Recursos
               {typeof mod.recursos_count === "number" && <span className="count-badge">{mod.recursos_count}</span>}
             </button>
-
-            <button className="ghost-btn" onClick={() => setOpenModules((s) => ({ ...s, [mod.id]: !open }))}>
-              {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-            </button>
           </div>
         </header>
 
         {mod.descripcion ? <p className="muted mtop">{mod.descripcion}</p> : null}
 
-        <div className={`components-grid ${open ? "open" : "closed"}`}>
+        <div className="components-grid">
           {comps.length ? (
             comps.map((c) => <CircularComponent key={c.id} component={c} />)
           ) : (
@@ -635,7 +622,7 @@ const CursoDetalle = () => {
         }
         .course-detail{
           padding: clamp(16px, 2vw, 28px);
-          max-width: 1800px;
+          max-width: 96%;
           margin: 0 auto;
           color: var(--text);
         }
@@ -670,7 +657,7 @@ const CursoDetalle = () => {
           padding:6px 10px; border-radius: 999px; font-weight:600; font-size:.85rem;
         }
         .hero-hints{ display:flex; align-items:center; gap:8px; margin-top:8px; }
-        .hero-right{ display:flex; align-items:center; gap:16px; }
+        .hero-right{ display:flex; align-items:center; gap:16px; flex-wrap: wrap; }
         .course-ring{ position:relative; width:140px; height:140px; }
         .course-ring-center{
           position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
@@ -725,15 +712,18 @@ const CursoDetalle = () => {
         .filters-inline{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .progress-text{ color: var(--muted); font-size:.85rem; min-width: 40px; text-align:right; }
 
-        .lp-wrap{ display:flex; align-items:center; gap:10px; flex:1; width:250px; left:-2rem}
+        /* Removido left:-2rem que causaba problemas */
+        .lp-wrap{ display:flex; align-items:center; gap:10px; flex:1; }
         .lp-track{ flex:1; background:#f2f4f7; border-radius:999px; overflow:hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.04); }
         .lp-fill{ height:100%; border-radius:999px; transition: width .35s ease; }
 
         .modules-list{ display:grid; gap:14px; }
+        /* Agregado estado collapsed para ocultar módulos */
+        .modules-list.collapsed{ display: none; }
         .module-section{ border:1px solid var(--border); border-radius: 14px; padding:14px 14px 10px; box-shadow: var(--shadow-1); }
-        .module-header{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:2px; margin-top:-1rem; flex-wrap: wrap; }
+        .module-header{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:2px; flex-wrap: wrap; }
         .module-title{ display:flex; align-items:center; gap:10px; min-width: 200px; }
-        .module-toolbar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; flex: 1 1 auto; min-width: 320px; }
+        .module-toolbar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; flex: 1 1 auto; min-width: 280px; }
         .module-progress{ display:flex; align-items:center; gap:8px; min-width: 220px; max-width: 420px; flex: 1 1 280px; }
         .type-dot{ width:10px; height:10px; border-radius:999px; display:inline-block; }
         .count-badge{ margin-left:6px; font-size:.75rem; color:#1f2937; background:#fff; border:1px solid var(--border); border-radius:999px; padding:3px 8px; font-weight:700; }
@@ -745,9 +735,8 @@ const CursoDetalle = () => {
         .muted{ color: var(--muted); font-size: .9rem; }
         .mtop{ margin-top: 8px; }
 
+        /* Removido .closed y .open, los componentes siempre se muestran */
         .components-grid{ display:grid; gap: 18px; padding: 12px 4px 14px; grid-template-columns: repeat(auto-fit, minmax(156px, 1fr)); }
-        .components-grid.closed{ display: none; }
-        .components-grid.open{ display: grid; }
         .circular-component{ appearance:none; background:transparent; border:0; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:10px; padding:10px; border-radius: 14px; transition: transform .2s, box-shadow .2s, background .2s; }
         .circular-component:hover:not(.is-locked){ transform: translateY(-4px); background: #fff; box-shadow: var(--shadow-2); }
         .circular-component.is-locked{ cursor:not-allowed; opacity:.75; }
@@ -769,10 +758,10 @@ const CursoDetalle = () => {
         .empty-mini{ text-align: center; padding: 20px; color: var(--muted); font-size: .9rem; }
         .error-container{ padding: 40px 12px; text-align:center; color:#b91c1c; }
 
-        /* Media queries para responsividad en tablets y móviles */
+        /* Mejoradas media queries para mejor responsividad móvil */
         @media (max-width: 1024px){
           .hero{ grid-template-columns: 1fr; }
-          .hero-right{ justify-content:flex-start; flex-wrap: wrap; }
+          .hero-right{ justify-content:center; width: 100%; }
           .level-header{ flex-direction: column; align-items: flex-start; }
           .level-progress-inline{ width: 100%; }
           .filters-inline{ width: 100%; justify-content: flex-start; }
@@ -783,90 +772,69 @@ const CursoDetalle = () => {
 
         @media (max-width: 768px){
           .course-detail{ padding: 16px; }
-          .hero{ padding: 20px; gap: 20px; }
-          .hero-left h1{ font-size: 22px; }
-          .hero-desc{ font-size: 14px; }
-          .course-ring{ width: 100px; height: 100px; }
-          .cr-value{ font-size: 1.2rem; }
-          .gamification-stats{ width: 100%; }
-          .stat-card{ min-width: 0; flex: 1; }
+          .hero{ padding: 18px; gap: 18px; }
+          .hero-left h1{ font-size: 20px; }
+          .hero-desc{ font-size: 14px; line-height: 1.5; }
+          /* Mejorado layout del hero-right en móvil */
+          .hero-right{ flex-direction: column; align-items: center; gap: 16px; width: 100%; }
+          .course-ring{ width: 110px; height: 110px; }
+          .cr-title{ font-size: .75rem; }
+          .cr-value{ font-size: 1.3rem; }
+          /* Gamification stats en fila en tablets */
+          .gamification-stats{ width: 100%; justify-content: center; }
+          .stat-card{ min-width: 140px; flex: 0 1 auto; }
           .level-section{ padding: 14px; }
           .level-icon{ width: 36px; height: 36px; }
           .level-name{ font-size: 18px; }
           .module-section{ padding: 12px; }
-          .components-grid{ grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; }
-          .component-circle{ width: 140px; height: 140px; }
-          .inner-disk{ width: 94px; height: 94px; }
-          .center-percent{ font-size: .9rem; }
+          .components-grid{ grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; }
+          .component-circle{ width: 130px; height: 130px; }
+          .inner-disk{ width: 88px; height: 88px; }
+          .center-percent{ font-size: .88rem; }
         }
 
         @media (max-width: 640px){
-          .course-detail{ padding: 12px; }
-          .hero{ padding: 16px; gap: 16px; }
-          .hero-left h1{ font-size: 20px; }
-          .code-pill{ font-size: .75rem; padding: 4px 8px; }
-          .hero-hints{ font-size: .85rem; }
-          .course-ring{ width: 90px; height: 90px; }
+          .course-detail{ padding: 14px; }
+          .hero{ padding: 16px; gap: 14px; }
+          .hero-left h1{ font-size: 19px; }
+          .code-pill{ font-size: .72rem; padding: 4px 8px; }
+          .hero-hints{ font-size: .82rem; flex-wrap: wrap; }
+          /* Progress ring más pequeño en móviles */
+          .course-ring{ width: 100px; height: 100px; }
           .cr-title{ font-size: .7rem; }
-          .cr-value{ font-size: 1.1rem; }
-          .gamification-stats{ flex-direction: column; width: 100%; }
+          .cr-value{ font-size: 1.15rem; }
+          /* Stats en columna en móviles */
+          .gamification-stats{ flex-direction: column; width: 100%; max-width: 300px; margin: 0 auto; }
           .stat-card{ width: 100%; min-width: 0; }
           .level-section{ padding: 12px; margin: 12px 0 16px; }
           .level-icon{ width: 32px; height: 32px; }
-          .level-name{ font-size: 16px; }
+          .level-name{ font-size: 17px; }
           .module-section{ padding: 10px; }
-          .module-title h3{ font-size: 16px; }
-          .chip{ font-size: .75rem; padding: 5px 8px; }
-          .components-grid{ grid-template-columns: 1fr; gap: 12px; }
-          .component-circle{ width: 120px; height: 120px; }
-          .inner-disk{ width: 80px; height: 80px; }
-          .center-percent{ font-size: .85rem; }
-          .component-name{ font-size: .85rem; }
+          .module-title h3{ font-size: 15px; }
+          .chip{ font-size: .72rem; padding: 5px 8px; }
+          .components-grid{ grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
+          .component-circle{ width: 110px; height: 110px; }
+          .inner-disk{ width: 74px; height: 74px; }
+          .center-percent{ font-size: .8rem; }
+          .component-name{ font-size: .82rem; }
         }
 
         @media (max-width: 480px){
-          .hero-left h1{ font-size: 18px; }
+          .hero{ padding: 14px; }
+          .hero-left h1{ font-size: 17px; }
           .hero-desc{ font-size: 13px; }
-          .course-ring{ width: 80px; height: 80px; }
-          .cr-value{ font-size: 1rem; }
+          .course-ring{ width: 90px; height: 90px; }
+          .cr-value{ font-size: 1.05rem; }
           .stat-card{ padding: 10px 12px; }
-          .stat-icon{ width: 32px; height: 32px; }
-          .stat-value{ font-size: 1.1rem; }
-          .stat-label{ font-size: .75rem; }
-          .level-name{ font-size: 15px; }
-          .module-title h3{ font-size: 15px; }
+          .stat-icon{ width: 30px; height: 30px; }
+          .stat-value{ font-size: 1.05rem; }
+          .stat-label{ font-size: .72rem; }
+          .level-name{ font-size: 16px; }
+          .module-title h3{ font-size: 14px; }
+          .components-grid{ grid-template-columns: 1fr; }
+          .component-circle{ width: 100px; height: 100px; }
+          .inner-disk{ width: 68px; height: 68px; }
         }
-
-        /* ===== Beacon guía en componentes pendientes ===== */
-        .guide-beacon{
-          position:absolute;
-          top:8px; left:-2rem ;
-          width:20px; height:20px;
-          z-index:4; /* por encima del anillo y la inner-disk */
-          pointer-events:none;
-        }
-        .beacon-ping{
-          position:absolute; inset:0;
-          border-radius:9999px;
-          background:#16a34a;            /* verde base */
-          opacity:.35;
-          animation: beaconPing 1.6s cubic-bezier(0,0,.2,1) infinite;
-        }
-        .beacon-dot{
-          position:absolute; left:50%; top:50%;
-          width:15px; height:15px; transform:translate(-50%,-50%);
-          border-radius:9999px; background:#22c55e; /* verde vivo */
-          box-shadow: 0 0 14px rgba(34,197,94,.85), inset 0 0 1px rgba(0,0,0,.2);
-        }
-        @keyframes beaconPing{
-          0%   { transform: scale(.6); opacity:.60; }
-          70%  { transform: scale(1.35); opacity:.12; }
-          100% { transform: scale(1.6); opacity:0; }
-        }
-              `}</style>
-    </div>
-  );
-};
       `}</style>
 
       <div className="course-detail">
@@ -911,6 +879,7 @@ const CursoDetalle = () => {
             estructura.map((nivel) => {
               const progress = calculateRealProgress(nivel)
               const t = typeStyle[nivel.tipo] || {}
+              const isLevelOpen = openLevels[nivel.id] !== false // Por defecto abierto
               return (
                 <section key={nivel.id} className="level-section">
                   <header className="level-header">
@@ -943,12 +912,19 @@ const CursoDetalle = () => {
                       >
                         Completados
                       </button>
+                      <button
+                        className="ghost-btn"
+                        onClick={() => setOpenLevels((s) => ({ ...s, [nivel.id]: !isLevelOpen }))}
+                        title={isLevelOpen ? "Contraer nivel" : "Expandir nivel"}
+                      >
+                        {isLevelOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                      </button>
                     </div>
                   </header>
 
                   {nivel.descripcion ? <p className="muted level-desc">{nivel.descripcion}</p> : null}
 
-                  <div className="modules-list">
+                  <div className={`modules-list ${!isLevelOpen ? "collapsed" : ""}`}>
                     {nivel.children?.filter((m) => m.tipo === "modulo").map(renderModule)}
                   </div>
                 </section>
