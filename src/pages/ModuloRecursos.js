@@ -12,6 +12,7 @@ const FILE_ICONS = {
   pdf: FileText, "application/pdf": FileText,
   video: Video, "video/mp4": Video, "video/avi": Video, "video/mov": Video, "video/wmv": Video,
   link: LinkIcon,
+  ppt: FileText, // usaremos el mismo ícono pero con color naranja
 };
 const fileColor = (t = "") => {
   t = String(t).toLowerCase();
@@ -21,6 +22,20 @@ const fileColor = (t = "") => {
   if (t.includes("link")) return "#065f46";
   return "#6b7280";
 };
+
+// === PowerPoint helpers ===
+const isPptMime = (mime = "") =>
+  /vnd\.ms-powerpoint|vnd\.openxmlformats-officedocument\.presentationml/i.test(String(mime));
+
+const isPptExt = (s = "") => /\.(pptx?|pptm)(\?|#|$)/i.test(String(s));
+
+const isPowerPoint = (r) => {
+  const mime = (r?.mime || r?.content_type || "").toLowerCase();
+  const ext = (r?.extension || "").toLowerCase();
+  const url = String(r?.url || r?.enlace || r?.link || r?.file_name || r?.nombre_archivo || "");
+  return isPptMime(mime) || ext === "ppt" || ext === "pptx" || isPptExt(url);
+};
+
 const fmtBytes = (bytes = 0) => {
   if (!bytes) return "—";
   const k = 1024, sizes = ["Bytes", "KB", "MB", "GB"];
@@ -47,6 +62,7 @@ const guessType = (r) => {
   const ext = (r.extension || "").toLowerCase();
 
   if (t.includes("pdf") || mime.includes("pdf") || ext === "pdf" || url.endsWith(".pdf")) return "pdf";
+  if (isPptMime(mime) || ext === "ppt" || ext === "pptx" || isPptExt(url) || t.includes("ppt")) return "ppt";
   if (t.includes("video") || mime.startsWith("video") ||
     ["mp4", "avi", "mov", "wmv"].some(x => url.endsWith(`.${x}`)) || /youtube|vimeo/.test(url)) return "video";
   if (t.includes("link") || t.includes("enlace") || (!mime && url.startsWith("http"))) return "link";
@@ -141,13 +157,25 @@ export default function ModuloRecursos() {
     const t = r._type || guessType(r);
     const estructuraId = r.estructura_id || moduloId;
 
+    // 🚫 No visualizar PPT/PPTX: solo descargar
+    if (t === "ppt" || isPowerPoint(r)) {
+      await downloadResource(r);
+      return;
+    }
+
     // nombre a mostrar
     const display = pick(r, ["nombre_original", "titulo", "title", "nombre", "file_name", "nombre_archivo"], "recurso");
-    // origen (para volver exacto al mismo listado)
-    const from = location.pathname + location.search; // ej: /curso/INF-100/modulo/8/recursos
+    const from = location.pathname + location.search;
 
-    // 1) Enlace externo directo -> lo vemos en el visor también
+    // Enlace externo
     const rawUrl = pick(r, ["url", "enlace", "link"], "");
+
+    // Si el link apunta a PPT/PPTX, también forzar descarga
+    if (t === "link" && rawUrl && isPptExt(rawUrl)) {
+      await downloadResource(r);
+      return;
+    }
+
     if (t === "link" && rawUrl) {
       const safeURL = encodeURIComponent(rawUrl);
       const name = encodeURIComponent(display);
@@ -155,7 +183,7 @@ export default function ModuloRecursos() {
       return;
     }
 
-    // 2) Archivo interno (PDF/Video) con URL firmada
+    // Archivo interno (PDF/Video) con URL firmada
     const fileKey = pick(r, ["nombre_archivo", "file_name", "archivo", "key", "path"], "");
     if (isPreviewable(t) && fileKey) {
       const signed = await getSignedUrl(estructuraId, fileKey);
@@ -167,7 +195,7 @@ export default function ModuloRecursos() {
       }
     }
 
-    // 3) Fallback: si hay URL pública en el objeto
+    // Fallback: URL pública
     if (rawUrl) {
       const safeURL = encodeURIComponent(rawUrl);
       const name = encodeURIComponent(display);
@@ -292,9 +320,12 @@ export default function ModuloRecursos() {
                 </div>
 
                 <div className="actions">
-                  <button className="btn view" onClick={() => openResource(r)}>
-                    <Eye size={16} /> Ver
-                  </button>
+                  {t !== "ppt" && (t === "link" || isPreviewable(t)) ? (
+                    <button className="btn view" onClick={() => openResource(r)}>
+                      <Eye size={16} /> Ver
+                    </button>
+                  ) : null}
+
                   <button className="btn" onClick={() => downloadResource(r)}>
                     <Download size={16} /> Descargar
                   </button>

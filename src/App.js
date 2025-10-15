@@ -1,56 +1,59 @@
+"use client"
+
 // src/App.jsx
-import React, { Suspense, lazy, useEffect, useState } from "react";
-import { OutageProvider } from "./context/OutageContext";
-import LoadingSpinner from './components/LoadingSpinner';
-import GlobalOutageOverlay from "./components/GlobalOutageOverlay";
+import React, { Suspense, lazy, useEffect, useState } from "react"
+import { OutageProvider } from "./context/OutageContext"
+import LoadingSpinner from "./components/LoadingSpinner"
+import GlobalOutageOverlay from "./components/GlobalOutageOverlay"
 import {
   BrowserRouter as Router,
   Route,
   Routes,
   Outlet,
   useParams,
-  useLocation, matchPath,
+  useLocation,
+  matchPath,
   useOutletContext,
-} from "react-router-dom";
+} from "react-router-dom"
 
-import { AuthProvider } from "./context/AuthContext";
-import { FuncionProvider, useFuncion } from "./context/FuncionContext";
-import { CourseStructureProvider } from "./context/CourseStructureContext";
+import { AuthProvider } from "./context/AuthContext"
+import { FuncionProvider, useFuncion } from "./context/FuncionContext"
+import { CourseStructureProvider } from "./context/CourseStructureContext"
 
-import ProtectedRoute from "./components/ProtectedRoute";
-import AdminRoute from "./components/AdminRoute";
-import CourseEnrolledRoute from "./components/CourseEnrolledRoute";
+import ProtectedRoute from "./components/ProtectedRoute"
+import AdminRoute from "./components/AdminRoute"
+import CourseEnrolledRoute from "./components/CourseEnrolledRoute"
 
-import SessionExpiryModal from "./components/SessionExpiryModal";
-import Header from "./components/Header";
-import Footer from "./components/Footer";
+import SessionExpiryModal from "./components/SessionExpiryModal"
+import Header from "./components/Header"
+import Footer from "./components/Footer"
 
 // Páginas (no-admin)
-import Home from "./pages/Home";
-import Login from "./pages/Login";
-import VerRecurso from "./pages/verRecurso";
-import CursoDetalle from "./pages/CursoDetalle";
-import ComponenteTareas from "./pages/ComponenteTareas";
-import Examen from "./pages/Examen";                  // usado por ExamGate
-import ResolverTarea from "./pages/tareas/ResolverTarea";
-import AgendarExamen from "./pages/AgendarExamen";    // usado por ExamGate o ruta directa
-import ModuloRecursos from "./pages/ModuloRecursos";
-import Ayuda from "./pages/Ayuda";
-import ProfileView from "./pages/profile/ProfileView";
-import NivelTest from "./pages/NivelTest";
-import Store from "./pages/Store";
+import Home from "./pages/Home"
+import Login from "./pages/Login"
+import VerRecurso from "./pages/verRecurso"
+import CursoDetalle from "./pages/CursoDetalle"
+import ComponenteTareas from "./pages/ComponenteTareas"
+import Examen from "./pages/Examen"
+import ResolverTarea from "./pages/tareas/ResolverTarea"
+import AgendarExamen from "./pages/AgendarExamen"
+import ModuloRecursos from "./pages/ModuloRecursos"
+import Ayuda from "./pages/Ayuda"
+import ProfileView from "./pages/profile/ProfileView"
+import NivelTest from "./pages/NivelTest"
+import Store from "./pages/Store"
 
 // Admin (carga diferida para optimizar)
-const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
-const AdminUsuarios = lazy(() => import("./pages/admin/AdminUsuarios"));
-const AdminCursos = lazy(() => import("./pages/admin/AdminCursos"));
-const GestionarCurso = lazy(() => import("./pages/admin/GestionarCurso"));
-const AdminDocentes = lazy(() => import("./pages/admin/AdminDocentes"));
-const AdminEstudiantes = lazy(() => import("./pages/admin/AdminEstudiantes"));
-const AdminReportes = lazy(() => import("./pages/admin/AdminReportes"));
-const AdminConfiguracion = lazy(() => import("./pages/admin/AdminConfiguracion"));
-const AdminExamenes = lazy(() => import("./pages/admin/AdminExamenes"));
-const AdminTienda = lazy(() => import("./pages/admin/AdminTienda"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"))
+const AdminUsuarios = lazy(() => import("./pages/admin/AdminUsuarios"))
+const AdminCursos = lazy(() => import("./pages/admin/AdminCursos"))
+const GestionarCurso = lazy(() => import("./pages/admin/GestionarCurso"))
+const AdminDocentes = lazy(() => import("./pages/admin/AdminDocentes"))
+const AdminEstudiantes = lazy(() => import("./pages/admin/AdminEstudiantes"))
+const AdminReportes = lazy(() => import("./pages/admin/AdminReportes"))
+const AdminConfiguracion = lazy(() => import("./pages/admin/AdminConfiguracion"))
+const AdminExamenes = lazy(() => import("./pages/admin/AdminExamenes"))
+const AdminTienda = lazy(() => import("./pages/admin/AdminTienda"))
 
 /**
  * ExamGate:
@@ -60,99 +63,95 @@ const AdminTienda = lazy(() => import("./pages/admin/AdminTienda"));
  * (Se coloca DENTRO de CourseEnrolledRoute para exigir inscripción a estudiantes)
  */
 function ExamGate() {
-  const { codigoCurso } = useParams();
-  const { resolveStudentCourseByCode, fetchMyExamBookings } = useFuncion();
+  const { codigoCurso } = useParams()
+  const { resolveStudentCourseByCode, fetchMyExamBookings } = useFuncion()
 
-  const fnsRef = React.useRef({ resolveStudentCourseByCode, fetchMyExamBookings });
+  const fnsRef = React.useRef({ resolveStudentCourseByCode, fetchMyExamBookings })
   useEffect(() => {
-    fnsRef.current = { resolveStudentCourseByCode, fetchMyExamBookings };
-  }, [resolveStudentCourseByCode, fetchMyExamBookings]);
+    fnsRef.current = { resolveStudentCourseByCode, fetchMyExamBookings }
+  }, [resolveStudentCourseByCode, fetchMyExamBookings])
 
-  const [loading, setLoading] = useState(true);
-  const [canStartExam, setCanStartExam] = useState(false); // <- antes isAgendado
-  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true)
+  const [canStartExam, setCanStartExam] = useState(false)
+  const [err, setErr] = useState("")
 
   // Helpers robustos para fecha/hora locales
   const ymd = (d) => {
-    const dt = d instanceof Date ? d : new Date(d);
-    const y = dt.getFullYear();
-    const m = String(dt.getMonth() + 1).padStart(2, "0");
-    const da = String(dt.getDate()).padStart(2, "0");
-    return `${y}-${m}-${da}`;
-  };
+    const dt = d instanceof Date ? d : new Date(d)
+    const y = dt.getFullYear()
+    const m = String(dt.getMonth() + 1).padStart(2, "0")
+    const da = String(dt.getDate()).padStart(2, "0")
+    return `${y}-${m}-${da}`
+  }
   const parseHHMMSS = (t) => {
-    if (!t) return null;
-    const [hh, mm, ss = "0"] = String(t).split(":");
-    const h = parseInt(hh, 10); const m = parseInt(mm, 10); const s = parseInt(ss, 10);
-    if (Number.isNaN(h) || Number.isNaN(m) || Number.isNaN(s)) return null;
-    return h * 3600 + m * 60 + s;
-  };
+    if (!t) return null
+    const [hh, mm, ss = "0"] = String(t).split(":")
+    const h = Number.parseInt(hh, 10)
+    const m = Number.parseInt(mm, 10)
+    const s = Number.parseInt(ss, 10)
+    if (Number.isNaN(h) || Number.isNaN(m) || Number.isNaN(s)) return null
+    return h * 3600 + m * 60 + s
+  }
   const nowSeconds = () => {
-    const n = new Date();
-    return n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds();
-  };
+    const n = new Date()
+    return n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds()
+  }
 
   useEffect(() => {
-    let alive = true;
-    const ctrl = new AbortController();
-
-    (async () => {
+    let alive = true
+    const ctrl = new AbortController()
+    ;(async () => {
       try {
-        setLoading(true);
-        setErr("");
+        setLoading(true)
+        setErr("")
 
-        const course = await fnsRef.current.resolveStudentCourseByCode?.(
-          codigoCurso,
-          { signal: ctrl.signal }
-        );
-        const courseId = Number(course?.id);
+        const course = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal })
+        const courseId = Number(course?.id)
         if (!courseId) {
           if (alive) {
-            setCanStartExam(false);
-            setLoading(false);
+            setCanStartExam(false)
+            setLoading(false)
           }
-          return;
+          return
         }
 
-        // Traemos SOLO próximos; hoy debería venir incluido por lo general
         const res = await fnsRef.current.fetchMyExamBookings?.({
           curso_id: courseId,
           upcoming: true,
-          signal: ctrl.signal
-        });
+          signal: ctrl.signal,
+        })
 
-        const bookings = Array.isArray(res?.bookings)
-          ? res.bookings
-          : (res?.items || []);
+        const bookings = Array.isArray(res?.bookings) ? res.bookings : res?.items || []
 
-        // 1) Filtra a los agendamientos cuya fecha_examen sea HOY (local)
-        const today = ymd(new Date());
-        const todayBookings = bookings.filter(b => ymd(b?.fecha_examen) === today);
+        const today = ymd(new Date())
+        const todayBookings = bookings.filter((b) => ymd(b?.fecha_examen) === today)
 
-        // 2) ¿Alguno con hora_actual entre hora_inicio y hora_fin?
-        const nowS = nowSeconds();
-        const isWindowOpen = todayBookings.some(b => {
-          const start = parseHHMMSS(b?.hora_inicio);
-          const end = parseHHMMSS(b?.hora_fin);
-          if (start == null || end == null) return false;
-          return nowS >= start && nowS <= end;
-        });
+        const nowS = nowSeconds()
+        const isWindowOpen = todayBookings.some((b) => {
+          const start = parseHHMMSS(b?.hora_inicio)
+          const end = parseHHMMSS(b?.hora_fin)
+          if (start == null || end == null) return false
+          return nowS >= start && nowS <= end
+        })
 
         if (alive) {
-          setCanStartExam(Boolean(isWindowOpen));
-          setLoading(false);
+          setCanStartExam(Boolean(isWindowOpen))
+          setLoading(false)
         }
       } catch (e) {
         if (alive && e?.name !== "AbortError") {
-          setErr(e?.message || "No se pudo determinar tu agendamiento.");
-          setCanStartExam(false);
-          setLoading(false);
+          setErr(e?.message || "No se pudo determinar tu agendamiento.")
+          setCanStartExam(false)
+          setLoading(false)
         }
       }
-    })();
+    })()
 
-    return () => { alive = false; ctrl.abort(); };
-  }, [codigoCurso]); // <- sólo cuando cambia el código del curso
+    return () => {
+      alive = false
+      ctrl.abort()
+    }
+  }, [codigoCurso])
 
   if (err) {
     return (
@@ -161,45 +160,45 @@ function ExamGate() {
         <p>{err}</p>
         <button onClick={() => window.location.reload()}>Recargar página</button>
       </div>
-    );
+    )
   }
-  if (loading) return <LoadingSpinner message="Verificando tu agendamiento…" />;
+  if (loading) return <LoadingSpinner message="Verificando tu agendamiento…" />
 
-  // Solo mostramos <Examen /> si HOY && dentro de la ventana (inicio-fin).
-  return canStartExam ? <Examen /> : <AgendarExamen />;
+  return canStartExam ? <Examen /> : <AgendarExamen />
 }
 
 /**
  * Layout con Header/Footer y el modal de sesión
  */
 function ChromeLayout() {
-  // Control manual del footer
-  const [footerVisible, setFooterVisible] = React.useState(true);
+  const [footerVisible, setFooterVisible] = React.useState(true)
+  const [headerVisible, setHeaderVisible] = React.useState(true)
 
   // Rutas donde NO debe existir footer
   const HIDE_FOOTER_PATTERNS = [
     "/curso/:codigoCurso/tarea/:tareaId/resolver",
     "/curso/:codigoCurso/tarea/:tareaId/resolver/*",
-  ];
+  ]
 
-  const { pathname } = useLocation();
+  const { pathname } = useLocation()
 
   // Verificamos si el path actual coincide con alguno
-  const hideFooterByRoute = HIDE_FOOTER_PATTERNS.some((p) =>
-    matchPath({ path: p, end: false }, pathname)
-  );
+  const hideFooterByRoute = HIDE_FOOTER_PATTERNS.some((p) => matchPath({ path: p, end: false }, pathname))
 
-  // Footer visible solo si no está oculto por ruta y está activado manualmente
-  const showFooter = footerVisible && !hideFooterByRoute;
+  const showFooter = footerVisible && !hideFooterByRoute
+  const showHeader = headerVisible
 
   return (
-    <div className="app">
-      <div id="chrome-header">
-        <Header />
-      </div>
+    <div className="app" style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
+      {showHeader && (
+        <div id="chrome-header">
+          <Header />
+        </div>
+      )}
 
-      {/* Pasamos el control manual al árbol de rutas */}
-      <Outlet context={{ footerVisible, setFooterVisible }} />
+      <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+        <Outlet context={{ footerVisible, setFooterVisible, headerVisible, setHeaderVisible }} />
+      </main>
 
       {showFooter && (
         <div id="chrome-footer">
@@ -209,9 +208,8 @@ function ChromeLayout() {
 
       <SessionExpiryModal />
     </div>
-  );
+  )
 }
-
 
 /**
  * Agrupa rutas que requieren:
@@ -220,7 +218,7 @@ function ChromeLayout() {
  */
 function CourseLayout() {
   // ⬇️ tomamos el contexto del layout superior (ChromeLayout)
-  const parentCtx = useOutletContext?.() || {};
+  const parentCtx = useOutletContext?.() || {}
   return (
     <ProtectedRoute>
       <CourseEnrolledRoute>
@@ -228,22 +226,23 @@ function CourseLayout() {
         <Outlet context={parentCtx} />
       </CourseEnrolledRoute>
     </ProtectedRoute>
-  );
+  )
 }
 
 /**
  * Agrupa rutas de administración con protección y rol admin
  */
 function AdminLayout() {
-  const parentCtx = useOutletContext?.() || {};
+  const parentCtx = useOutletContext?.() || {}
   return (
     <ProtectedRoute>
       <AdminRoute>
         <Outlet context={parentCtx} />
       </AdminRoute>
     </ProtectedRoute>
-  );
+  )
 }
+
 const App = () => {
   return (
     <Router>
@@ -262,10 +261,38 @@ const App = () => {
                     <Route path="/ayuda" element={<Ayuda />} />
 
                     {/* Inicio y vistas generales protegidas */}
-                    <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
-                    <Route path="/perfil" element={<ProtectedRoute><ProfileView /></ProtectedRoute>} />
-                    <Route path="/visualizar" element={<ProtectedRoute><VerRecurso /></ProtectedRoute>} />
-                    <Route path="/store" element={<ProtectedRoute><Store /></ProtectedRoute>} />
+                    <Route
+                      path="/"
+                      element={
+                        <ProtectedRoute>
+                          <Home />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/perfil"
+                      element={
+                        <ProtectedRoute>
+                          <ProfileView />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/visualizar"
+                      element={
+                        <ProtectedRoute>
+                          <VerRecurso />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/store"
+                      element={
+                        <ProtectedRoute>
+                          <Store />
+                        </ProtectedRoute>
+                      }
+                    />
                     {/* ===== Grupo de rutas del curso (aplica CourseEnrolledRoute) ===== */}
                     <Route path="/curso/:codigoCurso" element={<CourseLayout />}>
                       {/* Overview del curso */}
@@ -293,7 +320,6 @@ const App = () => {
                       {/* 👇 NUEVO: Tienda dentro del curso */}
                       <Route path="store" element={<Store />} />
                     </Route>
-
 
                     {/* ===== Grupo de rutas Admin ===== */}
                     <Route path="/admin" element={<AdminLayout />}>
@@ -337,8 +363,7 @@ const App = () => {
         </OutageProvider>
       </AuthProvider>
     </Router>
-  );
-};
+  )
+}
 
-
-export default App;
+export default App
