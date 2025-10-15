@@ -55,13 +55,10 @@ const AdminCursos = () => {
     try {
       setLoading(true)
       setError(null)
-      // Obtener todos los cursos sin filtros de búsqueda
-      const data = await fetchCourses({ page: 1, limit: 1000, showAll: true });// Un límite alto para obtener todos
-      // AJUSTE: Tu backend devuelve directamente un array
+      const data = await fetchCourses({ page: 1, limit: 1000, showAll: true })
       const coursesArray = Array.isArray(data) ? data : data.courses || []
       setAllCourses(coursesArray)
 
-      // Calcular estadísticas basadas en todos los cursos
       const activeCount = coursesArray.filter((c) => c.activo).length
       const totalStudents = coursesArray.reduce((sum, c) => {
         const students = Number.parseInt(c.total_estudiantes) || 0
@@ -82,11 +79,9 @@ const AdminCursos = () => {
     }
   }, [fetchCourses])
 
-  // Función para filtrar cursos localmente
+  // Filtrar cursos localmente
   const getFilteredCourses = useCallback(() => {
     let filtered = [...allCourses]
-
-    // Filtrar por término de búsqueda
     if (searchTerm.trim()) {
       const searchLower = searchTerm.toLowerCase().trim()
       filtered = filtered.filter((course) => {
@@ -98,34 +93,22 @@ const AdminCursos = () => {
         )
       })
     }
-
-    // Filtrar por estado
     if (filterStatus !== "todos") {
-      if (filterStatus === "activo") {
-        filtered = filtered.filter((course) => course.activo)
-      } else if (filterStatus === "inactivo") {
-        filtered = filtered.filter((course) => !course.activo)
-      }
+      if (filterStatus === "activo") filtered = filtered.filter((course) => course.activo)
+      else if (filterStatus === "inactivo") filtered = filtered.filter((course) => !course.activo)
     }
-
     return filtered
   }, [allCourses, searchTerm, filterStatus])
 
-  // Función para obtener cursos paginados
+  // Paginados
   const getPaginatedCourses = useCallback(() => {
     const filtered = getFilteredCourses()
     const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE)
-
-    // Ajustar página actual si está fuera de rango
     const validPage = Math.min(Math.max(1, currentPage), Math.max(1, totalPages))
-    if (validPage !== currentPage) {
-      setCurrentPage(validPage)
-    }
-
+    if (validPage !== currentPage) setCurrentPage(validPage)
     const startIndex = (validPage - 1) * ITEMS_PER_PAGE
     const endIndex = startIndex + ITEMS_PER_PAGE
     const paginatedCourses = filtered.slice(startIndex, endIndex)
-
     return {
       courses: paginatedCourses,
       pagination: {
@@ -146,12 +129,21 @@ const AdminCursos = () => {
 
   // Resetear página cuando cambian los filtros
   useEffect(() => {
-    if (currentPage !== 1) {
-      setCurrentPage(1)
-    }
+    if (currentPage !== 1) setCurrentPage(1)
   }, [searchTerm, filterStatus, currentPage])
 
-  // Obtener datos paginados actuales
+  // Bloquear scroll cuando cualquier modal esté abierto
+  useEffect(() => {
+    const anyModalOpen = showAddModal || showEditModal || showStudentsModal || showParaTodosConfirm
+    if (anyModalOpen) {
+      document.body.style.overflow = "hidden"
+    } else {
+      document.body.style.overflow = ""
+    }
+    return () => { document.body.style.overflow = "" }
+  }, [showAddModal, showEditModal, showStudentsModal, showParaTodosConfirm])
+
+  // Datos paginados actuales
   const { courses: displayCourses, pagination } = getPaginatedCourses()
 
   // Manejar formulario
@@ -160,7 +152,6 @@ const AdminCursos = () => {
       ...prev,
       [field]: value,
     }))
-    // Limpiar error del campo
     if (formErrors[field]) {
       setFormErrors((prev) => ({
         ...prev,
@@ -171,26 +162,13 @@ const AdminCursos = () => {
 
   const validateForm = () => {
     const errors = {}
-    if (!formData.codigo_curso) {
-      errors.codigo_curso = "Código del curso es requerido"
-    }
-    if (!formData.nombre) {
-      errors.nombre = "Nombre del curso es requerido"
-    }
-    if (!formData.descripcion) {
-      errors.descripcion = "Descripción es requerida"
-    }
-
-    if (!["regular", "examen_solo"].includes(formData.tipo)) {
-      errors.tipo = "Selecciona un tipo de curso válido"
-    }
-    if (formData.porcentaje_minimo_examen < 0 || formData.porcentaje_minimo_examen > 100) {
+    if (!formData.codigo_curso) errors.codigo_curso = "Código del curso es requerido"
+    if (!formData.nombre) errors.nombre = "Nombre del curso es requerido"
+    if (!formData.descripcion) errors.descripcion = "Descripción es requerida"
+    if (!["regular", "examen_solo"].includes(formData.tipo)) errors.tipo = "Selecciona un tipo de curso válido"
+    if (formData.porcentaje_minimo_examen < 0 || formData.porcentaje_minimo_examen > 100)
       errors.porcentaje_minimo_examen = "El porcentaje debe estar entre 0 y 100"
-    }
-    if (typeof formData.activo !== "boolean") {
-      errors.activo = "El estado activo/inactivo es inválido"
-    }
-
+    if (typeof formData.activo !== "boolean") errors.activo = "El estado activo/inactivo es inválido"
     setFormErrors(errors)
     return Object.keys(errors).length === 0
   }
@@ -201,16 +179,13 @@ const AdminCursos = () => {
     setSubmitting(true)
     try {
       if (selectedCourse) {
-        // Editar curso
         await updateCourse(selectedCourse.id, formData)
       } else {
-        // Crear curso
         await createCourse(formData)
       }
       setShowAddModal(false)
       setShowEditModal(false)
       resetForm()
-      // Recargar todos los cursos
       await loadAllCourses()
     } catch (err) {
       console.error("Error guardando curso:", err)
@@ -228,6 +203,7 @@ const AdminCursos = () => {
       porcentaje_minimo_examen: 70,
       activo: true,
       para_todos: false,
+      tipo: "regular", // ✅ importante para el <select>
     })
     setFormErrors({})
     setSelectedCourse(null)
@@ -248,12 +224,10 @@ const AdminCursos = () => {
   }
 
   const handleDelete = async (courseId) => {
-    if (!window.confirm("¿Estás seguro de que quieres eliminar este curso?")) {
-      return
-    }
+    if (!window.confirm("¿Estás seguro de que quieres eliminar este curso?")) return
     try {
       await deleteCourse(courseId)
-      await loadAllCourses() // Recargar todos los cursos
+      await loadAllCourses()
     } catch (err) {
       console.error("Error eliminando curso:", err)
       setError(err.message)
@@ -275,58 +249,21 @@ const AdminCursos = () => {
     }
   }
 
-  const getStatusColor = (estado) => {
-    return estado ? "#4CAF50" : "#f44336"
-  }
-
-  const getStatusText = (estado) => {
-    return estado ? "Activo" : "Inactivo"
-  }
-
-  const handlePageChange = (newPage) => {
-    setCurrentPage(newPage)
-  }
-
-  // Limpiar búsqueda
-  const clearSearch = () => {
-    setSearchTerm("")
-    setFilterStatus("todos")
-  }
+  const getStatusColor = (estado) => (estado ? "#4CAF50" : "#f44336")
+  const getStatusText = (estado) => (estado ? "Activo" : "Inactivo")
+  const handlePageChange = (newPage) => setCurrentPage(newPage)
+  const clearSearch = () => { setSearchTerm(""); setFilterStatus("todos") }
 
   if (error && !allCourses.length) {
     return (
-      <div
-        style={{
-          padding: "40px 20px",
-          maxWidth: "1400px",
-          margin: "0 auto",
-          textAlign: "center",
-        }}
-      >
-        <div
-          style={{
-            background: "white",
-            padding: "40px",
-            borderRadius: "20px",
-            boxShadow: "0 8px 32px rgba(0, 0, 0, 0.1)",
-            border: "2px solid #f44336",
-          }}
-        >
+      <div style={{ padding: "40px 20px", maxWidth: "1400px", margin: "0 auto", textAlign: "center" }}>
+        <div style={{ background: "white", padding: "40px", borderRadius: "20px", boxShadow: "0 8px 32px rgba(0, 0, 0, 0.1)", border: "2px solid #f44336" }}>
           <div style={{ fontSize: "4rem", marginBottom: "20px" }}>⚠️</div>
           <h2 style={{ color: "#f44336", marginBottom: "16px" }}>Error al cargar cursos</h2>
           <p style={{ color: "#6c757d", marginBottom: "24px" }}>{error}</p>
           <button
             onClick={() => loadAllCourses()}
-            style={{
-              background: "#f44336",
-              color: "white",
-              border: "none",
-              padding: "12px 24px",
-              borderRadius: "8px",
-              cursor: "pointer",
-              fontSize: "1rem",
-              fontWeight: "600",
-            }}
+            style={{ background: "#f44336", color: "white", border: "none", padding: "12px 24px", borderRadius: "8px", cursor: "pointer", fontSize: "1rem", fontWeight: "600" }}
           >
             Reintentar
           </button>
@@ -336,64 +273,25 @@ const AdminCursos = () => {
   }
 
   return (
-    <div
-      style={{ padding: "40px 20px", maxWidth: "1400px", margin: "0 auto", minHeight: "100vh", background: "#f8f9fa" }}
-    >
+    <div style={{ padding: "40px 20px", maxWidth: "1400px", margin: "0 auto", minHeight: "100vh", background: "#f8f9fa" }}>
       {/* Header */}
       <div style={{ marginBottom: "32px" }}>
         <Link
           to="/admin"
-          style={{
-            textDecoration: "none",
-            color: "#6c757d",
-            fontSize: "14px",
-            fontWeight: "500",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            marginBottom: "16px",
-          }}
+          style={{ textDecoration: "none", color: "#6c757d", fontSize: "14px", fontWeight: "500", display: "flex", alignItems: "center", gap: "8px", marginBottom: "16px" }}
         >
           ← Volver al Dashboard
         </Link>
-        <div
-          style={{
-            background: "white",
-            padding: "32px",
-            borderRadius: "20px",
-            boxShadow: "0 8px 32px rgba(0, 0, 0, 0.1)",
-            border: "1px solid rgba(0, 0, 0, 0.05)",
-          }}
-        >
+        <div style={{ background: "white", padding: "32px", borderRadius: "20px", boxShadow: "0 8px 32px rgba(0, 0, 0, 0.1)", border: "1px solid rgba(0, 0, 0, 0.05)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "16px" }}>
             <div style={{ fontSize: "3rem" }}>📚</div>
             <div>
-              <h1
-                style={{
-                  fontSize: "2.2rem",
-                  color: "#2E7D32",
-                  marginBottom: "8px",
-                  fontWeight: "800",
-                }}
-              >
-                Gestionar Cursos
-              </h1>
-              <p style={{ color: "#6c757d", margin: 0, fontSize: "1.1rem" }}>
-                Crea, edita y organiza cursos y contenido educativo
-              </p>
+              <h1 style={{ fontSize: "2.2rem", color: "#2E7D32", marginBottom: "8px", fontWeight: "800" }}>Gestionar Cursos</h1>
+              <p style={{ color: "#6c757d", margin: 0, fontSize: "1.1rem" }}>Crea, edita y organiza cursos y contenido educativo</p>
             </div>
           </div>
           {error && (
-            <div
-              style={{
-                background: "#ffebee",
-                border: "1px solid #f44336",
-                color: "#d32f2f",
-                padding: "12px 16px",
-                borderRadius: "8px",
-                marginTop: "16px",
-              }}
-            >
+            <div style={{ background: "#ffebee", border: "1px solid #f44336", color: "#d32f2f", padding: "12px 16px", borderRadius: "8px", marginTop: "16px" }}>
               {error}
             </div>
           )}
@@ -521,14 +419,7 @@ const AdminCursos = () => {
       </div>
 
       {/* Estadísticas */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-          gap: "16px",
-          marginBottom: "24px",
-        }}
-      >
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", marginBottom: "24px" }}>
         {[
           { label: "Total Cursos", value: courseStats.total, icon: "📚", color: "#2196F3" },
           { label: "Activos", value: courseStats.active, icon: "✅", color: "#4CAF50" },
@@ -583,13 +474,7 @@ const AdminCursos = () => {
         <LoadingSpinner message="Cargando cursos..." />
       ) : (
         <>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(350px, 1fr))",
-              gap: "24px",
-            }}
-          >
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(350px, 1fr))", gap: "24px" }}>
             {displayCourses.map((curso) => (
               <div
                 key={curso.id}
@@ -611,21 +496,8 @@ const AdminCursos = () => {
                 }}
               >
                 {/* Header del curso */}
-                <div
-                  style={{
-                    background: "linear-gradient(135deg, #4CAF50, #2E7D32)",
-                    padding: "20px",
-                    color: "white",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "flex-start",
-                      marginBottom: "12px",
-                    }}
-                  >
+                <div style={{ background: "linear-gradient(135deg, #4CAF50, #2E7D32)", padding: "20px", color: "white" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "12px" }}>
                     <div style={{ fontSize: "2rem" }}>📚</div>
                     <div style={{ display: "flex", gap: "8px" }}>
                       <span
@@ -641,25 +513,29 @@ const AdminCursos = () => {
                         {getStatusText(curso.activo)}
                       </span>
                       {curso.tipo === "examen_solo" ? (
-                        <span style={{
-                          background: "#6A1B9A",
-                          color: "white",
-                          padding: "4px 12px",
-                          borderRadius: "20px",
-                          fontSize: "12px",
-                          fontWeight: "700",
-                        }}>
+                        <span
+                          style={{
+                            background: "#6A1B9A",
+                            color: "white",
+                            padding: "4px 12px",
+                            borderRadius: "20px",
+                            fontSize: "12px",
+                            fontWeight: "700",
+                          }}
+                        >
                           Curso sin curso
                         </span>
                       ) : (
-                        <span style={{
-                          background: "#455A64",
-                          color: "white",
-                          padding: "4px 12px",
-                          borderRadius: "20px",
-                          fontSize: "12px",
-                          fontWeight: "700",
-                        }}>
+                        <span
+                          style={{
+                            background: "#455A64",
+                            color: "white",
+                            padding: "4px 12px",
+                            borderRadius: "20px",
+                            fontSize: "12px",
+                            fontWeight: "700",
+                          }}
+                        >
                           Regular
                         </span>
                       )}
@@ -681,27 +557,10 @@ const AdminCursos = () => {
                       )}
                     </div>
                   </div>
-                  <h3
-                    style={{
-                      margin: 0,
-                      fontSize: "1.3rem",
-                      fontWeight: "700",
-                      marginBottom: "8px",
-                    }}
-                  >
-                    {curso.nombre}
-                  </h3>
-                  <p
-                    style={{
-                      margin: 0,
-                      opacity: 0.9,
-                      fontSize: "0.9rem",
-                      fontWeight: "600",
-                    }}
-                  >
-                    Código: {curso.codigo_curso}
-                  </p>
+                  <h3 style={{ margin: 0, fontSize: "1.3rem", fontWeight: "700", marginBottom: "8px" }}>{curso.nombre}</h3>
+                  <p style={{ margin: 0, opacity: 0.9, fontSize: "0.9rem", fontWeight: "600" }}>Código: {curso.codigo_curso}</p>
                 </div>
+
                 {/* Contenido del curso */}
                 <div style={{ padding: "20px" }}>
                   <div style={{ marginBottom: "16px" }}>
@@ -714,7 +573,7 @@ const AdminCursos = () => {
                         </p>
                       </div>
                     </div>
-                    {/* Mostrar docentes si tienes el campo */}
+
                     {curso.docentes_principales && (
                       <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
                         <span style={{ fontSize: "1.2rem" }}>👨‍🏫</span>
@@ -722,27 +581,21 @@ const AdminCursos = () => {
                         <span style={{ color: "#6c757d", fontSize: "0.9rem" }}>{curso.docentes_principales}</span>
                       </div>
                     )}
+
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
                       <span style={{ fontSize: "1.2rem" }}>🎓</span>
                       <span style={{ fontWeight: "600", color: "#2c3e50" }}>Estudiantes:</span>
                       <span style={{ color: "#6c757d" }}>{Number.parseInt(curso.total_estudiantes) || 0}</span>
                     </div>
+
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                       <span style={{ fontSize: "1.2rem" }}>📊</span>
                       <span style={{ fontWeight: "600", color: "#2c3e50" }}>Porcentaje mínimo:</span>
-                      <span style={{ color: "#6c757d" }}>
-                        {Number.parseFloat(curso.porcentaje_minimo_examen) || 70}%
-                      </span>
+                      <span style={{ color: "#6c757d" }}>{Number.parseFloat(curso.porcentaje_minimo_examen) || 70}%</span>
                     </div>
                   </div>
-                  <div
-                    style={{
-                      background: "#f8f9fa",
-                      padding: "12px",
-                      borderRadius: "8px",
-                      marginBottom: "16px",
-                    }}
-                  >
+
+                  <div style={{ background: "#f8f9fa", padding: "12px", borderRadius: "8px", marginBottom: "16px" }}>
                     <div style={{ fontSize: "0.85rem", color: "#6c757d" }}>
                       Creado el: {new Date(curso.fecha_creacion).toLocaleDateString()}
                     </div>
@@ -750,6 +603,7 @@ const AdminCursos = () => {
                       <div style={{ fontSize: "0.85rem", color: "#6c757d" }}>Por: {curso.creado_por_nombre}</div>
                     )}
                   </div>
+
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                     <Link
                       to={`/admin/cursos/${curso.id}/gestionar`}
@@ -777,6 +631,7 @@ const AdminCursos = () => {
                     >
                       {curso.tipo === "examen_solo" ? "🧩 Banco" : "🏗️ Gestionar"}
                     </Link>
+
                     <button
                       onClick={() => handleEdit(curso)}
                       style={{
@@ -797,6 +652,7 @@ const AdminCursos = () => {
                     >
                       ✏️ Editar
                     </button>
+
                     <button
                       onClick={() => handleViewStudents(curso)}
                       style={{
@@ -817,6 +673,7 @@ const AdminCursos = () => {
                     >
                       👥 Estudiantes
                     </button>
+
                     <button
                       onClick={() => handleDelete(curso.id)}
                       style={{
@@ -843,16 +700,7 @@ const AdminCursos = () => {
 
           {/* Paginación */}
           {pagination.totalPages > 1 && (
-            <div
-              style={{
-                padding: "20px",
-                display: "flex",
-                justifyContent: "center",
-                alignItems: "center",
-                gap: "12px",
-                marginTop: "24px",
-              }}
-            >
+            <div style={{ padding: "20px", display: "flex", justifyContent: "center", alignItems: "center", gap: "12px", marginTop: "24px" }}>
               <button
                 disabled={!pagination.hasPrev}
                 onClick={() => handlePageChange(currentPage - 1)}
@@ -904,11 +752,7 @@ const AdminCursos = () => {
         >
           <div style={{ fontSize: "3rem", marginBottom: "16px" }}>🔍</div>
           <h3>No se encontraron cursos</h3>
-          <p>
-            {searchTerm || filterStatus !== "todos"
-              ? "Intenta cambiar los filtros de búsqueda"
-              : "No hay cursos disponibles"}
-          </p>
+          <p>{searchTerm || filterStatus !== "todos" ? "Intenta cambiar los filtros de búsqueda" : "No hay cursos disponibles"}</p>
           {(searchTerm || filterStatus !== "todos") && (
             <button
               onClick={clearSearch}
@@ -940,9 +784,9 @@ const AdminCursos = () => {
             resetForm()
           }}
         >
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-content" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>{selectedCourse ? "Editar Curso" : "Nuevo Curso"}</h2>
+              <h2 className="modal-title">{selectedCourse ? "Editar Curso" : "Nuevo Curso"}</h2>
               <button
                 className="modal-close"
                 onClick={() => {
@@ -950,123 +794,130 @@ const AdminCursos = () => {
                   setShowEditModal(false)
                   resetForm()
                 }}
+                aria-label="Cerrar"
+                title="Cerrar"
               >
                 ×
               </button>
             </div>
+
             <form onSubmit={handleSubmit} className="course-form">
-              <div className="form-group">
-                <label htmlFor="codigo_curso">Código del Curso *</label>
-                <input
-                  type="text"
-                  id="codigo_curso"
-                  value={formData.codigo_curso}
-                  onChange={(e) => handleFormChange("codigo_curso", e.target.value)}
-                  placeholder="Ej: MAT-101"
-                  required
-                  className={formErrors.codigo_curso ? "input-error" : ""}
-                />
-                {formErrors.codigo_curso && <div className="error-text">{formErrors.codigo_curso}</div>}
-              </div>
-              <div className="form-group">
-                <label htmlFor="nombre">Nombre del Curso *</label>
-                <input
-                  type="text"
-                  id="nombre"
-                  value={formData.nombre}
-                  onChange={(e) => handleFormChange("nombre", e.target.value)}
-                  placeholder="Ej: Matemáticas Avanzadas"
-                  required
-                  className={formErrors.nombre ? "input-error" : ""}
-                />
-                {formErrors.nombre && <div className="error-text">{formErrors.nombre}</div>}
-              </div>
-              <div className="form-group">
-                <label htmlFor="descripcion">Descripción *</label>
-                <textarea
-                  id="descripcion"
-                  value={formData.descripcion}
-                  onChange={(e) => handleFormChange("descripcion", e.target.value)}
-                  placeholder="Descripción del curso..."
-                  rows="4"
-                  required
-                  className={formErrors.descripcion ? "input-error" : ""}
-                />
-                {formErrors.descripcion && <div className="error-text">{formErrors.descripcion}</div>}
-              </div>
-              <div className="form-group">
-                <label htmlFor="porcentaje_minimo_examen">Porcentaje Mínimo para Aprobar (%)</label>
-                <input
-                  type="number"
-                  id="porcentaje_minimo_examen"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  value={formData.porcentaje_minimo_examen}
-                  onChange={(e) => handleFormChange("porcentaje_minimo_examen", Number.parseFloat(e.target.value) || 0)}
-                  placeholder="70"
-                  className={formErrors.porcentaje_minimo_examen ? "input-error" : ""}
-                  disabled={formData.tipo === "examen_solo"}
-                />
-                {formErrors.porcentaje_minimo_examen && (
-                  <div className="error-text">{formErrors.porcentaje_minimo_examen}</div>
-                )}
-              </div>
-              <div className="form-group checkbox-group">
-                <label className="checkbox-label">
+              <div className="form-grid">
+                <div className="form-group">
+                  <label htmlFor="codigo_curso">Código del Curso *</label>
                   <input
-                    type="checkbox"
-                    checked={formData.activo}
-                    onChange={(e) => handleFormChange("activo", e.target.checked)}
+                    type="text"
+                    id="codigo_curso"
+                    value={formData.codigo_curso}
+                    onChange={(e) => handleFormChange("codigo_curso", e.target.value)}
+                    placeholder="Ej: MAT-101"
+                    required
+                    className={formErrors.codigo_curso ? "input-error" : ""}
                   />
-                  <span className="checkbox-text">Curso activo</span>
-                </label>
-                <small className="form-hint">Los cursos inactivos no serán visibles para estudiantes</small>
-              </div>
+                  {formErrors.codigo_curso && <div className="error-text">{formErrors.codigo_curso}</div>}
+                </div>
 
-              <div className="form-group">
-                <label htmlFor="tipo">Tipo de curso *</label>
-                <select
-                  id="tipo"
-                  value={formData.tipo}
-                  onChange={(e) => handleFormChange("tipo", e.target.value)}
-                  className={formErrors.tipo ? "input-error" : ""}
-                >
-                  <option value="regular">Regular (con estructura)</option>
-                  <option value="examen_solo">Curso sin curso (solo banco de preguntas)</option>
-                </select>
-                {formErrors.tipo && <div className="error-text">{formErrors.tipo}</div>}
-                {formData.tipo === "examen_solo" && (
+                <div className="form-group">
+                  <label htmlFor="nombre">Nombre del Curso *</label>
+                  <input
+                    type="text"
+                    id="nombre"
+                    value={formData.nombre}
+                    onChange={(e) => handleFormChange("nombre", e.target.value)}
+                    placeholder="Ej: Matemáticas Avanzadas"
+                    required
+                    className={formErrors.nombre ? "input-error" : ""}
+                  />
+                  {formErrors.nombre && <div className="error-text">{formErrors.nombre}</div>}
+                </div>
+
+                <div className="form-group form-group--full">
+                  <label htmlFor="descripcion">Descripción *</label>
+                  <textarea
+                    id="descripcion"
+                    value={formData.descripcion}
+                    onChange={(e) => handleFormChange("descripcion", e.target.value)}
+                    placeholder="Descripción del curso..."
+                    rows="4"
+                    required
+                    className={formErrors.descripcion ? "input-error" : ""}
+                  />
+                  {formErrors.descripcion && <div className="error-text">{formErrors.descripcion}</div>}
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="tipo">Tipo de curso *</label>
+                  <select
+                    id="tipo"
+                    value={formData.tipo}
+                    onChange={(e) => handleFormChange("tipo", e.target.value)}
+                    className={formErrors.tipo ? "input-error" : ""}
+                  >
+                    <option value="regular">Regular (con estructura)</option>
+                    <option value="examen_solo">Curso sin curso (solo banco de preguntas)</option>
+                  </select>
+                  {formErrors.tipo && <div className="error-text">{formErrors.tipo}</div>}
+                  {formData.tipo === "examen_solo" && (
+                    <small className="form-hint">
+                      Este curso no tendrá estructura (niveles/módulos). Gestiona su <b>banco de preguntas</b> desde “Gestionar”.
+                    </small>
+                  )}
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="porcentaje_minimo_examen">Porcentaje Mínimo para Aprobar (%)</label>
+                  <input
+                    type="number"
+                    id="porcentaje_minimo_examen"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={formData.porcentaje_minimo_examen}
+                    onChange={(e) => handleFormChange("porcentaje_minimo_examen", Number.parseFloat(e.target.value) || 0)}
+                    placeholder="70"
+                    className={formErrors.porcentaje_minimo_examen ? "input-error" : ""}
+                    disabled={formData.tipo === "examen_solo"}
+                  />
+                  {formErrors.porcentaje_minimo_examen && (
+                    <div className="error-text">{formErrors.porcentaje_minimo_examen}</div>
+                  )}
+                </div>
+
+                <div className="form-group checkbox-group">
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={formData.activo}
+                      onChange={(e) => handleFormChange("activo", e.target.checked)}
+                    />
+                    <span className="checkbox-text">Curso activo</span>
+                  </label>
+                  <small className="form-hint">Los cursos inactivos no serán visibles para estudiantes</small>
+                </div>
+
+                <div className="form-group checkbox-group">
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={formData.para_todos}
+                      onChange={(e) => {
+                        const checked = e.target.checked
+                        if (checked && !formData.para_todos) {
+                          setNextParaTodosValue(true)
+                          setShowParaTodosConfirm(true)
+                        } else {
+                          handleFormChange("para_todos", checked)
+                        }
+                      }}
+                    />
+                    <span className="checkbox-text">Curso para todos</span>
+                  </label>
                   <small className="form-hint">
-                    Este curso no tendrá estructura (niveles/módulos). Gestiona su
-                    <b> banco de preguntas</b> desde “Gestionar”.
+                    Si está activo, cualquier estudiante nuevo quedará inscrito automáticamente. Al activarlo en un curso
+                    existente, se inscriben todos los estudiantes actuales (trigger).
                   </small>
-                )}
+                </div>
               </div>
-              <div className="form-group checkbox-group" style={{ marginTop: 8 }}>
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={formData.para_todos}
-                    onChange={(e) => {
-                      const checked = e.target.checked
-                      // Solo pedimos confirmación cuando se intenta activar (false -> true)
-                      if (checked && !formData.para_todos) {
-                        setNextParaTodosValue(true)
-                        setShowParaTodosConfirm(true)
-                      } else {
-                        handleFormChange("para_todos", checked)
-                      }
-                    }}
-                  />
-                  <span className="checkbox-text">Curso para todos</span>
-                </label>
-                <small className="form-hint">
-                  Si está activo, cualquier estudiante nuevo quedará inscrito automáticamente.
-                  Al activarlo en un curso existente, se inscriben todos los estudiantes actuales (gracias al trigger).
-                </small>
-              </div>
-
 
               <div className="form-actions">
                 <button
@@ -1131,18 +982,10 @@ const AdminCursos = () => {
                     <table style={{ width: "100%", borderCollapse: "collapse" }}>
                       <thead>
                         <tr style={{ background: "#f8f9fa" }}>
-                          <th style={{ padding: "12px", textAlign: "left", fontWeight: "600", color: "#2c3e50" }}>
-                            Estudiante
-                          </th>
-                          <th style={{ padding: "12px", textAlign: "center", fontWeight: "600", color: "#2c3e50" }}>
-                            Estado
-                          </th>
-                          <th style={{ padding: "12px", textAlign: "center", fontWeight: "600", color: "#2c3e50" }}>
-                            Nota Final
-                          </th>
-                          <th style={{ padding: "12px", textAlign: "center", fontWeight: "600", color: "#2c3e50" }}>
-                            Fecha Inscripción
-                          </th>
+                          <th style={{ padding: "12px", textAlign: "left", fontWeight: "600", color: "#2c3e50" }}>Estudiante</th>
+                          <th style={{ padding: "12px", textAlign: "center", fontWeight: "600", color: "#2c3e50" }}>Estado</th>
+                          <th style={{ padding: "12px", textAlign: "center", fontWeight: "600", color: "#2c3e50" }}>Nota Final</th>
+                          <th style={{ padding: "12px", textAlign: "center", fontWeight: "600", color: "#2c3e50" }}>Fecha Inscripción</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1163,14 +1006,14 @@ const AdminCursos = () => {
                                     student.estado === "inscrito"
                                       ? "#4CAF5020"
                                       : student.estado === "completado"
-                                        ? "#2196F320"
-                                        : "#FF980020",
+                                      ? "#2196F320"
+                                      : "#FF980020",
                                   color:
                                     student.estado === "inscrito"
                                       ? "#4CAF50"
                                       : student.estado === "completado"
-                                        ? "#2196F3"
-                                        : "#FF9800",
+                                      ? "#2196F3"
+                                      : "#FF9800",
                                   padding: "4px 8px",
                                   borderRadius: "12px",
                                   fontSize: "12px",
@@ -1296,15 +1139,7 @@ const AdminCursos = () => {
             </div>
 
             {/* Actions */}
-            <div
-              style={{
-                padding: 16,
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: 12,
-                borderTop: "1px solid #F1F3F4",
-              }}
-            >
+            <div style={{ padding: 16, display: "flex", justifyContent: "flex-end", gap: 12, borderTop: "1px solid #F1F3F4" }}>
               <button
                 onClick={() => {
                   setShowParaTodosConfirm(false)
@@ -1325,7 +1160,6 @@ const AdminCursos = () => {
 
               <button
                 onClick={() => {
-                  // Confirmado: aplicamos el cambio al formulario
                   handleFormChange("para_todos", true)
                   setShowParaTodosConfirm(false)
                   setNextParaTodosValue(false)
@@ -1346,6 +1180,179 @@ const AdminCursos = () => {
           </div>
         </div>
       )}
+
+      {/* ===== CSS de modales (inyectado) ===== */}
+      <style>{`
+        :root{
+          --modal-bg: #ffffff;
+          --modal-border: #e9ecef;
+          --overlay: rgba(0,0,0,.55);
+          --text: #2c3e50;
+          --muted: #6c757d;
+          --primary: #2E7D32;
+          --primary-600: #1B5E20;
+          --accent: #2196F3;
+          --error: #d32f2f;
+          --ring: rgba(46,125,50,.3);
+        }
+        /* Overlay base para crear/editar */
+        .modal-overlay{
+          position: fixed;
+          inset: 0;
+          background: var(--overlay);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 20px;
+          z-index: 1200;
+          backdrop-filter: blur(2px);
+          animation: overlayIn .12s ease;
+        }
+        @keyframes overlayIn{ from{opacity:.0} to{opacity:1} }
+
+        /* Contenedor del modal */
+        .modal-content{
+          width: 100%;
+          max-width: 760px;
+          background: var(--modal-bg);
+          color: var(--text);
+          border-radius: 16px;
+          box-shadow: 0 20px 60px rgba(0,0,0,.25);
+          border: 1px solid var(--modal-border);
+          overflow: hidden;
+          animation: modalIn .18s ease;
+        }
+        @keyframes modalIn{
+          from{ opacity:0; transform: translateY(10px) scale(.98) }
+          to  { opacity:1; transform: translateY(0)    scale(1) }
+        }
+
+        /* Header */
+        .modal-header{
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 16px 18px;
+          border-bottom: 1px solid var(--modal-border);
+          background: linear-gradient(135deg, #f8fff9, #f3f7ff);
+        }
+        .modal-title{
+          margin: 0;
+          font-size: 1.25rem;
+          font-weight: 800;
+          color: var(--primary);
+        }
+        .modal-close{
+          width: 36px; height: 36px;
+          border-radius: 10px;
+          background: #fff;
+          border: 1px solid var(--modal-border);
+          cursor: pointer;
+          font-size: 20px;
+          line-height: 1;
+          color: var(--muted);
+          transition: all .15s ease;
+        }
+        .modal-close:hover{
+          transform: translateY(-1px);
+          box-shadow: 0 6px 18px rgba(0,0,0,.08);
+        }
+
+        /* Formulario */
+        .course-form{ padding: 16px; }
+        .form-grid{
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 16px;
+        }
+        .form-group{ display: flex; flex-direction: column; gap: 8px; }
+        .form-group--full{ grid-column: 1 / -1; }
+        .form-group label{
+          font-weight: 700;
+          color: var(--text);
+          font-size: .92rem;
+        }
+        .course-form input[type="text"],
+        .course-form input[type="number"],
+        .course-form textarea,
+        .course-form select{
+          width: 100%;
+          border: 2px solid var(--modal-border);
+          border-radius: 12px;
+          padding: 10px 12px;
+          font-size: 0.98rem;
+          outline: none;
+          transition: border-color .15s ease, box-shadow .15s ease;
+          background: #fff;
+        }
+        .course-form textarea{ resize: vertical; }
+        .course-form input:focus,
+        .course-form textarea:focus,
+        .course-form select:focus{
+          border-color: var(--primary);
+          box-shadow: 0 0 0 4px var(--ring);
+        }
+        .input-error{
+          border-color: var(--error) !important;
+          box-shadow: 0 0 0 3px rgba(211,47,47,.15) !important;
+        }
+        .error-text{
+          color: var(--error);
+          font-size: .83rem;
+          margin-top: -2px;
+        }
+
+        /* Checkboxes */
+        .checkbox-group .checkbox-label{
+          display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+        }
+        .checkbox-group input[type="checkbox"]{
+          width: 18px; height: 18px; accent-color: var(--primary);
+          cursor: pointer;
+        }
+        .checkbox-text{ font-weight: 700; color: var(--text); }
+        .form-hint{ color: var(--muted); font-size: .82rem; margin-top: -2px; }
+
+        /* Footer acciones */
+        .form-actions{
+          position: sticky;
+          bottom: 0;
+          display: flex;
+          gap: 12px;
+          justify-content: flex-end;
+          background: linear-gradient(180deg, rgba(255,255,255,.8), #fff);
+          padding: 12px 16px;
+          border-top: 1px solid var(--modal-border);
+          margin-top: 14px;
+        }
+        .btn-cancel, .btn-submit{
+          min-width: 140px;
+          height: 40px;
+          border-radius: 10px;
+          font-weight: 800;
+          cursor: pointer;
+          transition: transform .12s ease, box-shadow .12s ease, opacity .12s ease;
+        }
+        .btn-cancel{
+          background: #fff;
+          color: var(--muted);
+          border: 2px solid var(--modal-border);
+        }
+        .btn-cancel:hover{ transform: translateY(-1px); box-shadow: 0 8px 18px rgba(0,0,0,.06); }
+        .btn-submit{
+          background: linear-gradient(135deg, var(--primary), var(--primary-600));
+          color: #fff;
+          border: none;
+        }
+        .btn-submit:hover{ transform: translateY(-1px); box-shadow: 0 10px 22px rgba(46,125,50,.35); }
+
+        /* Responsive */
+        @media (max-width: 760px){
+          .form-grid{ grid-template-columns: 1fr; }
+          .modal-content{ max-width: 96vw; }
+        }
+      `}</style>
     </div>
   )
 }
