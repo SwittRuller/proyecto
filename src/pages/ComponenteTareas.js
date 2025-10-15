@@ -654,7 +654,7 @@ const ComponenteTareas = () => {
 
 .next-topbar-btn{
   position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:10px;
-  padding:10px 14px; border-radius:9999px; border:1px solid #111827; background:#111827; color:#fff;
+  padding:10px 14px; border-radius:9999px; border:1px solid #0fae0fff; background: #ffffffff; color: #148b14ff;
   font-weight:800; letter-spacing:.2px; transition: transform .12s ease, filter .2s ease;
   box-shadow:
     0 12px 28px rgba(17,24,39,.28),

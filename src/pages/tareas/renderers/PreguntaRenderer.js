@@ -4,6 +4,126 @@ import { Check, X, RotateCcw, Lightbulb, SkipForward, Coins } from "lucide-react
 import { useCourseStructure } from "../../../context/CourseStructureContext";
 import { useFuncion } from "../../../context/FuncionContext";
 
+
+// ---- Gamified UI (solo estética) ----
+const GAMI_STYLES = (
+  <style>{`
+  :root{
+    --gami-primary:#6366f1;
+    --gami-primary-2:#8b5cf6;
+    --gami-accent:#22c55e;
+    --gami-border: rgba(255,255,255,.12);
+    --gami-text:#e5e7eb;
+    --gami-dim:#9ca3af;
+  }
+
+  .gami-enter{ animation:gami-enter .25s ease both; }
+  @keyframes gami-enter{ from{opacity:0; transform: translateY(6px)} to{opacity:1; transform:none} }
+
+  .gami-panel{
+    
+    position:relative;
+    border:1px solid var(--gami-border);
+    border-radius:16px;
+    padding:16px;
+    color:var(--gami-text);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.04)),
+      radial-gradient(1200px 400px at 0% -10%, rgba(99,102,241,.12), transparent 40%),
+      radial-gradient(500px 200px at 100% 0%, rgba(34,197,94,.10), transparent 50%),
+      rgba(17,24,39,.65);
+    box-shadow: 0 10px 30px rgba(2,8,23,.25), inset 0 1px 0 rgba(255,255,255,.04);
+    backdrop-filter: blur(6px);
+  }
+  .gami-panel h3{ margin:0; letter-spacing:.2px; font-weight:800; }
+  .gami-panel .sub{ color:var(--gami-dim); font-size:13px; }
+
+  /* Botones base */
+  .gami-panel button{
+    border-radius:10px;
+    border:1px solid rgba(255,255,255,.08);
+    background: rgba(255,255,255,.03);
+    color: var(--gami-text);
+    padding:10px 12px;
+    transition: transform .12s ease, filter .2s ease, box-shadow .2s ease, background .2s ease;
+    box-shadow: 0 6px 18px rgba(2,8,23,.25), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .gami-panel button:hover{ transform: translateY(-1px); filter: brightness(1.05); }
+  .gami-panel button:disabled{ opacity:.5; cursor:not-allowed; }
+  .gami-panel .primary{
+    border:none;
+    background: linear-gradient(90deg, var(--gami-primary), var(--gami-primary-2));
+    color:#fff;
+  }
+  .gami-panel .danger{ border:none; background:linear-gradient(90deg,#ef4444,#f97316); color:#fff; }
+  .gami-panel .success{ border:none; background:linear-gradient(90deg,#22c55e,#16a34a); color:#fff; }
+
+  /* Inputs */
+  .gami-panel input[type="text"],
+  .gami-panel input[type="search"],
+  .gami-panel input[type="number"]{
+    width:100%;
+    color:var(--gami-text);
+    background: rgba(255,255,255,.03);
+    border:1px solid var(--gami-border);
+    border-radius:10px;
+    padding:10px 12px;
+    outline:none;
+    transition: box-shadow .2s ease, border-color .2s ease, background .2s ease;
+  }
+  .gami-panel input:focus{
+    border-color: rgba(99,102,241,.55);
+    box-shadow: 0 0 0 3px rgba(99,102,241,.25);
+    background: rgba(255,255,255,.05);
+  }
+
+  /* Alertas gamificadas */
+  .gami-alert{
+    display:flex; align-items:center; gap:8px;
+    padding:12px 14px; border-radius:12px;
+    border:1px solid var(--gami-border);
+    background: rgba(255,255,255,.03);
+  }
+  .gami-alert.success{
+    border-color: rgba(34,197,94,.4);
+    background: linear-gradient(180deg, rgba(34,197,94,.08), rgba(34,197,94,.12));
+    color:#bbf7d0;
+  }
+  .gami-alert.error{
+    border-color: rgba(239,68,68,.45);
+    background: linear-gradient(180deg, rgba(239,68,68,.08), rgba(249,115,22,.10));
+    color:#fecaca;
+  }
+  .gami-alert.warn{
+    border-color: rgba(245,158,11,.45);
+    background: linear-gradient(180deg, rgba(245,158,11,.10), rgba(245,158,11,.14));
+    color:#fde68a;
+  }
+
+  /* === Panel fijo con body scrolleable === */
+.gami-panel{
+  display: flex;
+  flex-direction: column;
+  height: var(--panel-h, 68vh); /* alto fijo del panel */
+  min-height: 560px;  
+  min-width: 875px;           /* seguridad en pantallas pequeñas */
+  max-height: 780px;            /* tope en pantallas grandes */
+  overflow: hidden;             /* que nada se desborde del panel */
+}
+
+.gami-body{
+  flex: 1;
+  min-height: 0;  /* importante para que flex permita scroll */
+  overflow: auto; /* el contenido scrollea dentro del panel */
+}
+
+/* Evitar desbordes en cualquier input o layout interno */
+.gami-panel * { box-sizing: border-box; }
+
+  `}</style>
+);
+
+
 /* ===== helpers ===== */
 function normalize(s = "") {
   return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -65,7 +185,7 @@ function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
         </div>
         <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
           <button onClick={onClose} style={{ padding: "10px 20px", borderRadius: 10, border: "1px solid #d1d5db", background: "white", color: "#374151", cursor: "pointer", fontSize: 14, fontWeight: 500 }}>Cancelar</button>
-          <button onClick={onConfirm} style={{ padding: "10px 20px", borderRadius: 10, border: "none", background: "#dc2626", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>Saltar y bloquear todo</button>
+          <button onClick={onConfirm} style={{ padding: "10px 20px", borderRadius: 10,  background: "#dc2626", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>Saltar y bloquear todo</button>
         </div>
       </div>
     </div>
@@ -113,7 +233,7 @@ function SinGananciasModal({ open, onClose }) {
             💡 <b>Consejo:</b> En tu próxima tarea tendrás 3 comodines nuevos
           </div>
         </div>
-        <button onClick={onClose} style={{ padding: "12px 24px", borderRadius: 12, border: "none", background: "#dc2626", color: "white", cursor: "pointer", fontSize: 16, fontWeight: 600 }}>
+        <button onClick={onClose} style={{ padding: "12px 24px", borderRadius: 12,  background: "#dc2626", color: "white", cursor: "pointer", fontSize: 16, fontWeight: 600 }}>
           Entendido, continuar
         </button>
       </div>
@@ -347,18 +467,18 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
   }
 
   return (
-    <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
-        <h3 style={{ margin: 0 }}>{titulo}</h3>
-        <div style={{ fontSize: 12, color: "#6b7280" }}>
-          {puntos} pt
-          {sinGanancias && (
-            <span style={{ marginLeft: 8, color: "#dc2626" }}>
-              (Sin UTM Coins)
-            </span>
-          )}
-        </div>
+    <div className="gami-panel gami-enter" style={{ borderRadius: 16, padding: 16,"--panel-h": "68vh" }}>
+    {GAMI_STYLES}
+
+    {/* Header */}
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+      <h3 style={{ margin: 0 }}>{titulo}</h3>
+      <div className="sub">
+        {puntos} pt{sinGanancias && <span style={{ marginLeft: 8, color: "#dc2626" }}>(Sin UTM Coins)</span>}
       </div>
+    </div>
+    {/* Contenido scrolleable */}
+    <div className="gami-body">
 
       <CabeceraControles
         comodines={comodines}
@@ -369,14 +489,14 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
       />
 
       {locked && !bloqueadoGlobal && !sinComodines && (
-        <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 8, border: "1px solid #fde68a", background: "#fffbeb", color: "#92400e", display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="gami-alert warn" style={{ marginBottom: 12 }}>
           <X size={16} />
           <div><b>Respuesta incorrecta.</b> Usa <b>Pista</b> o <b>Reintentar</b> para continuar.</div>
         </div>
       )}
 
       {bloqueadoGlobal && !sinComodines && (
-        <div style={{ marginBottom: 12, padding: "12px 14px", borderRadius: 8, border: "2px solid #dc2626", background: "#fef2f2", color: "#991b1b", display: "flex", alignItems: "center", gap: 10 }}>
+        <div className="gami-alert error" style={{ marginBottom: 12 }}>
           <div style={{ fontSize: 20 }}>🔒</div>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, marginBottom: 2 }}>Todas las preguntas están bloqueadas</div>
@@ -386,7 +506,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
       )}
 
       {mostrarPista && hintText && (
-        <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 8, border: "1px solid #93c5fd", background: "#eff6ff", color: "#1e40af", display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="gami-alert success" style={{ marginBottom: 12 }}>
           <Lightbulb size={16} />
           <div><b>Pista:</b> {hintText}</div>
         </div>
@@ -455,7 +575,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
           locked={locked && !sinComodines}
         />
       )}
-
+</div>
       <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
       <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
       <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
@@ -493,22 +613,25 @@ function RespuestaCorta({ question, onResult, hintText, showHint, locked }) {
           placeholder="Escribe tu respuesta…"
           disabled={locked}
           style={{
-            width: "80%",
+            width: "100%",
+            maxWidth: "100%",
             padding: 12,
             borderRadius: 8,
             border: "1px solid #e5e7eb",
             opacity: locked ? 0.5 : 1,
-            cursor: locked ? "not-allowed" : "text"
+            cursor: locked ? "not-allowed" : "text",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
           }}
         />
         <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
           <button
-            type="submit"
+            type="submit" className="primary"
             disabled={!value.trim() || locked}
             style={{
               padding: "10px 16px",
               borderRadius: 8,
-              border: "none",
+              
               background: (!value.trim() || locked) ? "#93c5fd" : "#2563eb",
               color: "white",
               cursor: (!value.trim() || locked) ? "not-allowed" : "pointer",
@@ -567,7 +690,8 @@ function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
               borderRadius: 8,
               cursor: locked ? "not-allowed" : "pointer",
               background: selected.includes(op.id) ? "#eef2ff" : "white",
-              opacity: locked ? 0.5 : 1
+              opacity: locked ? 0.5 : 1,
+              color:"#1b1a1aff",
             }}>
               <input
                 type={isSingle ? "radio" : "checkbox"}
@@ -583,13 +707,13 @@ function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
 
         <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
           <button
-            type="submit"
+            type="submit" className="primary"
             disabled={selected.length === 0 || locked}
             style={{
               padding: "10px 16px",
               borderRadius: 8,
-              border: "none",
-              background: (selected.length === 0 || locked) ? "#93c5fd" : "#2563eb",
+              
+              
               color: "white",
               cursor: (selected.length === 0 || locked) ? "not-allowed" : "pointer",
             }}
@@ -636,7 +760,8 @@ function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
               borderRadius: 8,
               cursor: locked ? "not-allowed" : "pointer",
               opacity: locked ? 0.5 : 1,
-              background: value === o.valor ? "#eef2ff" : "white"
+              background: value === o.valor ? "#eef2ff" : "white",
+              color:"#1b1a1aff",
             }}>
               <input
                 type="radio"
@@ -652,13 +777,13 @@ function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
 
         <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
           <button
-            type="submit"
+            type="submit" className="primary"
             disabled={!value || locked}
             style={{
               padding: "10px 16px",
               borderRadius: 8,
-              border: "none",
-              background: (!value || locked) ? "#93c5fd" : "#2563eb",
+              
+              
               color: "white",
               cursor: (!value || locked) ? "not-allowed" : "pointer",
             }}
@@ -713,12 +838,15 @@ function Completar({ question, onResult, hintText, showHint, locked }) {
                 onChange={(e) => handleChange(i, e.target.value)}
                 disabled={locked}
                 style={{
-                  minWidth: 120,
-                  padding: "4px 8px",
-                  margin: "0 6px",
-                  borderRadius: 6,
+                  width: "100%",
+                  maxWidth: "100%",
+                  padding: 12,
+                  borderRadius: 8,
                   border: "1px solid #e5e7eb",
-                  cursor: locked ? "not-allowed" : "text"
+                  opacity: locked ? 0.5 : 1,
+                  cursor: locked ? "not-allowed" : "text",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
                 }}
                 placeholder={`#${i + 1}`}
               />
@@ -730,13 +858,13 @@ function Completar({ question, onResult, hintText, showHint, locked }) {
       <form onSubmit={handleSubmit}>
         <div style={{ display: "flex", gap: 8 }}>
           <button
-            type="submit"
+            type="submit" className="primary"
             disabled={!allFilled || locked}
             style={{
               padding: "10px 16px",
               borderRadius: 8,
-              border: "none",
-              background: (!allFilled || locked) ? "#93c5fd" : "#2563eb",
+              
+              
               color: "white",
               cursor: (!allFilled || locked) ? "not-allowed" : "pointer",
             }}
@@ -851,12 +979,12 @@ function Ordenamiento({ question, onResult, hintText, showHint, locked }) {
       <form onSubmit={handleSubmit} style={{ marginTop: 12 }}>
         <div style={{ display: "flex", gap: 8 }}>
           <button
-            type="submit"
+            type="submit" className="primary"
             disabled={locked}
             style={{
               padding: "10px 16px",
               borderRadius: 8,
-              border: "none",
+              
               background: locked ? "#93c5fd" : "#2563eb",
               color: "white",
               cursor: locked ? "not-allowed" : "pointer"
@@ -972,13 +1100,13 @@ function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
       <form onSubmit={handleSubmit} style={{ marginTop: 12 }}>
         <div style={{ display: "flex", gap: 8 }}>
           <button
-            type="submit"
+            type="submit" className="primary"
             disabled={!allSelected || locked}
             style={{
               padding: "10px 16px",
               borderRadius: 8,
-              border: "none",
-              background: (!allSelected || locked) ? "#93c5fd" : "#2563eb",
+              
+              
               color: "white",
               cursor: (!allSelected || locked) ? "not-allowed" : "pointer"
             }}
