@@ -538,21 +538,28 @@ export default function Examen() {
     let alive = true
     ;(async () => {
       if (!course?.id) {
+        console.log("[v0] examId useEffect - no course.id")
         setExamId(null)
         return
       }
       try {
+        console.log("[v0] examId useEffect - fetching exams for course:", course.id)
         const data = await fetchCourseExams?.(Number(course.id))
         const items = Array.isArray(data?.items) ? data.items : []
+        console.log("[v0] examId useEffect - items received:", items.length)
         if (!alive) return
         const uniqueExamIds = [...new Set(items.map((it) => it?.exam?.id).filter(Boolean))]
+        console.log("[v0] examId useEffect - unique exam IDs:", uniqueExamIds)
         if (!uniqueExamIds.length) {
+          console.log("[v0] examId useEffect - no exams found")
           setExamId(null)
           return
         }
         const randomExamId = uniqueExamIds[Math.floor(Math.random() * uniqueExamIds.length)]
+        console.log("[v0] examId useEffect - selected exam ID:", randomExamId)
         setExamId(randomExamId)
-      } catch {
+      } catch (err) {
+        console.error("[v0] examId useEffect - error:", err)
         if (!alive) return
         setExamId(null)
       }
@@ -791,6 +798,15 @@ export default function Examen() {
   // --------------------- Iniciar ---------------------
   const handleAcceso = async (e) => {
     e.preventDefault()
+
+    console.log("[v0] handleAcceso iniciado", {
+      mySchedule,
+      qaMode,
+      codigo,
+      examId,
+      isWithinSchedule,
+    })
+
     if (!mySchedule?.horario_id) {
       setError("No tienes horario válido.")
       return
@@ -808,18 +824,26 @@ export default function Examen() {
       setLoading(true)
       setError("")
       const codeToSend = qaMode && !codigo?.trim() ? "QA-BYPASS" : String(codigo).trim()
+
       if (!qaMode && !isWithinSchedule) {
+        console.log("[v0] Fuera de horario detectado")
         setError(
           `Fuera de horario. Tu ventana es ${fmtDate(mySchedule.fecha_examen)} ${fmtTime(mySchedule.hora_inicio)}–${fmtTime(mySchedule.hora_fin)}.`,
         )
+        setLoading(false) // Restaurar loading a false
         return
       }
+
+      console.log("[v0] Intentando iniciar examen con código:", codeToSend)
+
       const started = await startExam(Number(examId), {
         horario_id: Number(mySchedule.horario_id),
         codigo: codeToSend,
         strictTime: !qaMode, // ⬅️ true en producción; false solo en QA
         qa: qaMode,
       })
+
+      console.log("[v0] Examen iniciado exitosamente:", started)
 
       const pres = started?.presentacion_id
         ? started
@@ -847,8 +871,10 @@ export default function Examen() {
       setAnswers({})
       setEnviado(false)
       setResultado(null)
-      lastSavedRef.current = "" // reset fingerprint
+      lastSavedRef.current = ""
     } catch (err) {
+      console.error("[v0] Error en handleAcceso:", err)
+
       let msg = "No se pudo iniciar el examen."
       const code = err?.code || err?.response?.data?.code
       const emsg = err?.message || err?.response?.data?.error || err?.response?.data?.message
@@ -873,6 +899,7 @@ export default function Examen() {
           setEnviado(false)
           setResultado(null)
           lastSavedRef.current = ""
+          setLoading(false) // Restaurar loading
           return
         } catch (inner) {
           msg = inner?.message || "No se pudo cargar el examen en modo QA."
@@ -896,6 +923,7 @@ export default function Examen() {
         } catch {}
 
         setError("") // no mostrar error
+        setLoading(false) // Restaurar loading
         return
       } else if (code === "OUT_OF_WINDOW" || emsg?.includes("OUT_OF_WINDOW")) {
         msg = "Fuera del horario del examen. Verifica la fecha y hora."
@@ -928,7 +956,13 @@ export default function Examen() {
     const D = mySchedule?.fecha_examen
     const T1 = mySchedule?.hora_inicio
     const T2 = mySchedule?.hora_fin
-    if (!D || !T1 || !T2) return false
+
+    console.log("[v0] isWithinSchedule - datos:", { D, T1, T2 })
+
+    if (!D || !T1 || !T2) {
+      console.log("[v0] isWithinSchedule - faltan datos")
+      return false
+    }
 
     // Parseadores robustos para varias formas: "YYYY-MM-DD", "YYYY-MM-DDTHH:mm:ssZ", "DD/MM/YYYY", etc.
     const parseYmd = (s) => {
@@ -952,18 +986,49 @@ export default function Examen() {
 
     const start = makeLocalDate(D, T1)
     const end0 = makeLocalDate(D, T2)
-    if (!start || !end0 || isNaN(start) || isNaN(end0)) return false
+
+    console.log("[v0] isWithinSchedule - fechas parseadas:", { start, end0 })
+
+    if (!start || !end0 || isNaN(start) || isNaN(end0)) {
+      console.log("[v0] isWithinSchedule - error parseando fechas")
+      return false
+    }
 
     // Si el fin es menor que el inicio, asumimos ventana que cruza medianoche
     const end = end0 <= start ? new Date(end0.getTime() + 24 * 60 * 60 * 1000) : end0
 
     const now = new Date()
 
-    // Debug opcional para verificar qué se está comparando
-    // console.debug('[schedule]', { D, T1, T2, start: start.toString(), end: end.toString(), now: now.toString() });
+    const result = now >= start && now <= end
 
-    return now >= start && now <= end
+    console.log("[v0] isWithinSchedule - resultado:", {
+      start: start.toString(),
+      end: end.toString(),
+      now: now.toString(),
+      result,
+    })
+
+    return result
   }, [mySchedule?.fecha_examen, mySchedule?.hora_inicio, mySchedule?.hora_fin])
+
+  useEffect(() => {
+    const buttonDisabled =
+      loading ||
+      !mySchedule?.horario_id ||
+      !examId ||
+      mySchedule?.presentacion?.completada === true ||
+      (!qaMode && !isWithinSchedule)
+
+    console.log("[v0] Estado del botón 'Iniciar Examen':", {
+      disabled: buttonDisabled,
+      loading,
+      horario_id: mySchedule?.horario_id,
+      examId,
+      completada: mySchedule?.presentacion?.completada,
+      qaMode,
+      isWithinSchedule,
+    })
+  }, [loading, mySchedule?.horario_id, examId, mySchedule?.presentacion?.completada, qaMode, isWithinSchedule])
 
   useEffect(() => {
     const shouldHideChrome = accesoConcedido && examen && !waitingAfterTimeout && !enviado
@@ -1246,7 +1311,7 @@ export default function Examen() {
                     !mySchedule?.horario_id ||
                     !examId ||
                     mySchedule?.presentacion?.completada === true ||
-                    (!qaMode && !isWithinSchedule) // ⬅️ clave
+                    (!qaMode && !isWithinSchedule)
                   }
                   style={{
                     padding: "10px 16px",
@@ -1254,7 +1319,14 @@ export default function Examen() {
                     border: "none",
                     background: loading ? "#9ca3af" : "#2563eb",
                     color: "white",
-                    cursor: loading ? "not-allowed" : "pointer",
+                    cursor:
+                      loading ||
+                      !mySchedule?.horario_id ||
+                      !examId ||
+                      mySchedule?.presentacion?.completada === true ||
+                      (!qaMode && !isWithinSchedule)
+                        ? "not-allowed"
+                        : "pointer",
                   }}
                 >
                   {loading ? "Cargando..." : "Iniciar Examen"}
