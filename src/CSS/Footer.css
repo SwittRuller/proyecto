@@ -1,99 +1,57 @@
-.footer {
-    background: linear-gradient(135deg, #1a1a1a, #333333);  /* Usamos tonos de gris oscuro y negro para un fondo elegante */
-    color: #fff;
-    text-align: center;
-    padding: 20px 20px;
-    position: relative;
-    bottom: 0;
-    width: 100%;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);  /* Sombra más pronunciada para resaltar el footer */
-    font-family: 'Arial', sans-serif;
-    box-sizing: border-box;  /* Asegura que el padding no haga que el footer sea más ancho de lo esperado */
-    margin: 0; /* Eliminamos el margen para asegurarnos de que ocupe el 100% del ancho */
+:root{
+  --f-grad-start:#667eea; /* match con tu stats-bar */
+  --f-grad-end:#764ba2;
+  --f-bg:#0b1020;
 }
 
-/* Contenedor del footer */
-.footer-content {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 0 20px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    width: 100%;  /* Asegura que el contenedor ocupe el 100% del ancho disponible */
-    box-sizing: border-box;  /* Asegura que el padding no afecte el ancho total */
+.footer{
+  width:100%;
+  background:
+    radial-gradient(120% 150% at 50% -20%, rgba(102,126,234,.18), transparent 60%),
+    var(--f-bg);
+  color:#e5e7eb;
+  border-top:1px solid rgba(255,255,255,.08);
+  box-shadow:0 -8px 24px rgba(0,0,0,.25);
 }
 
-/* Parte superior del footer */
-.footer-top {
-    margin-bottom: 20px;
+.f-wrap{
+  max-width:1200px;
+  margin:0 auto;
+  padding:16px clamp(16px,2vw,24px);
 }
 
-/* Nombre de la universidad */
-.university-name {
-    font-size: 1.5rem;
-    font-weight: bold;
-    margin-bottom: 8px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);  /* Sombra sutil para dar profundidad */
+.brandline{
+  height:4px;
+  width:100%;
+  border-radius:999px;
+  background:linear-gradient(90deg,var(--f-grad-start),var(--f-grad-end));
+  opacity:.95;
+  margin-bottom:12px;
 }
 
-/* Lema de la universidad */
-.slogan {
-    font-size: 0.9rem;
-    font-style: italic;
-    margin-bottom: 10px;
-    opacity: 0.9;
-    font-weight: 300;
-    letter-spacing: 0.5px;
+.f-main{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
 }
 
-/* Parte inferior del footer */
-.footer-bottom {
-    font-size: 0.9rem;
-    opacity: 0.7;
-    letter-spacing: 0.5px;
+.brand{ display:flex; flex-direction:column; gap:2px; }
+.u-name{ font-weight:800; letter-spacing:.3px; font-size:clamp(14px,1.8vw,16px); color:#f9fafb; }
+.u-slogan{ font-size:clamp(12px,1.5vw,13px); color:#cbd5e1; }
+
+.meta{
+  font-size:12px;
+  font-weight:700;
+  color:#9ca3af;
+  letter-spacing:.2px;
+  background:#0f172a;
+  border:1px solid rgba(255,255,255,.06);
+  padding:6px 10px;
+  border-radius:999px;
 }
 
-/* Copyright */
-.copyright {
-    font-size: 1rem;
-    margin-top: 5px;
-    opacity: 0.7;
-}
-
-.footer p {
-    margin: 5px 0;
-}
-
-/* Estilos responsivos */
-@media (max-width: 768px) {
-    /* Ajustamos el tamaño de la fuente y los márgenes para pantallas pequeñas */
-    .footer {
-        padding: 20px 15px;
-    }
-
-    .footer-content {
-        padding: 0 15px;
-    }
-
-    .university-name {
-        font-size: 1.3rem;  /* Reducimos el tamaño del nombre de la universidad */
-        margin-bottom: 6px;
-    }
-
-    .slogan {
-        font-size: 0.8rem;  /* Ajustamos el tamaño del lema */
-        margin-bottom: 8px;
-    }
-
-    .footer-bottom {
-        font-size: 0.8rem;  /* Ajustamos el tamaño de la parte inferior del footer */
-    }
-
-    .copyright {
-        font-size: 0.9rem;  /* Ajustamos el tamaño del copyright */
-    }
+@media (max-width:480px){
+  .meta{ width:100%; text-align:left; }
 }

@@ -1,34 +1,35 @@
 // src/components/Footer.js
-import React, { useLayoutEffect } from 'react';
-import '../CSS/Footer.css';
+import React, { useEffect } from "react";
+import "../CSS/Footer.css";
 
-const Footer = () => {
-  useLayoutEffect(() => {
-    const el = document.getElementById('site-footer');
-    const setFooterHeight = () => {
-      const h = el?.offsetHeight || 0;
-      document.documentElement.style.setProperty('--footer-h', `${h}px`);
-    };
-    setFooterHeight();
-    window.addEventListener('resize', setFooterHeight);
-    return () => window.removeEventListener('resize', setFooterHeight);
+export default function Footer() {
+  useEffect(() => {
+    const el = document.getElementById("site-footer");
+    if (!el) return;
+    const setH = () =>
+      document.documentElement.style.setProperty("--footer-h", `${el.offsetHeight}px`);
+    setH();
+    if ("ResizeObserver" in window) {
+      const ro = new ResizeObserver(setH);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", setH);
+    return () => window.removeEventListener("resize", setH);
   }, []);
 
   return (
     <footer id="site-footer" className="footer">
-      <div className="footer-content">
-        <div className="footer-top">
-          <p className="university-name">Universidad Técnica de Manabí</p>
-          <p className="slogan">Formando profesionales con excelencia y compromiso</p>
-        </div>
-        <div className="footer-bottom">
-          <p className="copyright">
-            &copy; {new Date().getFullYear()} Todos los derechos reservados.
-          </p>
+      <div className="f-wrap">
+        <div className="brandline" />
+        <div className="f-main">
+          <div className="brand">
+            <span className="u-name">Universidad Técnica de Manabí</span>
+            <span className="u-slogan">Formando profesionales con excelencia y compromiso</span>
+          </div>
+          <div className="meta">© {new Date().getFullYear()} · Todos los derechos reservados</div>
         </div>
       </div>
     </footer>
   );
-};
-
-export default Footer;
+}

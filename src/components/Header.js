@@ -216,16 +216,6 @@ const Header = () => {
             <span className="pill-underline" />
           </SafeNavLink>
 
-          {/* Preguntas (parcial: también activo en subrutas) */}
-          <SafeNavLink
-            to={helpHref}
-            onClick={handleLinkClick}
-            className="pill-link"
-          >
-            <span className="pill-label">Preguntas</span>
-            <span className="pill-underline" />
-          </SafeNavLink>
-
           {user && (
             <SafeNavLink
               to={inCourse ? `/curso/${currentCodigoCurso}/store` : "/store"}
@@ -250,7 +240,7 @@ const Header = () => {
                 </SafeNavLink>
               )} */}
 
-             {inCourse && courseFlags?.examEligible && (
+              {inCourse && courseFlags?.examEligible && (
                 <SafeNavLink
                   to={`/curso/${currentCodigoCurso}/examen`}
                   onClick={handleLinkClick}
@@ -260,6 +250,16 @@ const Header = () => {
                   <span className="pill-underline" />
                 </SafeNavLink>
               )}
+
+              {/* Preguntas (parcial: también activo en subrutas) */}
+              <SafeNavLink
+                to={helpHref}
+                onClick={handleLinkClick}
+                className="pill-link"
+              >
+                <span className="pill-label">Preguntas</span>
+                <span className="pill-underline" />
+              </SafeNavLink>
 
               {isAdmin() && (
                 <div className="admin-nav-dropdown" ref={adminDropdownRef}>
