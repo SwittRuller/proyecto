@@ -16,6 +16,11 @@ const fmtDate = (d) => {
     return String(d)
   }
 }
+
+const toBool = (v) => {
+  const s = String(v).toLowerCase()
+  return v === true || v === 1 || s === "1" || s === "true" || s === "t"
+}
 const fmtTime = (t) => String(t).slice(0, 5)
 // --- Detecta si la presentación asociada al booking está "completada" ---
 const isPresentationCompleted = (b) => {
@@ -49,22 +54,38 @@ const isPresentationCompleted = (b) => {
 };
 
 // --- Normaliza un booking a la forma que usa el UI (mySchedule) ---
-const bookingToMySchedule = (b) => ({
-  horario_id: b.horario_id ?? b.horario_examen_id ?? b.horario_id,
-  fecha_examen: b.fecha_examen,
-  hora_inicio: b.hora_inicio,
-  hora_fin: b.hora_fin,
-  presentacion: {
-    id: b.presentacion_id ?? null,
-    estado: b.presentacion_estado ?? (isPresentationCompleted(b) ? "completado" : null),
-    examen_id: b.presentacion_examen_id ?? null,
-    porcentaje: b.porcentaje_obtenido ?? null,
-    aprobado: b.aprobado ?? null,
-    fecha_finalizacion: b.presentacion_fecha_finalizacion ?? null,
-    remaining_seconds: b.presentacion_remaining_seconds ?? null,
-    completada: !!b.presentacion_completada || isPresentationCompleted(b),
-  },
-});
+const bookingToMySchedule = (b) => {
+  const candidates = [
+    b.is_virtual,
+    b.virtual,
+    b.horario_is_virtual,
+    b.he_is_virtual,       // <-- extra
+    b.isVirtual,           // <-- extra
+    b.horario_virtual,
+    b?.horario?.is_virtual,
+  ];
+  const firstDefined = candidates.find((v) => v !== undefined && v !== null);
+
+  return {
+    horario_id: b.horario_id ?? b.horario_examen_id,
+    fecha_examen: b.fecha_examen,
+    hora_inicio: b.hora_inicio,
+    hora_fin: b.hora_fin,
+    is_virtual: toBool(firstDefined),
+    habilitado: [b.habilitado, b.enabled, b.is_enabled].some(toBool),
+    presentacion: {
+      id: b.presentacion_id ?? null,
+      estado: b.presentacion_estado ?? (isPresentationCompleted(b) ? "completado" : null),
+      examen_id: b.presentacion_examen_id ?? null,
+      porcentaje: b.porcentaje_obtenido ?? null,
+      aprobado: b.aprobado ?? null,
+      fecha_finalizacion: b.presentacion_fecha_finalizacion ?? null,
+      remaining_seconds: b.presentacion_remaining_seconds ?? null,
+      completada: !!b.presentacion_completada || isPresentationCompleted(b),
+    },
+  };
+};
+
 
 // ===== Helpers de shape/normalización (idénticos a NivelTest donde aplica)
 const ensureJSON = (v, def = {}) => {
@@ -562,6 +583,8 @@ export default function Examen() {
             return
           }
 
+          console.log("[booking crudo]", chosen);
+
           setMySchedule(bookingToMySchedule(chosen))
         } catch (e) {
           if (!alive) return
@@ -876,6 +899,12 @@ export default function Examen() {
         )
         setLoading(false) // Restaurar loading a false
         return
+      }
+
+      if (!qaMode && mySchedule?.is_virtual === false && mySchedule?.habilitado !== true) {
+        setError("El docente debe habilitarte para dar el examen.");
+        setLoading(false);
+        return;
       }
 
       console.log("[v0] Intentando iniciar examen con código:", codeToSend)
@@ -1341,7 +1370,8 @@ export default function Examen() {
                     !mySchedule?.horario_id ||
                     !examId ||
                     mySchedule?.presentacion?.completada === true ||
-                    (!qaMode && !isWithinSchedule)
+                    (!qaMode && !isWithinSchedule) ||
+                    (!qaMode && mySchedule?.is_virtual === false && mySchedule?.habilitado !== true)
                   }
                   style={{
                     padding: "10px 16px",
@@ -1354,7 +1384,8 @@ export default function Examen() {
                         !mySchedule?.horario_id ||
                         !examId ||
                         mySchedule?.presentacion?.completada === true ||
-                        (!qaMode && !isWithinSchedule)
+                        (!qaMode && !isWithinSchedule) ||
+                        (!qaMode && mySchedule?.is_virtual === false && mySchedule?.habilitado !== true)
                         ? "not-allowed"
                         : "pointer",
                   }}
@@ -1382,6 +1413,33 @@ export default function Examen() {
         </form>
       )}
 
+      {mySchedule && (
+        <div style={{ marginTop: 8 }}>
+          {!mySchedule.presentacion.completada && (
+            mySchedule.is_virtual ? (
+              <span style={{
+                padding: "4px 8px",
+                borderRadius: 8,
+                background: "#eef2ff",
+                color: "#3730a3",
+                fontWeight: 700
+              }}>
+                Examen virtual
+              </span>
+            ) : (
+              <span style={{
+                padding: "4px 8px",
+                borderRadius: 8,
+                background: mySchedule.habilitado ? "#dcfce7" : "#fee2e2",
+                color: mySchedule.habilitado ? "#065f46" : "#991b1b",
+                fontWeight: 700,
+              }}>
+                {mySchedule.habilitado ? "Habilitado para iniciar" : "Pendiente de habilitación"}
+              </span>
+            )
+          )}
+        </div>
+      )}
       {/* Ejecución */}
       {accesoConcedido && examen && !waitingAfterTimeout && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 280px", gap: 16 }}>
@@ -1622,10 +1680,6 @@ export default function Examen() {
             </div>
           </aside>
         </div>
-      )}
-
-      {error && !accesoConcedido && !waitingAfterTimeout && (
-        <p style={{ marginTop: 12, color: "crimson", fontWeight: 600 }}>{error}</p>
       )}
 
       {/* Confirm dialog */}
