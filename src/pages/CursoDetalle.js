@@ -255,28 +255,38 @@ const CursoDetalle = () => {
     </div>
   )
 
-  const Ring = ({ size = 120, stroke = 10, value = 0, track = "#e9ecef", color }) => {
-    const val = toNumber(value, 0)
-    const r = (size - stroke) / 2
-    const c = 2 * Math.PI * r
-    return (
-      <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${val}%`}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth={stroke}
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - val / 100)}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          style={{ transition: "stroke-dashoffset .45s ease" }}
-        />
-      </svg>
-    )
-  }
+  const Ring = ({ size = 120, stroke = 10, value = 0, track = "#e9ecef", color, start = "top" }) => {
+  const val = toNumber(value, 0);
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+
+  // Ángulo inicial del trazado
+  // right=0°, top=-90°, bottom=90°, left=180°
+  const startAngle =
+    start === "right" ? 0 :
+    start === "bottom" ? 90 :
+    start === "left" ? 180 :
+    -90; // top (default)
+
+  return (
+    <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${val}%`}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeWidth={stroke}
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - val / 100)}
+        transform={`rotate(${startAngle} ${size / 2} ${size / 2})`}
+        style={{ transition: "stroke-dashoffset .45s ease" }}
+      />
+    </svg>
+  );
+};
+
 
   const courseProgress = curso ? getCourseProgress(curso.id) : 0
   const [ringValue, setRingValue] = useState(0)
@@ -309,10 +319,14 @@ const CursoDetalle = () => {
     )
   }
 
-  const CircularComponent = ({ component }) => {
+    const CircularComponent = ({ component }) => {
     const progress = toNumber(calculateRealProgress(component), 0)
     const completed = isCompletedItem(component)
     const unlocked = isUnlockedItem(component)
+
+    // 🔔 Mostrar beacon cuando esté desbloqueado, no completado y con progreso pendiente
+    const showBeacon = unlocked && !completed && progress < 100
+
     const t = typeStyle[component.tipo] || {}
     const SIZE = 156
     const STROKE = 10
@@ -328,7 +342,16 @@ const CursoDetalle = () => {
         aria-label={`${component.nombre} ${progress}%`}
       >
         <div className="component-circle">
-          <Ring size={SIZE} stroke={STROKE} value={progress} color={COLOR} />
+          {/* 🔔 Beacon guía */}
+          {showBeacon && (
+            <span className="guide-beacon" aria-hidden="true">
+              <span className="beacon-ping" />
+              <span className="beacon-dot" />
+            </span>
+          )}
+
+          <Ring size={SIZE} stroke={STROKE} value={progress} color={COLOR} start="bottom" />
+
           <div className="inner-disk" />
           <div className="component-icon" style={{ color: t.color }} />
           <div className="center-percent" style={{ color: COLOR }}>
@@ -355,6 +378,7 @@ const CursoDetalle = () => {
       </button>
     )
   }
+
 
   const filterComponents = (items = []) => {
     switch (filter) {
@@ -645,6 +669,40 @@ const CursoDetalle = () => {
         .center-percent{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:3; font-weight:800; font-size:1rem; }
         .lock-overlay{ position:absolute; right:10px; bottom:10px; z-index:3; width:26px; height:26px; border-radius:999px; background:#111827; color:#fff; display:flex; align-items:center; justify-content:center; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
 
+        
+          /* ===== Beacon guía en componentes pendientes ===== */
+.guide-beacon{
+  position:absolute;
+  top:8px;           /* ajusta si lo quieres más arriba/abajo */
+  left:-2rem;        /* muevelo hacia la izquierda/derecha a tu gusto */
+  width:20px; height:20px;
+  z-index: 4;        /* por encima del anillo */
+  pointer-events:none;
+}
+.beacon-ping{
+  position:absolute; inset:0;
+  border-radius:9999px;
+  background:#16a34a;   /* verde base */
+  opacity:.35;
+  animation: beaconPing 1.6s cubic-bezier(0,0,.2,1) infinite;
+}
+.beacon-dot{
+  position:absolute; left:50%; top:50%;
+  width:15px; height:15px; transform:translate(-50%,-50%);
+  border-radius:9999px; background:#22c55e; /* verde vivo */
+  box-shadow: 0 0 14px rgba(34,197,94,.85), inset 0 0 1px rgba(0,0,0,.2);
+}
+@keyframes beaconPing{
+  0%   { transform: scale(.6);  opacity:.60; }
+  70%  { transform: scale(1.35); opacity:.12; }
+  100% { transform: scale(1.6);  opacity:0; }
+}
+
+/* Opcional: tamaño/posición en pantallas pequeñas */
+@media (max-width: 640px){
+  .guide-beacon{ left:-1.2rem; top:6px; }
+  .beacon-dot{ width:12px; height:12px; }
+}
         .component-info{ text-align:center; max-width: 200px; }
         .component-name{ margin:6px 0 4px; color:#111827; font-weight:700; font-size:.96rem; line-height:1.25; }
         .tags-row{ display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
@@ -732,6 +790,8 @@ const CursoDetalle = () => {
           .components-grid{ grid-template-columns: 1fr; }
           .component-circle{ width: 100px; height: 100px; }
           .inner-disk{ width: 68px; height: 68px; }
+
+
         }
       `}</style>
 

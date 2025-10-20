@@ -740,15 +740,39 @@ const ComponenteTareas = () => {
 .task-icon.done{ background:linear-gradient(135deg,#ecfdf5 0%, #dcfce7 100%); color:#16a34a; border-color:#bbf7d0; }
 .task-main{ flex:1; min-width:0; }
 
-.task-title-line{ display:flex; align-items:center; justify-content:space-between; gap: 8px; }
-.task-title{ margin:0; font-size:1rem; font-weight:700; color:#0f172a; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-.task-chips{ display:flex; gap:6px; flex-wrap:wrap; }
+.task-title-line {
+  display: flex; /* Usar flexbox */
+  align-items: flex-start; /* Alinear arriba si hay varias líneas */
+  justify-content: space-between; /* Empujar el título y los chips a los extremos */
+  gap: 8px; /* Espacio entre el título y los chips */
+  flex-wrap: wrap; /* Permitir que el contenido (título) se envuelva debajo si es muy largo */
+}
+
+.task-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0f172a;
+  min-width: 0;
+  flex: 1 1 auto; /* Permite que crezca y encoja, pero evita que ocupe todo el ancho si hay chips */
+  word-wrap: break-word; /* Permite el salto de línea dentro de palabras largas */
+}
+
+.task-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap; /* Mantener los chips en una sola fila */
+  flex-shrink: 0; /* Evitar que los chips se encojan */
+  order: 1; /* Asegura que los chips estén a la derecha (si el título envuelve, los chips permanecen en la parte superior derecha) */
+}
+
+
 .chip{ display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:9999px; font-size:12px; border:1px solid; transition: transform .12s ease; }
 .chip:hover{ transform: translateY(-1px); }
 .chip-q{ background:#fff7ed; color:#c2410c; border-color:#fed7aa; }
 .chip-g{ background:#f5f3ff; color:#6d28d9; border-color:#ddd6fe; }
 
-.task-desc{ margin:4px 0 6px; color:#55627a; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.task-desc{ margin-top: 5px margin:4px 0 6px; color:#55627a; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 
 .activity-progress.compact{ background:#f8fafc; padding:8px; border-radius:10px; border:1px solid #eef2f7; margin:6px 0 8px; }
 .ap-head{ display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:.9rem; }

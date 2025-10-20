@@ -592,6 +592,11 @@ export default function ResolverTarea() {
     if (componentId) navigate(`/curso/${codigoCurso}/tarea/${componentId}`, { replace: true });
     else navigate(-1);
   }, [navigate, codigoCurso, componentId, done, curso, tarea, sendTaskCompletion, isReview]);
+  
+  // Función handleReview para refrescar la página en modo revisión
+const handleReview = () => {
+  navigate(location.pathname, { state: { mode: "review" } });
+};
 
   const handleGoNextTask = useCallback(async () => {
     if (isReview || !nextTask) return;
@@ -705,9 +710,10 @@ export default function ResolverTarea() {
                   <button onClick={handleBackToComponent} className="rt-btn rt-btn-light">
                     Volver al Componente
                   </button>
-                  <button onClick={restartAll} className="rt-btn rt-btn-primary">
-                    <RotateCcw size={16} /> Reintentar
+                  <button onClick={() => handleReview()} className="rt-btn rt-btn-primary">
+                    Revisar
                   </button>
+
                 </div>
               </div>
             ) : currentActivity ? (
