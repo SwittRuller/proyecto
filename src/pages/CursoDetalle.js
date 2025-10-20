@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react"
 import { useParams, useNavigate, useOutletContext, useLocation } from "react-router-dom"
 import { useFuncion } from "../context/FuncionContext"
 import LoadingSpinner from "../components/LoadingSpinner"
+import ProgressRing from "../components/ui/ProgressRing";
 import {
   BookOpen, Layers, Package, CheckSquare, Play, Lock, ChevronDown, ChevronUp, Filter, Info, FolderOpen,
 } from "lucide-react"
@@ -235,12 +236,6 @@ const CursoDetalle = () => {
     }),
     [],
   )
-
-  const getProgressColor = (pRaw) => {
-    const p = toNumber(pRaw, 0)
-    return p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6"
-  }
-
   const handleComponentClick = (component) => {
     if (!curso) return
     if (isUnlockedItem(component)) navigate(`/curso/${codigoCurso}/tarea/${component.id}`)
@@ -254,38 +249,6 @@ const CursoDetalle = () => {
       {label ? <span className="lp-label">{label}</span> : null}
     </div>
   )
-
-  const Ring = ({ size = 120, stroke = 10, value = 0, track = "#e9ecef", color, start = "top" }) => {
-  const val = toNumber(value, 0);
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-
-  // Ángulo inicial del trazado
-  // right=0°, top=-90°, bottom=90°, left=180°
-  const startAngle =
-    start === "right" ? 0 :
-    start === "bottom" ? 90 :
-    start === "left" ? 180 :
-    -90; // top (default)
-
-  return (
-    <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${val}%`}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth={stroke}
-        strokeDasharray={c}
-        strokeDashoffset={c * (1 - val / 100)}
-        transform={`rotate(${startAngle} ${size / 2} ${size / 2})`}
-        style={{ transition: "stroke-dashoffset .45s ease" }}
-      />
-    </svg>
-  );
-};
 
 
   const courseProgress = curso ? getCourseProgress(curso.id) : 0
@@ -319,18 +282,13 @@ const CursoDetalle = () => {
     )
   }
 
-    const CircularComponent = ({ component }) => {
+  const CircularComponent = ({ component }) => {
     const progress = toNumber(calculateRealProgress(component), 0)
     const completed = isCompletedItem(component)
     const unlocked = isUnlockedItem(component)
 
     // 🔔 Mostrar beacon cuando esté desbloqueado, no completado y con progreso pendiente
     const showBeacon = unlocked && !completed && progress < 100
-
-    const t = typeStyle[component.tipo] || {}
-    const SIZE = 156
-    const STROKE = 10
-    const COLOR = getProgressColor(progress)
 
     return (
       <button
@@ -350,14 +308,12 @@ const CursoDetalle = () => {
             </span>
           )}
 
-          <Ring size={SIZE} stroke={STROKE} value={progress} color={COLOR} start="bottom" />
-
-          <div className="inner-disk" />
-          <div className="component-icon" style={{ color: t.color }} />
-          <div className="center-percent" style={{ color: COLOR }}>
-            {progress}%
-          </div>
-
+         <ProgressRing
+              size={140}
+              stroke={12}
+              value={progress}
+              glow
+            />
           {!unlocked && (
             <div className="lock-overlay" aria-hidden="true">
               <Lock className="w-4 h-4" />
@@ -550,13 +506,7 @@ const CursoDetalle = () => {
           margin: 0 auto;
           color: var(--text);
         }
-        .course-ring.glow::after{
-          content:"";
-          position:absolute; inset:-6px; border-radius:9999px;
-          box-shadow: 0 0 0 3px rgba(165,180,252,.35), 0 0 35px var(--ring-glow);
-          pointer-events:none; opacity:.6;
-          animation: pulseGlow 2.2s ease-in-out infinite;
-        }
+
         @keyframes pulseGlow{
           0%,100%{ opacity:.55 }
           50%{ opacity:.85 }
@@ -583,11 +533,8 @@ const CursoDetalle = () => {
         .hero-hints{ display:flex; align-items:center; gap:8px; margin-top:8px; }
         .hero-right{ display:flex; align-items:center; gap:16px; flex-wrap: wrap; }
         .course-ring{ position:relative; width:140px; height:140px; }
-        .course-ring-center{
-          position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
-        }
+
         .cr-title{ font-size:.8rem; color: var(--muted); }
-        .cr-value{ font-size:1.4rem; font-weight:800; }
 
         .stat-card{
           position:relative;
@@ -735,8 +682,6 @@ const CursoDetalle = () => {
           /* Mejorado layout del hero-right en móvil */
           .hero-right{ flex-direction: column; align-items: center; gap: 16px; width: 100%; }
           .course-ring{ width: 110px; height: 110px; }
-          .cr-title{ font-size: .75rem; }
-          .cr-value{ font-size: 1.3rem; }
           /* Gamification stats en fila en tablets */
           .gamification-stats{ width: 100%; justify-content: center; }
           .level-section{ padding: 14px; }
@@ -758,7 +703,6 @@ const CursoDetalle = () => {
           /* Progress ring más pequeño en móviles */
           .course-ring{ width: 100px; height: 100px; }
           .cr-title{ font-size: .7rem; }
-          .cr-value{ font-size: 1.15rem; }
           /* Stats en columna en móviles */
           .gamification-stats{ flex-direction: column; width: 100%; max-width: 300px; margin: 0 auto; }
           .stat-card{ width: 100%; min-width: 0; }
@@ -780,7 +724,6 @@ const CursoDetalle = () => {
           .hero-left h1{ font-size: 17px; }
           .hero-desc{ font-size: 13px; }
           .course-ring{ width: 90px; height: 90px; }
-          .cr-value{ font-size: 1.05rem; }
           .stat-card{ padding: 10px 12px; }
           .stat-icon{ width: 30px; height: 30px; }
           .stat-value{ font-size: 1.05rem; }
@@ -811,15 +754,13 @@ const CursoDetalle = () => {
           </div>
 
           <div className="hero-right">
-            <div className="course-ring glow">
-              <Ring size={140} stroke={12} value={ringValue} color={getProgressColor(ringValue)} />
-              <div className="course-ring-center">
-                <span className="cr-title">Progreso</span>
-                <span className="cr-value" style={{ color: getProgressColor(ringValue) }}>
-                  <AnimatedNumber value={ringValue} />%
-                </span>
-              </div>
-            </div>
+            <ProgressRing
+              size={140}
+              stroke={12}
+              value={ringValue}
+              label="Progreso"
+              glow
+            />
 
             <GamificationStats
               onCoinsClick={() => navigate(`/curso/${codigoCurso}/store`)}
