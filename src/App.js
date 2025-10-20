@@ -1,7 +1,7 @@
 "use client"
 
 // src/App.jsx
-import React, { Suspense, lazy, useEffect, useState } from "react"
+import React, { Suspense, lazy, useEffect, useState, useRef } from "react"
 import { OutageProvider } from "./context/OutageContext"
 import LoadingSpinner from "./components/LoadingSpinner"
 import GlobalOutageOverlay from "./components/GlobalOutageOverlay"
@@ -66,7 +66,7 @@ function ExamGate() {
   const { codigoCurso } = useParams()
   const { resolveStudentCourseByCode, fetchMyExamBookings } = useFuncion()
 
-  const fnsRef = React.useRef({ resolveStudentCourseByCode, fetchMyExamBookings })
+  const fnsRef = useRef({ resolveStudentCourseByCode, fetchMyExamBookings })
   useEffect(() => {
     fnsRef.current = { resolveStudentCourseByCode, fetchMyExamBookings }
   }, [resolveStudentCourseByCode, fetchMyExamBookings])
@@ -97,55 +97,109 @@ function ExamGate() {
     return n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds()
   }
 
+  // --- Detecta si la presentación asociada al booking está "completada" ---
+  const isPresentationCompleted = (b) => {
+    // admite varios nombres que puede devolver tu backend
+    const presObj =
+      b?.presentacion ||
+      b?.presentation ||
+      (Array.isArray(b?.presentaciones) && b.presentaciones[0]) ||
+      (Array.isArray(b?.attempts) && b.attempts[0]) ||
+      null
+
+    const estadoRaw =
+      b?.presentacion_estado ??
+      b?.estado_presentacion ??
+      presObj?.estado ??
+      presObj?.status ??
+      ""
+    const estado = String(estadoRaw || "").toLowerCase()
+
+    const fechaFin =
+      b?.presentacion_fecha_finalizacion ??
+      b?.fecha_finalizacion ??
+      presObj?.fecha_finalizacion ??
+      null
+
+    // Consideramos completado si:
+    // - estado es "completado" | "completada" | "finalizado" | "finalizada"
+    // - o existe fecha_finalizacion
+    return (
+      estado === "completado" ||
+      estado === "completada" ||
+      estado === "finalizado" ||
+      estado === "finalizada" ||
+      (fechaFin != null && String(fechaFin).length > 0)
+    )
+  }
+
   useEffect(() => {
     let alive = true
     const ctrl = new AbortController()
-    ;(async () => {
-      try {
-        setLoading(true)
-        setErr("")
+      ; (async () => {
+        try {
+          setLoading(true)
+          setErr("")
 
-        const course = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal })
-        const courseId = Number(course?.id)
-        if (!courseId) {
+          const course = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal })
+          const courseId = Number(course?.id)
+          if (!courseId) {
+            if (alive) {
+              setCanStartExam(false)
+              setLoading(false)
+            }
+            return
+          }
+
+          const resUpcoming = await fnsRef.current.fetchMyExamBookings?.({
+            curso_id: courseId,
+            upcoming: true,
+            signal: ctrl.signal,
+          })
+
+          let bookings = Array.isArray(resUpcoming?.bookings) ? resUpcoming.bookings : resUpcoming?.items || []
+
+          // ¿Hay alguna presentación completada entre los upcoming?
+          let hasCompleted = bookings.some(isPresentationCompleted)
+
+          // 2) Si no hay completadas aún, reintenta sin "upcoming" para cubrir presentaciones ya finalizadas
+          if (!hasCompleted) {
+            const resAll = await fnsRef.current.fetchMyExamBookings?.({
+              curso_id: courseId,
+              upcoming: false,
+              signal: ctrl.signal,
+            })
+            const allBookings = Array.isArray(resAll?.bookings) ? resAll.bookings : resAll?.items || []
+            hasCompleted = allBookings.some(isPresentationCompleted)
+            // sólo reemplazamos "bookings" si no había nada (para ventana horaria)
+            if (!bookings.length) bookings = allBookings
+          }
+
+          // Ventana horaria para hoy (sigue vigente como 2do criterio)
+          const today = ymd(new Date())
+          const todayBookings = bookings.filter((b) => ymd(b?.fecha_examen) === today)
+
+          const nowS = nowSeconds()
+          const isWindowOpen = todayBookings.some((b) => {
+            const start = parseHHMMSS(b?.hora_inicio)
+            const end = parseHHMMSS(b?.hora_fin)
+            if (start == null || end == null) return false
+            return nowS >= start && nowS <= end
+          })
+
           if (alive) {
+           // ✅ regla final: si hay presentación completada O ventana abierta → ir a Examen
+          setCanStartExam(Boolean(hasCompleted || isWindowOpen))
+            setLoading(false)
+          }
+        } catch (e) {
+          if (alive && e?.name !== "AbortError") {
+            setErr(e?.message || "No se pudo determinar tu agendamiento.")
             setCanStartExam(false)
             setLoading(false)
           }
-          return
         }
-
-        const res = await fnsRef.current.fetchMyExamBookings?.({
-          curso_id: courseId,
-          upcoming: true,
-          signal: ctrl.signal,
-        })
-
-        const bookings = Array.isArray(res?.bookings) ? res.bookings : res?.items || []
-
-        const today = ymd(new Date())
-        const todayBookings = bookings.filter((b) => ymd(b?.fecha_examen) === today)
-
-        const nowS = nowSeconds()
-        const isWindowOpen = todayBookings.some((b) => {
-          const start = parseHHMMSS(b?.hora_inicio)
-          const end = parseHHMMSS(b?.hora_fin)
-          if (start == null || end == null) return false
-          return nowS >= start && nowS <= end
-        })
-
-        if (alive) {
-          setCanStartExam(Boolean(isWindowOpen))
-          setLoading(false)
-        }
-      } catch (e) {
-        if (alive && e?.name !== "AbortError") {
-          setErr(e?.message || "No se pudo determinar tu agendamiento.")
-          setCanStartExam(false)
-          setLoading(false)
-        }
-      }
-    })()
+      })()
 
     return () => {
       alive = false

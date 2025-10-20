@@ -16,7 +16,76 @@ const fmtDate = (d) => {
     return String(d)
   }
 }
+
+const toBool = (v) => {
+  const s = String(v).toLowerCase()
+  return v === true || v === 1 || s === "1" || s === "true" || s === "t"
+}
 const fmtTime = (t) => String(t).slice(0, 5)
+// --- Detecta si la presentación asociada al booking está "completada" ---
+const isPresentationCompleted = (b) => {
+  const presObj =
+    b?.presentacion ||
+    b?.presentation ||
+    (Array.isArray(b?.presentaciones) && b.presentaciones[0]) ||
+    (Array.isArray(b?.attempts) && b.attempts[0]) ||
+    null;
+
+  const estadoRaw =
+    b?.presentacion_estado ??
+    b?.estado_presentacion ??
+    presObj?.estado ??
+    presObj?.status ??
+    "";
+  const estado = String(estadoRaw || "").toLowerCase();
+  const fechaFin =
+    b?.presentacion_fecha_finalizacion ??
+    b?.fecha_finalizacion ??
+    presObj?.fecha_finalizacion ??
+    null;
+
+  return (
+    estado === "completado" ||
+    estado === "completada" ||
+    estado === "finalizado" ||
+    estado === "finalizada" ||
+    (fechaFin != null && String(fechaFin).length > 0)
+  );
+};
+
+// --- Normaliza un booking a la forma que usa el UI (mySchedule) ---
+const bookingToMySchedule = (b) => {
+  const candidates = [
+    b.is_virtual,
+    b.virtual,
+    b.horario_is_virtual,
+    b.he_is_virtual,       // <-- extra
+    b.isVirtual,           // <-- extra
+    b.horario_virtual,
+    b?.horario?.is_virtual,
+  ];
+  const firstDefined = candidates.find((v) => v !== undefined && v !== null);
+
+  return {
+    horario_id: b.horario_id ?? b.horario_examen_id,
+    fecha_examen: b.fecha_examen,
+    hora_inicio: b.hora_inicio,
+    hora_fin: b.hora_fin,
+    is_virtual: toBool(firstDefined),
+    habilitado: [b.habilitado, b.enabled, b.is_enabled].some(toBool),
+    presentacion: {
+      id: b.presentacion_id ?? null,
+      estado: b.presentacion_estado ?? (isPresentationCompleted(b) ? "completado" : null),
+      examen_id: b.presentacion_examen_id ?? null,
+      porcentaje: b.porcentaje_obtenido ?? null,
+      aprobado: b.aprobado ?? null,
+      fecha_finalizacion: b.presentacion_fecha_finalizacion ?? null,
+      remaining_seconds: b.presentacion_remaining_seconds ?? null,
+      completada: !!b.presentacion_completada || isPresentationCompleted(b),
+    },
+  };
+};
+
 
 // ===== Helpers de shape/normalización (idénticos a NivelTest donde aplica)
 const ensureJSON = (v, def = {}) => {
@@ -192,28 +261,23 @@ export default function Examen() {
   const refreshMySchedule = useCallback(async () => {
     if (!course?.id) return
     try {
-      const mine = await fetchMyExamBookings?.({ curso_id: Number(course.id), upcoming: true, user_id: user?.id })
-      const list = Array.isArray(mine?.bookings) ? mine.bookings : mine?.items || []
-      const b = list[0] || null
-      if (!b) return
+      // 1) upcoming
+      const mineUpcoming = await fetchMyExamBookings?.({ curso_id: Number(course.id), upcoming: true, user_id: user?.id })
+      let list = Array.isArray(mineUpcoming?.bookings) ? mineUpcoming.bookings : mineUpcoming?.items || []
 
-      setMySchedule({
-        horario_id: b.horario_id ?? b.horario_examen_id ?? b.horario_id,
-        fecha_examen: b.fecha_examen,
-        hora_inicio: b.hora_inicio,
-        hora_fin: b.hora_fin,
-        presentacion: {
-          id: b.presentacion_id ?? null,
-          estado: b.presentacion_estado ?? null,
-          examen_id: b.presentacion_examen_id ?? null,
-          porcentaje: b.porcentaje_obtenido ?? null,
-          aprobado: b.aprobado ?? null,
-          fecha_finalizacion: b.presentacion_fecha_finalizacion ?? null,
-          remaining_seconds: b.presentacion_remaining_seconds ?? null,
-          completada: !!b.presentacion_completada,
-        },
-      })
-    } catch {}
+      // ¿hay una completada? (preferir completada si existe)
+      let chosen = list.find(isPresentationCompleted) || list[0] || null
+
+      // 2) fallback: sin upcoming (histórico) si no hay nada o no hay completadas
+      if (!chosen) {
+        const mineAll = await fetchMyExamBookings?.({ curso_id: Number(course.id), upcoming: false, user_id: user?.id })
+        const all = Array.isArray(mineAll?.bookings) ? mineAll.bookings : mineAll?.items || []
+        chosen = all.find(isPresentationCompleted) || all[0] || null
+      }
+
+      if (!chosen) return
+      setMySchedule(bookingToMySchedule(chosen))
+    } catch { }
   }, [course?.id, user?.id, fetchMyExamBookings])
 
   const calificar = useCallback(() => {
@@ -222,98 +286,98 @@ export default function Examen() {
       puntosGanados = 0,
       autoGradables = 0
     const detalle = []
-    ;(examen.preguntas || []).forEach((p) => {
-      const tipo = String(p.tipo_pregunta || p.tipo || "").toLowerCase()
-      const puntos = Number(p.puntos ?? 1) || 1
-      const ansRaw = answers[p.id]
-      const keyRaw = ensureJSON(p.respuesta_correcta, p.respuesta_correcta ?? null)
-      const hasKey = typeof keyRaw !== "undefined" && keyRaw !== null
+      ; (examen.preguntas || []).forEach((p) => {
+        const tipo = String(p.tipo_pregunta || p.tipo || "").toLowerCase()
+        const puntos = Number(p.puntos ?? 1) || 1
+        const ansRaw = answers[p.id]
+        const keyRaw = ensureJSON(p.respuesta_correcta, p.respuesta_correcta ?? null)
+        const hasKey = typeof keyRaw !== "undefined" && keyRaw !== null
 
-      if (hasKey) {
-        puntosTotal += puntos
-        autoGradables++
-      }
+        if (hasKey) {
+          puntosTotal += puntos
+          autoGradables++
+        }
 
-      let correcto = null
-      let comentario = ""
+        let correcto = null
+        let comentario = ""
 
-      if (tipo === "seleccion_multiple") {
-        if (!hasKey) {
-          comentario = "Sin clave publicada."
-        } else {
-          const selected = Array.isArray(ansRaw) ? ansRaw.map(String) : []
-          const correctIds = Array.isArray(keyRaw?.correctas)
-            ? keyRaw.correctas.map(String)
-            : Array.isArray(keyRaw)
-              ? keyRaw.map(String)
-              : keyRaw?.id
-                ? [String(keyRaw.id)]
+        if (tipo === "seleccion_multiple") {
+          if (!hasKey) {
+            comentario = "Sin clave publicada."
+          } else {
+            const selected = Array.isArray(ansRaw) ? ansRaw.map(String) : []
+            const correctIds = Array.isArray(keyRaw?.correctas)
+              ? keyRaw.correctas.map(String)
+              : Array.isArray(keyRaw)
+                ? keyRaw.map(String)
+                : keyRaw?.id
+                  ? [String(keyRaw.id)]
+                  : []
+            const a = [...selected].sort()
+            const b = [...correctIds].sort()
+            correcto = JSON.stringify(a) === JSON.stringify(b)
+          }
+        } else if (tipo === "verdadero_falso") {
+          if (!hasKey) {
+            comentario = "Sin clave publicada."
+          } else {
+            const expected = String(keyRaw?.respuesta ?? keyRaw).toLowerCase()
+            const given = String(ansRaw ?? "").toLowerCase()
+            correcto = expected && given ? norm(expected) === norm(given) : false
+          }
+        } else if (tipo === "respuesta_corta") {
+          if (!hasKey) {
+            comentario = "Sin clave publicada."
+          } else {
+            const expected = String(keyRaw?.respuesta ?? keyRaw)
+            correcto = norm(ansRaw) === norm(expected)
+          }
+        } else if (tipo === "completar") {
+          if (!hasKey) {
+            comentario = "Sin clave publicada."
+          } else {
+            const expected = Array.isArray(keyRaw?.respuestas) ? keyRaw.respuestas : Array.isArray(keyRaw) ? keyRaw : []
+            const given = Array.isArray(ansRaw) ? ansRaw : []
+            correcto = expected.length === given.length && expected.every((x, i) => norm(x) === norm(given[i]))
+          }
+        } else if (tipo === "ordenamiento") {
+          if (!hasKey) {
+            comentario = "Sin clave publicada."
+          } else {
+            const expected = Array.isArray(keyRaw?.orden_correcto)
+              ? keyRaw.orden_correcto.map(String)
+              : Array.isArray(keyRaw)
+                ? keyRaw.map(String)
                 : []
-          const a = [...selected].sort()
-          const b = [...correctIds].sort()
-          correcto = JSON.stringify(a) === JSON.stringify(b)
-        }
-      } else if (tipo === "verdadero_falso") {
-        if (!hasKey) {
-          comentario = "Sin clave publicada."
+            const given = Array.isArray(ansRaw) ? ansRaw.map(String) : []
+            correcto = expected.length > 0 && JSON.stringify(expected) === JSON.stringify(given)
+          }
+        } else if (tipo === "emparejamiento") {
+          if (!hasKey) {
+            comentario = "Sin clave publicada."
+          } else {
+            const expectedPairs = Array.isArray(keyRaw?.pares_correctos) ? keyRaw.pares_correctos : []
+            const expectedSet = new Set(expectedPairs.map((p) => `${p.a}|${p.b}`))
+            const given = Array.isArray(ansRaw) ? ansRaw : []
+            const givenSet = new Set(given.map(String))
+            correcto =
+              expectedSet.size > 0 && expectedSet.size === givenSet.size && [...expectedSet].every((x) => givenSet.has(x))
+          }
         } else {
-          const expected = String(keyRaw?.respuesta ?? keyRaw).toLowerCase()
-          const given = String(ansRaw ?? "").toLowerCase()
-          correcto = expected && given ? norm(expected) === norm(given) : false
+          correcto = null
+          comentario = "Calificación automática no disponible."
         }
-      } else if (tipo === "respuesta_corta") {
-        if (!hasKey) {
-          comentario = "Sin clave publicada."
-        } else {
-          const expected = String(keyRaw?.respuesta ?? keyRaw)
-          correcto = norm(ansRaw) === norm(expected)
-        }
-      } else if (tipo === "completar") {
-        if (!hasKey) {
-          comentario = "Sin clave publicada."
-        } else {
-          const expected = Array.isArray(keyRaw?.respuestas) ? keyRaw.respuestas : Array.isArray(keyRaw) ? keyRaw : []
-          const given = Array.isArray(ansRaw) ? ansRaw : []
-          correcto = expected.length === given.length && expected.every((x, i) => norm(x) === norm(given[i]))
-        }
-      } else if (tipo === "ordenamiento") {
-        if (!hasKey) {
-          comentario = "Sin clave publicada."
-        } else {
-          const expected = Array.isArray(keyRaw?.orden_correcto)
-            ? keyRaw.orden_correcto.map(String)
-            : Array.isArray(keyRaw)
-              ? keyRaw.map(String)
-              : []
-          const given = Array.isArray(ansRaw) ? ansRaw.map(String) : []
-          correcto = expected.length > 0 && JSON.stringify(expected) === JSON.stringify(given)
-        }
-      } else if (tipo === "emparejamiento") {
-        if (!hasKey) {
-          comentario = "Sin clave publicada."
-        } else {
-          const expectedPairs = Array.isArray(keyRaw?.pares_correctos) ? keyRaw.pares_correctos : []
-          const expectedSet = new Set(expectedPairs.map((p) => `${p.a}|${p.b}`))
-          const given = Array.isArray(ansRaw) ? ansRaw : []
-          const givenSet = new Set(given.map(String))
-          correcto =
-            expectedSet.size > 0 && expectedSet.size === givenSet.size && [...expectedSet].every((x) => givenSet.has(x))
-        }
-      } else {
-        correcto = null
-        comentario = "Calificación automática no disponible."
-      }
 
-      if (correcto === true) puntosGanados += puntos
+        if (correcto === true) puntosGanados += puntos
 
-      detalle.push({
-        preguntaId: p.id,
-        puntos: hasKey ? puntos : 0,
-        respuesta: ansRaw ?? null,
-        correcto,
-        explicacion: p.explicacion || comentario,
+        detalle.push({
+          preguntaId: p.id,
+          puntos: hasKey ? puntos : 0,
+          respuesta: ansRaw ?? null,
+          correcto,
+          explicacion: p.explicacion || comentario,
+        })
       })
-    })
 
     const porcentaje = puntosTotal > 0 ? Math.round((puntosGanados / puntosTotal) * 10000) / 100 : null
     const aprobado = porcentaje !== null ? porcentaje >= (examen.porcentaje_aprobacion || 70) : null
@@ -363,11 +427,11 @@ export default function Examen() {
           setPresentacion((prev) => {
             const newState = prev
               ? {
-                  ...prev,
-                  estado: resp?.data?.estado || "completado",
-                  finished: true,
-                  fecha_finalizacion: resp?.data?.fecha_finalizacion || new Date().toISOString(),
-                }
+                ...prev,
+                estado: resp?.data?.estado || "completado",
+                finished: true,
+                fecha_finalizacion: resp?.data?.fecha_finalizacion || new Date().toISOString(),
+              }
               : prev
             return newState
           })
@@ -423,7 +487,7 @@ export default function Examen() {
             `exam_prog:${presentacion.presentacion_id}`,
             JSON.stringify({ draft, index, ts: Date.now(), pending: true }),
           )
-        } catch {}
+        } catch { }
       }
     },
     [presentacion?.presentacion_id, buildDraftAndPayload, saveExamProgress, setWaitingAfterTimeout, setError],
@@ -475,58 +539,61 @@ export default function Examen() {
   useEffect(() => {
     let alive = true
     const ctrl = new AbortController()
-    ;(async () => {
-      try {
-        setLoading(true)
-        setError("")
-        const c = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal })
-        if (!alive) return
-        if (!c?.id) {
-          setError("Curso no encontrado o no estás inscrito.")
-          setCourse(null)
-          return
-        }
-        setCourse(c)
+      ; (async () => {
+        try {
+          setLoading(true)
+          setError("")
+          const c = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal })
+          if (!alive) return
+          if (!c?.id) {
+            setError("Curso no encontrado o no estás inscrito.")
+            setCourse(null)
+            return
+          }
+          setCourse(c)
 
-        const mine = await fnsRef.current.fetchMyExamBookings?.({
-          curso_id: Number(c.id),
-          upcoming: true,
-          user_id: user?.id,
-          signal: ctrl.signal,
-        })
-        const list = Array.isArray(mine?.bookings) ? mine.bookings : mine?.items || []
-        const b = list[0] || null
-        if (!alive) return
-        if (!b) {
-          setError("No tienes un horario agendado para este curso.")
+          // 1) upcoming
+          const mineUpcoming = await fnsRef.current.fetchMyExamBookings?.({
+            curso_id: Number(c.id),
+            upcoming: true,
+            user_id: user?.id,
+            signal: ctrl.signal,
+          })
+          let list = Array.isArray(mineUpcoming?.bookings) ? mineUpcoming.bookings : mineUpcoming?.items || []
+          if (!alive) return
+
+          // preferir completada si está en upcoming (raro, pero seguro)
+          let chosen = list.find(isPresentationCompleted) || list[0] || null
+
+          // 2) fallback: sin upcoming si no hay nada o no hay completadas
+          if (!chosen) {
+            const mineAll = await fnsRef.current.fetchMyExamBookings?.({
+              curso_id: Number(c.id),
+              upcoming: false,
+              user_id: user?.id,
+              signal: ctrl.signal,
+            })
+            const all = Array.isArray(mineAll?.bookings) ? mineAll.bookings : mineAll?.items || []
+            chosen = all.find(isPresentationCompleted) || all[0] || null
+          }
+
+          if (!chosen) {
+            setError("No tienes un horario agendado para este curso.")
+            setMySchedule(null)
+            return
+          }
+
+          console.log("[booking crudo]", chosen);
+
+          setMySchedule(bookingToMySchedule(chosen))
+        } catch (e) {
+          if (!alive) return
+          setError(e?.message || "No se pudo cargar tu horario.")
           setMySchedule(null)
-          return
+        } finally {
+          if (alive) setLoading(false)
         }
-
-        setMySchedule({
-          horario_id: b.horario_id ?? b.horario_examen_id ?? b.horario_id,
-          fecha_examen: b.fecha_examen,
-          hora_inicio: b.hora_inicio,
-          hora_fin: b.hora_fin,
-          presentacion: {
-            id: b.presentacion_id ?? null,
-            estado: b.presentacion_estado ?? null,
-            examen_id: b.presentacion_examen_id ?? null,
-            porcentaje: b.porcentaje_obtenido ?? null,
-            aprobado: b.aprobado ?? null,
-            fecha_finalizacion: b.presentacion_fecha_finalizacion ?? null,
-            remaining_seconds: b.presentacion_remaining_seconds ?? null,
-            completada: !!b.presentacion_completada,
-          },
-        })
-      } catch (e) {
-        if (!alive) return
-        setError(e?.message || "No se pudo cargar tu horario.")
-        setMySchedule(null)
-      } finally {
-        if (alive) setLoading(false)
-      }
-    })()
+      })()
     return () => {
       alive = false
       ctrl.abort()
@@ -536,34 +603,34 @@ export default function Examen() {
   // --------------------- Elegir examen aleatorio del curso ---------------------
   useEffect(() => {
     let alive = true
-    ;(async () => {
-      if (!course?.id) {
-        console.log("[v0] examId useEffect - no course.id")
-        setExamId(null)
-        return
-      }
-      try {
-        console.log("[v0] examId useEffect - fetching exams for course:", course.id)
-        const data = await fetchCourseExams?.(Number(course.id))
-        const items = Array.isArray(data?.items) ? data.items : []
-        console.log("[v0] examId useEffect - items received:", items.length)
-        if (!alive) return
-        const uniqueExamIds = [...new Set(items.map((it) => it?.exam?.id).filter(Boolean))]
-        console.log("[v0] examId useEffect - unique exam IDs:", uniqueExamIds)
-        if (!uniqueExamIds.length) {
-          console.log("[v0] examId useEffect - no exams found")
+      ; (async () => {
+        if (!course?.id) {
+          console.log("[v0] examId useEffect - no course.id")
           setExamId(null)
           return
         }
-        const randomExamId = uniqueExamIds[Math.floor(Math.random() * uniqueExamIds.length)]
-        console.log("[v0] examId useEffect - selected exam ID:", randomExamId)
-        setExamId(randomExamId)
-      } catch (err) {
-        console.error("[v0] examId useEffect - error:", err)
-        if (!alive) return
-        setExamId(null)
-      }
-    })()
+        try {
+          console.log("[v0] examId useEffect - fetching exams for course:", course.id)
+          const data = await fetchCourseExams?.(Number(course.id))
+          const items = Array.isArray(data?.items) ? data.items : []
+          console.log("[v0] examId useEffect - items received:", items.length)
+          if (!alive) return
+          const uniqueExamIds = [...new Set(items.map((it) => it?.exam?.id).filter(Boolean))]
+          console.log("[v0] examId useEffect - unique exam IDs:", uniqueExamIds)
+          if (!uniqueExamIds.length) {
+            console.log("[v0] examId useEffect - no exams found")
+            setExamId(null)
+            return
+          }
+          const randomExamId = uniqueExamIds[Math.floor(Math.random() * uniqueExamIds.length)]
+          console.log("[v0] examId useEffect - selected exam ID:", randomExamId)
+          setExamId(randomExamId)
+        } catch (err) {
+          console.error("[v0] examId useEffect - error:", err)
+          if (!alive) return
+          setExamId(null)
+        }
+      })()
     return () => {
       alive = false
     }
@@ -572,48 +639,48 @@ export default function Examen() {
   // --------------------- Intentar reanudar (solo ofrecer) ---------------------
   useEffect(() => {
     let alive = true
-    ;(async () => {
-      if (!course?.id || !mySchedule?.horario_id || !examId) return
-      try {
-        setError("")
-        const running = await resumeRunningExamAttempt(Number(examId), { horario_id: Number(mySchedule.horario_id) })
-        if (!alive) return
-        if (running && running.presentacion_id) {
-          const isFinishedServer =
-            String(running.estado || "").toLowerCase() === "completado" ||
-            String(running.estado || "").toLowerCase() === "abandonado" ||
-            running.finished === true
+      ; (async () => {
+        if (!course?.id || !mySchedule?.horario_id || !examId) return
+        try {
+          setError("")
+          const running = await resumeRunningExamAttempt(Number(examId), { horario_id: Number(mySchedule.horario_id) })
+          if (!alive) return
+          if (running && running.presentacion_id) {
+            const isFinishedServer =
+              String(running.estado || "").toLowerCase() === "completado" ||
+              String(running.estado || "").toLowerCase() === "abandonado" ||
+              running.finished === true
 
-          const noTimeLeft = Number(running.remaining_seconds || 0) <= 0
-          const finishedLocal = !!localStorage.getItem(`exam_final:${running.presentacion_id}`)
+            const noTimeLeft = Number(running.remaining_seconds || 0) <= 0
+            const finishedLocal = !!localStorage.getItem(`exam_final:${running.presentacion_id}`)
 
-          if (noTimeLeft && !isFinishedServer && !finishedLocal) {
-            // Mostrar tarjeta de "enviado y en revisión"
-            setWaitingAfterTimeout(true)
-            setPresentacion(running)
-            setResumeOffer(null)
+            if (noTimeLeft && !isFinishedServer && !finishedLocal) {
+              // Mostrar tarjeta de "enviado y en revisión"
+              setWaitingAfterTimeout(true)
+              setPresentacion(running)
+              setResumeOffer(null)
 
-            // Intento silencioso de cierre en backend (no romper si falla)
-            try {
-              await finishExam?.(running.presentacion_id, { answers: {}, currentIndex: 0, motivo: "timeout" })
-              localStorage.setItem(`exam_final:${running.presentacion_id}`, "1")
-            } catch {}
+              // Intento silencioso de cierre en backend (no romper si falla)
+              try {
+                await finishExam?.(running.presentacion_id, { answers: {}, currentIndex: 0, motivo: "timeout" })
+                localStorage.setItem(`exam_final:${running.presentacion_id}`, "1")
+              } catch { }
 
-            return // no ofrezcas reanudar ni nada más
+              return // no ofrezcas reanudar ni nada más
+            }
+
+            if (!isFinishedServer && !noTimeLeft && !finishedLocal) {
+              setResumeOffer(running)
+            } else {
+              setResumeOffer(null)
+            }
           }
-
-          if (!isFinishedServer && !noTimeLeft && !finishedLocal) {
-            setResumeOffer(running)
-          } else {
-            setResumeOffer(null)
+        } catch (e) {
+          if (!(e?.code === "NO_RUNNING" || e?.status === 404)) {
+            setError(e?.message || "No se pudo verificar si tenías un intento en curso.")
           }
         }
-      } catch (e) {
-        if (!(e?.code === "NO_RUNNING" || e?.status === 404)) {
-          setError(e?.message || "No se pudo verificar si tenías un intento en curso.")
-        }
-      }
-    })()
+      })()
     return () => {
       alive = false
     }
@@ -698,9 +765,9 @@ export default function Examen() {
         if (!sent) {
           try {
             saveExamProgress?.(presentacion.presentacion_id, draft, index)
-          } catch {}
+          } catch { }
         }
-      } catch {}
+      } catch { }
     }
     window.addEventListener("beforeunload", onUnload)
     return () => window.removeEventListener("beforeunload", onUnload)
@@ -742,7 +809,7 @@ export default function Examen() {
           // compat antiguo: convertir answers plano a draft
           restoredDraft = Object.fromEntries(Object.entries(progress.answers).map(([k, v]) => [String(k), v]))
         }
-      } catch {}
+      } catch { }
 
       // convertir draft al estado answers (mismo shape) + podar huérfanas
       try {
@@ -834,6 +901,12 @@ export default function Examen() {
         return
       }
 
+      if (!qaMode && mySchedule?.is_virtual === false && mySchedule?.habilitado !== true) {
+        setError("El docente debe habilitarte para dar el examen.");
+        setLoading(false);
+        return;
+      }
+
       console.log("[v0] Intentando iniciar examen con código:", codeToSend)
 
       const started = await startExam(Number(examId), {
@@ -920,7 +993,7 @@ export default function Examen() {
             await finishExam?.(pid, { answers: {}, currentIndex: 0, motivo: "timeout" })
             localStorage.setItem(`exam_final:${pid}`, "1")
           }
-        } catch {}
+        } catch { }
 
         setError("") // no mostrar error
         setLoading(false) // Restaurar loading
@@ -1189,6 +1262,7 @@ export default function Examen() {
               marginBottom: 14,
             }}
           >
+            {console.log(mySchedule)}
             {mySchedule ? (
               <>
                 <strong>Fecha y hora:</strong> {fmtDate(mySchedule.fecha_examen)} {fmtTime(mySchedule.hora_inicio)}–
@@ -1256,21 +1330,6 @@ export default function Examen() {
             ) : (
               <strong>No tienes un horario de examen agendado para este curso.</strong>
             )}
-            {!qaMode && mySchedule && !isWithinSchedule && (
-              <div
-                style={{
-                  marginTop: 8,
-                  padding: "10px 12px",
-                  borderRadius: 10,
-                  background: "#fff7ed",
-                  border: "1px solid #fdba74",
-                  color: "#9a3412",
-                }}
-              >
-                Aún no estás dentro del horario para iniciar el examen. Ventana: {fmtDate(mySchedule.fecha_examen)}{" "}
-                {fmtTime(mySchedule.hora_inicio)}–{fmtTime(mySchedule.hora_fin)}.
-              </div>
-            )}
           </div>
 
           {qaMode && (
@@ -1311,7 +1370,8 @@ export default function Examen() {
                     !mySchedule?.horario_id ||
                     !examId ||
                     mySchedule?.presentacion?.completada === true ||
-                    (!qaMode && !isWithinSchedule)
+                    (!qaMode && !isWithinSchedule) ||
+                    (!qaMode && mySchedule?.is_virtual === false && mySchedule?.habilitado !== true)
                   }
                   style={{
                     padding: "10px 16px",
@@ -1321,10 +1381,11 @@ export default function Examen() {
                     color: "white",
                     cursor:
                       loading ||
-                      !mySchedule?.horario_id ||
-                      !examId ||
-                      mySchedule?.presentacion?.completada === true ||
-                      (!qaMode && !isWithinSchedule)
+                        !mySchedule?.horario_id ||
+                        !examId ||
+                        mySchedule?.presentacion?.completada === true ||
+                        (!qaMode && !isWithinSchedule) ||
+                        (!qaMode && mySchedule?.is_virtual === false && mySchedule?.habilitado !== true)
                         ? "not-allowed"
                         : "pointer",
                   }}
@@ -1352,6 +1413,33 @@ export default function Examen() {
         </form>
       )}
 
+      {mySchedule && (
+        <div style={{ marginTop: 8 }}>
+          {!mySchedule.presentacion.completada && (
+            mySchedule.is_virtual ? (
+              <span style={{
+                padding: "4px 8px",
+                borderRadius: 8,
+                background: "#eef2ff",
+                color: "#3730a3",
+                fontWeight: 700
+              }}>
+                Examen virtual
+              </span>
+            ) : (
+              <span style={{
+                padding: "4px 8px",
+                borderRadius: 8,
+                background: mySchedule.habilitado ? "#dcfce7" : "#fee2e2",
+                color: mySchedule.habilitado ? "#065f46" : "#991b1b",
+                fontWeight: 700,
+              }}>
+                {mySchedule.habilitado ? "Habilitado para iniciar" : "Pendiente de habilitación"}
+              </span>
+            )
+          )}
+        </div>
+      )}
       {/* Ejecución */}
       {accesoConcedido && examen && !waitingAfterTimeout && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 280px", gap: 16 }}>
@@ -1592,10 +1680,6 @@ export default function Examen() {
             </div>
           </aside>
         </div>
-      )}
-
-      {error && !accesoConcedido && !waitingAfterTimeout && (
-        <p style={{ marginTop: 12, color: "crimson", fontWeight: 600 }}>{error}</p>
       )}
 
       {/* Confirm dialog */}

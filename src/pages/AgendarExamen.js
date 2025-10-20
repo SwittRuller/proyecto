@@ -71,6 +71,27 @@ export default function AgendarExamen() {
   const ONE_MINUTE_MS = 60 * 1000; // ventana/cooldown de 1 minuto
   const CANCEL_CUTOFF_MINUTES = 60; // regla previa: no cancelar a menos de 60m del inicio
 
+  function getBookedAtMs(b) {
+    const candidates = [
+      b?.agendado_en_ts,          // lo que ya pones en optimista
+      b?.fecha_agendamiento,      // <-- viene de agendamientos_examen
+      b?.fechaAgendamiento,
+      b?.agendado_el,
+      b?.created_at,
+      b?.createdAt,
+      b?.fecha_creacion,
+      b?.fecha_creado,
+      b?.data?.created_at,
+      b?.created_ts,
+    ];
+    for (const c of candidates) {
+      const ms = toMs(c);
+      if (ms != null) return ms;
+    }
+    return null;
+  }
+
+
   // ---------- FIX helpers: id real y normalización ----------
   const pickBookingId = (obj) => {
     const candidates = [
@@ -123,22 +144,6 @@ export default function AgendarExamen() {
     return null;
   }
 
-  function getBookedAtMs(b) {
-    const candidates = [
-      b?.agendado_en_ts,
-      b?.created_at,
-      b?.createdAt,
-      b?.fecha_creacion,
-      b?.fecha_creado,
-      b?.data?.created_at,
-      b?.created_ts,
-    ];
-    for (const c of candidates) {
-      const ms = toMs(c);
-      if (ms != null) return ms;
-    }
-    return null;
-  }
 
   // Datos del curso
   const [loadingCourse, setLoadingCourse] = useState(true);
@@ -178,7 +183,7 @@ export default function AgendarExamen() {
   useEffect(() => {
     try {
       localStorage.setItem(cooldownKey, String(bookCooldownUntil || 0));
-    } catch {}
+    } catch { }
   }, [bookCooldownUntil, cooldownKey]);
   const cooldownActive = nowTs < bookCooldownUntil;
   const cooldownSecsLeft = Math.max(0, Math.ceil((bookCooldownUntil - nowTs) / 1000));
@@ -228,20 +233,18 @@ export default function AgendarExamen() {
   function canCancelBooking(b) {
     if (!b) return false;
 
-    // Regla previa: no cancelar si faltan < 60 min para el inicio
-    let okByExamCutoff = true;
+    // Regla 1: no cancelar si faltan < 60 min para el inicio
     const start = toDateTime(b.fecha_examen, b.hora_inicio);
-    if (start) {
-      const cutoffTs = start.getTime() - CANCEL_CUTOFF_MINUTES * 60 * 1000;
-      okByExamCutoff = Date.now() < cutoffTs;
-    }
+    const okByExamCutoff = start
+      ? Date.now() < (start.getTime() - CANCEL_CUTOFF_MINUTES * 60 * 1000)
+      : true; // si no viene fecha/hora, no bloquees por esta regla
 
-    // Nueva regla: sólo dentro de 1 minuto de haber agendado
+    // Regla 2: permitir cancelar dentro del primer minuto de haber agendado (misclick)
     const createdMs = getBookedAtMs(b);
-    if (createdMs == null) return false; // si no sabemos cuándo se creó, bloqueamos
-    const okByOneMinute = Date.now() - createdMs <= ONE_MINUTE_MS;
+    const withinOneMinute = createdMs != null && (Date.now() - createdMs <= ONE_MINUTE_MS);
 
-    return okByExamCutoff && okByOneMinute;
+    // Puedes cancelar si cumples cualquiera de las dos
+    return okByExamCutoff || withinOneMinute;
   }
 
   const closeTermsModal = () => {
@@ -289,8 +292,8 @@ export default function AgendarExamen() {
     const progress = Number(getCourseProgress?.(course.id) || 0);
     const min = toNum(
       course?.porcentaje_minimo_examen ??
-        course?.porcentaje_minimo_aprobacion ??
-        100,
+      course?.porcentaje_minimo_aprobacion ??
+      100,
       100
     );
     return Boolean(course?.completado) || progress >= min;
@@ -502,7 +505,7 @@ export default function AgendarExamen() {
 
     // Verificación extra por ventana de 1 minuto (por si llega a presionar justo en el cambio)
     if (!canCancelBooking(b)) {
-      setSchedulesErr("Ya no puedes cancelar: solo dispones de 1 minuto después de agendar.");
+      setSchedulesErr("No puedes cancelar: faltan menos de 60 minutos para el inicio y ya pasó el primer minuto tras agendar.");
       return;
     }
 
@@ -713,12 +716,12 @@ export default function AgendarExamen() {
                       ? alreadyBooked
                         ? "Ya estás agendado"
                         : inactivo
-                        ? "Horario inactivo"
-                        : lleno
-                        ? "Sin cupos"
-                        : cooldownActive
-                        ? `Espera ${cooldownSecsLeft}s para volver a agendar`
-                        : "Agendar"
+                          ? "Horario inactivo"
+                          : lleno
+                            ? "Sin cupos"
+                            : cooldownActive
+                              ? `Espera ${cooldownSecsLeft}s para volver a agendar`
+                              : "Agendar"
                       : "Completa el curso para agendar";
 
                     return (
@@ -840,22 +843,37 @@ export default function AgendarExamen() {
             <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 10 }}>
               {myBookings.map((b) => {
                 const start = toDateTime(b.fecha_examen, b.hora_inicio);
-                const finished = start ? start.getTime() <= Date.now() : false;
+                const finished = start ? start.getTime() <= nowTs : false;
 
-                const mayCancel = canCancelBooking(b);
                 const createdMs = getBookedAtMs(b);
-                const secsLeft = createdMs != null ? Math.max(0, Math.ceil((createdMs + ONE_MINUTE_MS - nowTs) / 1000)) : 0;
+                const withinOneMinute = createdMs != null && (nowTs - createdMs <= ONE_MINUTE_MS);
+                const okByExamCutoff = start
+                  ? nowTs < (start.getTime() - CANCEL_CUTOFF_MINUTES * 60 * 1000)
+                  : true;
+
+                // Regla efectiva: puedes cancelar si se cumple cualquiera
+                const mayCancel = okByExamCutoff || withinOneMinute;
+
+                // Solo mostramos el timer si ESTÁS dentro de la zona de no-cancelación (<60m)
+                // y la única vía para cancelar es el minuto de gracia por misclick.
+                const allowByMisclick = !okByExamCutoff && withinOneMinute;
+                const secsLeft = allowByMisclick
+                  ? Math.max(0, Math.ceil((createdMs + ONE_MINUTE_MS - nowTs) / 1000))
+                  : 0;
 
                 const busyKey = String(b.booking_id ?? `hid:${b.horario_examen_id || ""}:${b.fecha_examen || ""}:${b.hora_inicio || ""}`);
                 const isCancelling = !!cancelBusy[busyKey];
 
-                const cancelTitle = mayCancel
-                  ? "Cancelar agendamiento"
-                  : createdMs == null
-                  ? "No se puede cancelar (sin marca de tiempo de agendado)"
-                  : secsLeft <= 0
-                  ? "Ya pasó 1 minuto desde que te agendaste"
-                  : `Se puede cancelar sólo dentro del primer minuto`;
+                let cancelTitle;
+                if (mayCancel) {
+                  cancelTitle = okByExamCutoff
+                    ? "Puedes cancelar hasta 60 min antes del inicio."
+                    : "Puedes cancelar dentro del primer minuto tras agendar.";
+                } else {
+                  cancelTitle = !okByExamCutoff
+                    ? "No puedes cancelar: faltan menos de 60 min y ya pasó el minuto de gracia."
+                    : "No se puede cancelar por ahora.";
+                }
 
                 return (
                   <li
@@ -930,7 +948,7 @@ export default function AgendarExamen() {
                               Finalizado
                             </span>
                           )}
-                          {mayCancel && createdMs != null && (
+                          {allowByMisclick && (
                             <span
                               style={{
                                 padding: "2px 8px",
