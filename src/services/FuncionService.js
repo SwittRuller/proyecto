@@ -1768,4 +1768,8 @@ export const funcionService = {
     }
   },
 
+  async getTimeNow() {
+    return authenticatedRequest(`/api/users/time/now`);
+  },
+
 };

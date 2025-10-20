@@ -5,21 +5,10 @@ import { useParams, useNavigate, useOutletContext, useLocation } from "react-rou
 import { useFuncion } from "../context/FuncionContext"
 import LoadingSpinner from "../components/LoadingSpinner"
 import {
-  BookOpen,
-  Layers,
-  Package,
-  CheckSquare,
-  Play,
-  Coins,
-  Zap,
-  Lock,
-  ChevronDown,
-  ChevronUp,
-  Filter,
-  Info,
-  FolderOpen,
+  BookOpen, Layers, Package, CheckSquare, Play, Lock, ChevronDown, ChevronUp, Filter, Info, FolderOpen,
 } from "lucide-react"
 import StreakModal from "../components/gamification/StreakModal"
+import GamificationStats from "../components/gamification/GamificationStats";
 
 /* ===== Utils ===== */
 const toNumber = (v, d = 0) => {
@@ -27,87 +16,6 @@ const toNumber = (v, d = 0) => {
   return Number.isFinite(n) ? n : d
 }
 
-const ECUADOR_TZ = "America/Guayaquil"
-const getEcuadorYMD = () => {
-  const dtf = new Intl.DateTimeFormat("es-EC", {
-    timeZone: ECUADOR_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  })
-  const parts = Object.fromEntries(dtf.formatToParts(new Date()).map((p) => [p.type, p.value]))
-  return `${parts.year}-${parts.month}-${parts.day}`
-}
-
-const normalizeStreak = (rawIn) => {
-  const r = rawIn?.racha ?? rawIn ?? {}
-  const current = Number(r.current ?? r.racha_actual_dias ?? 0)
-  const best = Number(r.best ?? r.mejor_racha_dias ?? 0)
-  const lastClaimYMD =
-    r.lastClaimYMD ?? (r.fecha_ultima_conexion ? new Date(r.fecha_ultima_conexion).toISOString().slice(0, 10) : null)
-  const claimedToday = r.claimedToday ?? lastClaimYMD === getEcuadorYMD()
-  return { current, best, lastClaimYMD, claimedToday }
-}
-
-const buildClaimedMap = (n) => {
-  const m = {}
-  const total = Number(n || 0)
-  for (let i = 1; i <= total; i++) m[i] = true
-  return m
-}
-
-/* ===== Header stats ===== */
-function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick, streakAttention = false }) {
-  const baseCoins = typeof coins === "object" ? (coins?.cantidad_actual ?? 0) : Number(coins) || 0
-  const streakNum = typeof streak === "number" ? streak : Number(streak) || 0
-
-  const onKey = (cb) => (e) => {
-    if (!cb) return
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault()
-      cb()
-    }
-  }
-
-  return (
-    <div className="gamification-stats">
-      <button
-        type="button"
-        className="stat-card stat-btn"
-        onClick={onCoinsClick}
-        onKeyDown={onKey(onCoinsClick)}
-        aria-label="Ir a Store"
-        title="Ir a Store"
-      >
-        <div className="stat-icon">
-          <Coins className="w-5 h-5" />
-        </div>
-        <div className="stat-info">
-          <span className="stat-value">{baseCoins}</span>
-          <span className="stat-label">UTMCoins</span>
-        </div>
-      </button>
-
-      <button
-        type="button"
-        className={`stat-card stat-btn ${streakAttention ? "streak-attention" : ""}`}
-        onClick={onStreakClick}
-        onKeyDown={onKey(onStreakClick)}
-        aria-label="Abrir racha diaria"
-        title="Racha diaria"
-      >
-        <div className="stat-icon">
-          <Zap className="w-5 h-5" />
-        </div>
-        <div className="stat-info">
-          <span className="stat-value">{streakNum}</span>
-          <span className="stat-label">Racha (días)</span>
-        </div>
-        {streakAttention && <span className="streak-badge">¡Reclama!</span>}
-      </button>
-    </div>
-  )
-}
 
 /* ===== Utilidades de animación ===== */
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
@@ -142,16 +50,13 @@ const CursoDetalle = () => {
   const {
     fetchCourses,
     getCourseStructureStudent,
-    utmCoins,
     progressLoading,
     isElementCompleted,
     isElementUnlocked,
     getElementProgress,
     initializeStudentData,
     getCourseProgress,
-    studentStreak,
     getStudentStreak,
-    claimStudentStreak,
   } = useFuncion()
 
   const [curso, setCurso] = useState(null)
@@ -159,12 +64,9 @@ const CursoDetalle = () => {
   const [loading, setLoading] = useState(true)
   const [firstComponentId, setFirstComponentId] = useState(null)
 
-  const [openModules, setOpenModules] = useState({})
   const [openLevels, setOpenLevels] = useState({})
   const [filter, setFilter] = useState("all")
   const [openStreak, setOpenStreak] = useState(false)
-
-  const uiStreak = normalizeStreak(studentStreak)
 
   useEffect(() => {
     initializeStudentData?.()
@@ -198,7 +100,7 @@ const CursoDetalle = () => {
       prevFlagsRef.current = flags
       try {
         sessionStorage.setItem(`courseFlags:${curso.codigo_curso}`, serialized)
-      } catch {}
+      } catch { }
       navigate(".", {
         replace: true,
         state: { ...(location.state || {}), ...flags },
@@ -207,41 +109,39 @@ const CursoDetalle = () => {
   }, [curso, progressLoading, getCourseProgress, navigate, location.state])
 
   useEffect(() => {
-    getStudentStreak?.().catch(() => {})
+    getStudentStreak?.().catch(() => { })
   }, [codigoCurso, getStudentStreak])
-
-  const coinsDisplay = utmCoins?.cantidad_actual ?? 0
 
   useEffect(() => {
     let isMounted = true
     setLoading(true)
-    ;(async () => {
-      try {
-        const courseData = await fetchCourses({ search: codigoCurso })
-        if (!isMounted) return
-        const found = courseData.courses.find((c) => c.codigo_curso === codigoCurso)
-        setCurso(found || null)
-
-        if (found && String(found.tipo) !== "examen_solo") {
-          const structureData = await getCourseStructureStudent(found.id)
+      ; (async () => {
+        try {
+          const courseData = await fetchCourses({ search: codigoCurso })
           if (!isMounted) return
+          const found = courseData.courses.find((c) => c.codigo_curso === codigoCurso)
+          setCurso(found || null)
 
-          if (structureData.structure.length > 0) {
-            const niv = structureData.structure[0]
-            const mod = niv.children?.[0]
-            const comp = mod?.children?.[0]
-            if (comp) setFirstComponentId(comp.id)
+          if (found && String(found.tipo) !== "examen_solo") {
+            const structureData = await getCourseStructureStudent(found.id)
+            if (!isMounted) return
+
+            if (structureData.structure.length > 0) {
+              const niv = structureData.structure[0]
+              const mod = niv.children?.[0]
+              const comp = mod?.children?.[0]
+              if (comp) setFirstComponentId(comp.id)
+            }
+            setEstructura(structureData.structure)
+          } else {
+            setEstructura([])
           }
-          setEstructura(structureData.structure)
-        } else {
-          setEstructura([])
+        } catch (e) {
+          console.error("Error cargando curso:", e)
+        } finally {
+          if (isMounted) setLoading(false)
         }
-      } catch (e) {
-        console.error("Error cargando curso:", e)
-      } finally {
-        if (isMounted) setLoading(false)
-      }
-    })()
+      })()
     return () => {
       isMounted = false
     }
@@ -296,7 +196,7 @@ const CursoDetalle = () => {
       if (mo) mo.disconnect()
       imgs.forEach((img) => img.removeEventListener("load", onImgLoad))
     }
-  }, [loading, progressLoading, estructura, curso, openModules, filter, setFooterVisible])
+  }, [loading, progressLoading, estructura, curso, filter, setFooterVisible])
 
   useEffect(
     () => () => {
@@ -665,7 +565,6 @@ const CursoDetalle = () => {
         .cr-title{ font-size:.8rem; color: var(--muted); }
         .cr-value{ font-size:1.4rem; font-weight:800; }
 
-        .gamification-stats{ display:flex; gap:12px; flex-wrap:wrap; }
         .stat-card{
           position:relative;
           background:#fff; border:1px solid var(--border);
@@ -782,7 +681,6 @@ const CursoDetalle = () => {
           .cr-value{ font-size: 1.3rem; }
           /* Gamification stats en fila en tablets */
           .gamification-stats{ width: 100%; justify-content: center; }
-          .stat-card{ min-width: 140px; flex: 0 1 auto; }
           .level-section{ padding: 14px; }
           .level-icon{ width: 36px; height: 36px; }
           .level-name{ font-size: 18px; }
@@ -864,11 +762,8 @@ const CursoDetalle = () => {
             </div>
 
             <GamificationStats
-              coins={{ cantidad_actual: coinsDisplay }}
-              streak={uiStreak.current}
               onCoinsClick={() => navigate(`/curso/${codigoCurso}/store`)}
               onStreakClick={() => setOpenStreak(true)}
-              streakAttention={!uiStreak.claimedToday}
             />
           </div>
         </div>
@@ -943,22 +838,7 @@ const CursoDetalle = () => {
         <StreakModal
           open={openStreak}
           onClose={() => setOpenStreak(false)}
-          streakDays={uiStreak.current}
-          lastClaimYMD={uiStreak.lastClaimYMD}
-          claimedMap={buildClaimedMap(uiStreak.current)}
           totalDays={100}
-          onClaim={async () => {
-            try {
-              const res = await claimStudentStreak?.()
-              if (!res?.ok) return { ok: false }
-              if (res?.claimedToday) return { ok: false }
-              if ((res?.awarded ?? 0) <= 0) return { ok: false }
-              return { ok: true }
-            } catch (e) {
-              console.error("[streak] onClaim error", e)
-              return { ok: false }
-            }
-          }}
         />
       </div>
     </>
