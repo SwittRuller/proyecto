@@ -234,7 +234,7 @@ const CourseList = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const navigate = useNavigate()
-
+  
   const [searchTerm, setSearchTerm] = useState("")
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("")
   const [currentPage, setCurrentPage] = useState(1)
@@ -245,6 +245,17 @@ const CourseList = () => {
   const isTeacher = currentRole === "docente"
   const isStudent = currentRole === "estudiante"
 
+  const [layout, setLayout] = useState(() => {
+  try {
+    return localStorage.getItem("courseListLayout") || "one";
+  } catch {
+    return "one";
+  }
+});
+const changeLayout = (mode) => {
+  setLayout(mode);
+  try { localStorage.setItem("courseListLayout", mode); } catch {}
+};
   const getCourses = useCallback(
     async (page = 1) => {
       try {
@@ -401,6 +412,7 @@ const CourseList = () => {
           </div>
 
           <div className="hc-right">
+            
             <div className="search-wrapper">
               <span className="search-icon">🔍</span>
               <input
@@ -414,6 +426,28 @@ const CourseList = () => {
                 className="search-input"
               />
             </div>
+
+            <div className="view-toggle" style={{ marginBottom: -20}}>
+              <h3> Vista:</h3>
+              <button
+                className="vt-btn"
+                aria-pressed={layout === "one"}
+                onClick={() => setLayout("one")}
+                title="Vista de 1 columna"
+              >
+                Lista
+              </button>
+              <button
+                className="vt-btn"
+                aria-pressed={layout === "two"}
+                onClick={() => setLayout("two")}
+                title="Vista de 2 columnas"
+              >
+                Cuadricula
+              </button>
+            </div>
+
+            
           </div>
         </div>
 
@@ -458,7 +492,7 @@ const CourseList = () => {
         )}
 
         {/* === LISTA DE CURSOS === */}
-        <div className="courses-list">
+        <div className={`courses-list ${layout === "two" ? "grid-2" : "list-1"}`}>
           {paginatedCourses.length === 0 ? (
             <div className="no-results">
               <div className="no-results-icon">📚</div>
@@ -565,9 +599,10 @@ const CourseList = () => {
                   {/* Contenido principal */}
                   <div className="course-content cr-main">
                     <div className="course-meta">
-                      <h3 className="course-title">
-                        {course.title} <span className="course-code">{course.code}</span>{" "}
-                      </h3>
+                      <div className="title-row">
+                        <h3 className="course-title">{course.title}</h3>
+                        {course.code && <span className="course-code">{course.code}</span>}
+                      </div>
                     </div>
 
                     <p className="course-description">{course.description}</p>

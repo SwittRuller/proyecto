@@ -1,7 +1,8 @@
 :root {
   /* Ajusta a tu gusto: 980–1200px funciona bien */
-  --page-max: 1100px;
+  --page-max:  1200px;
   --page-gutter: clamp(16px, 3vw, 28px);
+  
 }
 
 .courses-page{
@@ -36,6 +37,7 @@
   max-width: 96%;
   margin: 0 auto;
   color: #1f2937;
+  
 }
 
 .header-combo {
@@ -46,10 +48,12 @@
   margin-bottom: 24px;
   padding-bottom: 20px;
   border-bottom: 2px solid #e5e7eb;
+  flex-wrap: wrap;  
+  
 }
 
 .hc-left {
-  flex: 1;
+  flex: 1 1 420px;
   min-width: 0;
 }
 
@@ -69,7 +73,8 @@
 }
 
 .hc-right {
-  flex-shrink: 0;
+   flex: 0 1 clamp(260px, 30vw, 380px); 
+    min-width: 0;
 }
 
 .search-wrapper {
@@ -95,8 +100,16 @@
   font-size: 15px;
   transition: all 0.2s ease;
   background: #fff;
+  max-width: 100%;
+  box-sizing: border-box;  
 }
 
+/* Ajuste suave en pantallas medianas/grandes */
+@media (max-width: 1280px){
+  .hc-right{ flex-basis: clamp(240px, 40vw, 360px); }
+ }
+
+ 
 .search-input:focus {
   outline: none;
   border-color: #3b82f6;
@@ -144,7 +157,8 @@
 .course-card {
   display: flex;
   gap: 20px;
-  background: white;
+ 
+  background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 50%, #f1f8e9 100%);
   border: 1px solid #e5e7eb;
   border-radius: 16px;
   padding: 20px;
@@ -181,7 +195,7 @@
 .inactive-badge {
   position: absolute;
   top: 16px;
-  right: 16px;
+  left: 16px;
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 12px;
@@ -944,4 +958,130 @@
   .error-container h3 {
     font-size: 20px;
   }
+}
+
+/* ------- Toggle de vista ------- */
+.view-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.view-toggle .vt-btn {
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all .2s ease;
+}
+.view-toggle .vt-btn[aria-pressed="true"]{
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59,130,246,.1);
+}
+
+/* ------- Lista en grid de 2 col ------- */
+.courses-list.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(520px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+/* Mantener card horizontal dentro de cada celda, y compactar un poco */
+.courses-list.grid-2 .course-card {
+  height: 100%;
+  padding: 16px;            /* antes 20px */
+}
+.courses-list.grid-2 .cr-media { width: 180px; }        /* antes 220px */
+.courses-list.grid-2 .course-image { height: 130px; }    /* antes 160px */
+.courses-list.grid-2 .cr-aside { width: 180px; }         /* antes 200px */
+.courses-list.grid-2 .course-title { font-size: clamp(17px, 1.8vw, 20px); }
+.courses-list.grid-2 .course-description { font-size: 13.5px; }
+
+/* Último card centrado si el total es impar */
+.courses-list.grid-2 > .course-card:last-child:nth-child(odd){
+  grid-column: 1 / -1;
+  justify-self: center;
+  max-width: min(880px, 100%);
+}
+
+/* En pantallas más angostas, el grid cae a 1 columna automáticamente */
+@media (max-width: 1200px){
+  .courses-list.grid-2{
+    grid-template-columns: 1fr;
+  }
+  .courses-list.grid-2 > .course-card:last-child:nth-child(odd){
+    grid-column: auto;
+    justify-self: stretch;
+    max-width: none;
+  }
+}
+
+/* === Truncado con puntos suspensivos (multi-línea) para la descripción === */
+.course-description {
+  /* no tocamos tipografías ni layout, solo “recortamos” visualmente */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+/* En vista LISTA (1 columna): deja ver 3 líneas */
+.courses-list .course-description {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* En vista GRID (2 columnas): más compacto, 2 líneas */
+.courses-grid .course-description {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* (Opcional) En móviles, fuerza a 2 líneas para ahorrar espacio */
+@media (max-width: 768px) {
+  .course-description { 
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+
+
+/* === Título + Código en la misma fila con wrap inteligente === */
+.title-row{
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;       /* permite que el código baje a la siguiente línea */
+  min-width: 0;          /* evita empujes raros por textos largos */
+}
+
+/* El título ocupa el espacio disponible */
+.title-row .course-title{
+  flex: 1 1 auto;
+  min-width: 0;          /* permite elipsis si hace falta */
+}
+
+/* El código intenta quedarse a la derecha del título;
+   si no hay espacio, baja como nueva línea debajo del título */
+.title-row .course-code{
+  flex: 0 0 auto;        /* no crecer, no encogerse */
+  white-space: nowrap;   /* no dividir en medio del código */
+  flex-shrink: 0;        /* evita que se “aplane” antes de bajar */
+}
+
+/* En pantallas muy pequeñas, sí permitimos partir el código para que sea legible */
+@media (max-width: 480px){
+  .title-row .course-code{
+    white-space: normal;
+    overflow-wrap: anywhere; /* deja cortar en guiones o donde sea necesario */
+  }
+}
+
+/* Opcional: en la vista de 2 columnas, ajusta un pelín el tamaño del código si quieres */
+.courses-list.grid-2 .title-row .course-code{
+  font-size: 12.5px;
 }
