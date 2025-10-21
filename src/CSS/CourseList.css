@@ -1,43 +1,28 @@
+/* src/CSS/CourseList.css */
 :root {
-  /* Ajusta a tu gusto: 980–1200px funciona bien */
-  --page-max:  1200px;
+  --page-max: 1200px;
   --page-gutter: clamp(16px, 3vw, 28px);
-  
 }
 
-.courses-page{
+.courses-page {
   display: flex;
   justify-content: center;
   padding-inline: var(--page-gutter);
 }
 
-/* Contenedor interno con ancho tope real y centrado */
-.courses-page .courses-container{
+.courses-page .courses-container {
   width: min(var(--page-max), 100%);
   margin-inline: auto;
-  /* Si tu .courses-container original tenía padding, puedes dejarlo en 0
-     y usar solo el gutter del shell para un look más limpio */
   padding: 0;
-  /* Importante para anular "max-width: 96%" definido en estilos embebidos o
-     en hojas que cargan después en build */
   max-width: none !important;
 }
 
-/* Asegura que se “sienta” centrado todo el stack de secciones */
-.courses-page .header-combo,
-.courses-page .stats-bar,
-.courses-page .courses-list,
-.courses-page .pagination{
-  margin-left: auto;
-  margin-right: auto;
-}
-
+/* --- Header, search, stats (se mantiene) --- */
 .courses-container {
   padding: clamp(16px, 2vw, 28px);
   max-width: 96%;
   margin: 0 auto;
   color: #1f2937;
-  
 }
 
 .header-combo {
@@ -48,8 +33,7 @@
   margin-bottom: 24px;
   padding-bottom: 20px;
   border-bottom: 2px solid #e5e7eb;
-  flex-wrap: wrap;  
-  
+  flex-wrap: wrap;
 }
 
 .hc-left {
@@ -62,7 +46,7 @@
   font-weight: 700;
   color: #0f5fb8;
   margin: 0 0 8px 0;
-  letter-spacing: 0.2px;
+  letter-spacing: .2px;
 }
 
 .page-subtitle {
@@ -73,8 +57,8 @@
 }
 
 .hc-right {
-   flex: 0 1 clamp(260px, 30vw, 380px); 
-    min-width: 0;
+  flex: 0 1 clamp(260px, 30vw, 380px);
+  min-width: 0;
 }
 
 .search-wrapper {
@@ -98,22 +82,16 @@
   border: 2px solid #e5e7eb;
   border-radius: 12px;
   font-size: 15px;
-  transition: all 0.2s ease;
+  transition: all .2s ease;
   background: #fff;
   max-width: 100%;
-  box-sizing: border-box;  
+  box-sizing: border-box;
 }
 
-/* Ajuste suave en pantallas medianas/grandes */
-@media (max-width: 1280px){
-  .hc-right{ flex-basis: clamp(240px, 40vw, 360px); }
- }
-
- 
 .search-input:focus {
   outline: none;
   border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, .1);
 }
 
 .stats-bar {
@@ -123,7 +101,7 @@
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border-radius: 16px;
   margin-bottom: 24px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .1);
 }
 
 .stat-item {
@@ -135,40 +113,268 @@
 .stat-number {
   font-size: clamp(24px, 3vw, 32px);
   font-weight: 800;
-  color: white;
+  color: #fff;
   line-height: 1;
 }
 
 .stat-label {
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.95);
+  color: rgba(255, 255, 255, .95);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: .05em;
   font-weight: 600;
 }
 
-.courses-list {
+/* --- Toggle de vista --- */
+.view-toggle {
   display: flex;
-  flex-direction: column;
-  gap: 20px;
+  gap: 8px;
+  align-items: center;
+}
+
+.view-toggle .vt-btn {
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all .2s ease;
+}
+
+.view-toggle .vt-btn[aria-pressed="true"] {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, .1);
+}
+
+/* --- Contenedor principal de la lista --- */
+.courses-list {
   margin-bottom: 24px;
 }
 
+.courses-list.grid-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* cuadrícula = tarjetas una bajo otra */
+.courses-list.list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0; /* sin huecos entre filas; la línea delimita */
+  border-top: 1px solid #e5e7eb;   /* marco superior sutil */
+  border-bottom: 1px solid #e5e7eb; /* marco inferior sutil */
+  background: #fff;
+}
+
+/* =========================
+   VISTA LISTA (filas)
+   ========================= */
+.course-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0; /* más compacto en altura */
+  border-bottom: 1px solid #e5e7eb; /* delimitación entre cursos */
+  background: transparent;
+}
+
+.course-row.clickable {
+  cursor: pointer;
+}
+
+.course-row:hover {
+  background: #f9fafb;
+}
+
+.row-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px; /* menos espacio vertical */
+  min-width: 0;
+}
+
+/* ===== cabecera de fila ===== */
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  width: 100%;
+}
+
+/* Ordenamos para que el progreso quede centrado y a la altura del código */
+.title-row .course-title { order: 0; }
+.title-row .course-code  { order: 1; }
+.title-row .row-progress-inline { order: 2; }
+.title-row .rm-chip, 
+.title-row .rm-chip.sm   { order: 3; }
+.title-row .status-badge  { order: 4; }
+
+.course-title {
+  font-size: clamp(16px, 1.8vw, 18px);
+  font-weight: 700;
+  color: #1f2937;
+  margin: 0;
+  line-height: 1.2; /* compacta */
+}
+
+.course-code {
+  font-size: 12.5px;
+  color: #6b7280;
+  font-weight: 700;
+  background: #f3f4f6;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+}
+
+/* ===== Progreso grande y centrado ===== */
+.row-progress-inline{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  margin-inline: auto;          /* centra en la línea */
+  min-width: clamp(220px, 40%, 520px);
+  justify-content: center;
+}
+.progress-bar.sm{
+  width: clamp(220px, 40vw, 420px); /* más grande */
+  height: 12px;                     /* más alto */
+  background: #e5e7eb;
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.05);
+}
+.progress-percentage.sm{
+  font-size: 13px;
+  font-weight: 800;
+  color: #374151;
+}
+
+/* ===== chips y badges más pequeños ===== */
+.rm-chip {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #4b5563;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  padding: 2px 6px;
+  border-radius: 999px;
+  line-height: 1.2;
+}
+.rm-chip.sm { padding: 2px 6px; font-size: 11.5px; }
+
+.status-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-block;
+  line-height: 1.2;
+}
+
+.status-badge.blue   { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+.status-badge.green  { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+.status-badge.success{ background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+.status-badge.red    { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.status-badge.orange { background: #fed7aa; color: #92400e; border: 1px solid #fdba74; }
+.status-badge.gray   { background: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; }
+
+.row-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ===== línea inferior compacta ===== */
+.row-bottom{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 2px; /* menos separación */
+}
+
+/* Descripción truncada (1 línea para máxima compacidad) */
+.row-desc{
+  flex: 1 1 auto;
+  max-width: unset;
+  color: #4b5563;
+  font-size: 13.5px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  word-break: break-word;
+}
+
+/* Fecha: permite salto de línea si es larga */
+.row-enroll-date{
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #6b7280;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.3;
+}
+
+/* Botones compactos para no aumentar altura */
+.row-enter-btn{
+  padding: 6px 10px;
+  border: none;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all .2s ease;
+  background: #10b981;
+  color: #fff;
+}
+.row-enter-btn:hover{ background:#059669; transform:translateY(-1px); box-shadow:0 4px 12px rgba(16,185,129,.3); }
+
+.row-admin-actions{ display:flex; gap:8px; }
+.row-admin-btn{
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all .2s ease;
+}
+.admin-btn.outline{
+  background: transparent;
+  color: #2563eb;
+  border: 2px solid #3b82f6;
+}
+.admin-btn.outline:hover{
+  background:#eff6ff;
+  box-shadow:0 3px 10px rgba(37,99,235,.18);
+}
+
+/* ===============================
+   VISTA CUADRÍCULA (tarjetas 1 col)
+   =============================== */
 .course-card {
   display: flex;
   gap: 20px;
- 
   background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 50%, #f1f8e9 100%);
   border: 1px solid #e5e7eb;
   border-radius: 16px;
   padding: 20px;
-  transition: all 0.3s ease;
+  transition: all .3s ease;
   position: relative;
   overflow: hidden;
 }
 
 .course-card:hover {
-  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, .08);
   transform: translateY(-2px);
   border-color: #cbd5e1;
 }
@@ -183,11 +389,11 @@
 
 .course-card.featured {
   border-color: #fbbf24;
-  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.15);
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, .15);
 }
 
 .course-card.inactive {
-  opacity: 0.65;
+  opacity: .65;
   background: #f9fafb;
 }
 
@@ -201,7 +407,7 @@
   font-size: 12px;
   font-weight: 700;
   z-index: 2;
-  letter-spacing: 0.3px;
+  letter-spacing: .3px;
 }
 
 .featured-badge {
@@ -227,14 +433,14 @@
   height: 160px;
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .08);
 }
 
 .course-image img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.3s ease;
+  transition: transform .3s ease;
 }
 
 .course-card:hover .course-image img {
@@ -244,7 +450,7 @@
 .course-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, transparent 50%, rgba(0, 0, 0, 0.3));
+  background: linear-gradient(to bottom, transparent 50%, rgba(0, 0, 0, .3));
 }
 
 .cr-main {
@@ -262,29 +468,17 @@
   flex-wrap: wrap;
 }
 
-.course-title {
-  font-size: clamp(18px, 2vw, 22px);
-  font-weight: 700;
-  color: #1f2937;
-  margin: 0;
-  line-height: 1.3;
-}
-
-.course-code {
-  font-size: 13px;
-  color: #6b7280;
-  font-weight: 600;
-  background: #f3f4f6;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid #e5e7eb;
-}
-
 .course-description {
   color: #4b5563;
   line-height: 1.6;
   margin: 0;
   font-size: 14px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .course-details {
@@ -308,30 +502,6 @@
   font-size: 13px;
   font-weight: 700;
   color: #1f2937;
-}
-
-.status-blue {
-  color: #3b82f6;
-}
-
-.status-green {
-  color: #10b981;
-}
-
-.status-success {
-  color: #059669;
-}
-
-.status-red {
-  color: #ef4444;
-}
-
-.status-orange {
-  color: #f59e0b;
-}
-
-.status-gray {
-  color: #6b7280;
 }
 
 .course-stats {
@@ -367,89 +537,6 @@
 
 .enroll-status-inline {
   margin-top: 6px;
-}
-
-.status-badge {
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-  display: inline-block;
-}
-
-.status-badge.blue {
-  background: #dbeafe;
-  color: #1e40af;
-  border: 1px solid #93c5fd;
-}
-
-.status-badge.green {
-  background: #d1fae5;
-  color: #065f46;
-  border: 1px solid #6ee7b7;
-}
-
-.status-badge.success {
-  background: #d1fae5;
-  color: #065f46;
-  border: 1px solid #6ee7b7;
-}
-
-.status-badge.red {
-  background: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fca5a5;
-}
-
-.status-badge.orange {
-  background: #fed7aa;
-  color: #92400e;
-  border: 1px solid #fdba74;
-}
-
-.status-badge.gray {
-  background: #f3f4f6;
-  color: #4b5563;
-  border: 1px solid #d1d5db;
-}
-
-.student-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.progress-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.progress-label {
-  font-size: 13px;
-  color: #6b7280;
-  font-weight: 600;
-}
-
-.progress-percentage {
-  font-size: 13px;
-  font-weight: 700;
-  color: #1f2937;
-}
-
-.progress-bar {
-  height: 10px;
-  background: #e5e7eb;
-  border-radius: 999px;
-  overflow: hidden;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #3b82f6, #8b5cf6);
-  border-radius: 999px;
-  transition: width 0.4s ease;
 }
 
 .final-grade {
@@ -497,7 +584,7 @@
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: .5px;
   width: 100%;
   text-align: center;
 }
@@ -528,47 +615,47 @@
   font-weight: 700;
   font-size: 14px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all .2s ease;
   width: 100%;
   text-align: center;
 }
 
 .enroll-btn:disabled {
-  opacity: 0.5;
+  opacity: .5;
   cursor: not-allowed;
 }
 
 .admin-btn {
   background: #3b82f6;
-  color: white;
+  color: #fff;
 }
 
 .admin-btn:hover:not(:disabled) {
   background: #2563eb;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, .3);
 }
 
 .teacher-btn {
   background: #8b5cf6;
-  color: white;
+  color: #fff;
 }
 
 .teacher-btn:hover:not(:disabled) {
   background: #7c3aed;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
+  box-shadow: 0 4px 12px rgba(139, 92, 246, .3);
 }
 
 .student-btn {
   background: #10b981;
-  color: white;
+  color: #fff;
 }
 
 .student-btn:hover:not(:disabled) {
   background: #059669;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+  box-shadow: 0 4px 12px rgba(16, 185, 129, .3);
 }
 
 .circle-progress {
@@ -602,7 +689,7 @@
   font-size: 12px;
   color: #6b7280;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: .5px;
   font-weight: 700;
 }
 
@@ -616,26 +703,27 @@
   border: 1px solid #6ee7b7;
 }
 
+/* Paginación */
 .pagination {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 20px 24px;
-  background: white;
+  background: #fff;
   border-radius: 14px;
   border: 1px solid #e5e7eb;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .04);
 }
 
 .pagination-btn {
   padding: 12px 24px;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
-  background: white;
+  background: #fff;
   color: #1f2937;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all .2s ease;
   font-size: 14px;
 }
 
@@ -646,7 +734,7 @@
 }
 
 .pagination-btn:disabled {
-  opacity: 0.4;
+  opacity: .4;
   cursor: not-allowed;
 }
 
@@ -668,10 +756,11 @@
   font-weight: 600;
 }
 
+/* No results / errores */
 .no-results {
   text-align: center;
   padding: 60px 24px;
-  background: white;
+  background: #fff;
   border-radius: 16px;
   border: 1px dashed #e5e7eb;
 }
@@ -697,25 +786,25 @@
 .no-results-action {
   padding: 12px 24px;
   background: #3b82f6;
-  color: white;
+  color: #fff;
   border: none;
   border-radius: 10px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all .2s ease;
   font-size: 14px;
 }
 
 .no-results-action:hover {
   background: #2563eb;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, .3);
 }
 
 .error-container {
   text-align: center;
   padding: 60px 24px;
-  background: white;
+  background: #fff;
   border-radius: 16px;
   border: 1px solid #fee2e2;
 }
@@ -741,35 +830,29 @@
 .retry-btn {
   padding: 12px 24px;
   background: #3b82f6;
-  color: white;
+  color: #fff;
   border: none;
   border-radius: 10px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all .2s ease;
   font-size: 14px;
 }
 
 .retry-btn:hover {
   background: #2563eb;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, .3);
 }
 
-
-/* Opcional: que la paginación no “pese” tanto a lo ancho */
-.courses-page .pagination{
-  max-width: 720px;
+/* Responsive */
+@media (max-width:1280px) {
+  .hc-right {
+    flex-basis: clamp(240px, 40vw, 360px);
+  }
 }
 
-/* Mantén el buen comportamiento en móviles (el shell ya se encarga del padding) */
-@media (max-width: 768px){
-  .courses-page{ padding-inline: 16px; }
-  .courses-page .pagination{ max-width: none; }
-}
-
-/* Media queries para responsividad en tablets y móviles */
-@media (max-width: 1024px) {
+@media (max-width:1024px) {
   .header-combo {
     flex-direction: column;
     gap: 16px;
@@ -825,7 +908,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width:768px) {
   .courses-container {
     padding: 16px;
   }
@@ -891,9 +974,17 @@
   .pagination-btn {
     width: 100%;
   }
+
+  .row-progress {
+    min-width: 160px;
+  }
+
+  .row-progress .progress-bar {
+    width: 140px;
+  }
 }
 
-@media (max-width: 480px) {
+@media (max-width:480px) {
   .courses-container {
     padding: 12px;
   }
@@ -924,26 +1015,6 @@
     font-size: 16px;
   }
 
-  .course-description {
-    font-size: 13px;
-  }
-
-  .featured-badge,
-  .inactive-badge {
-    top: 12px;
-    right: 12px;
-    padding: 4px 8px;
-    font-size: 11px;
-  }
-
-  .stat-number {
-    font-size: 24px;
-  }
-
-  .stat-label {
-    font-size: 12px;
-  }
-
   .no-results,
   .error-container {
     padding: 40px 16px;
@@ -960,128 +1031,14 @@
   }
 }
 
-/* ------- Toggle de vista ------- */
-.view-toggle {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+/* ====== LIST view helpers (se mantienen) ====== */
+.row-top{
+  display:flex; justify-content:space-between; align-items:center; gap:12px;
 }
-.view-toggle .vt-btn {
-  border: 1px solid #e5e7eb;
-  background: #fff;
-  padding: 8px 12px;
-  border-radius: 10px;
-  font-weight: 700;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all .2s ease;
+.row-bottom{
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:4px;
 }
-.view-toggle .vt-btn[aria-pressed="true"]{
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59,130,246,.1);
-}
+.title-row{ align-items:center; }
+.title-row .status-badge{ margin-left:6px; }
 
-/* ------- Lista en grid de 2 col ------- */
-.courses-list.grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(520px, 1fr));
-  gap: 20px;
-  align-items: start;
-}
-
-/* Mantener card horizontal dentro de cada celda, y compactar un poco */
-.courses-list.grid-2 .course-card {
-  height: 100%;
-  padding: 16px;            /* antes 20px */
-}
-.courses-list.grid-2 .cr-media { width: 180px; }        /* antes 220px */
-.courses-list.grid-2 .course-image { height: 130px; }    /* antes 160px */
-.courses-list.grid-2 .cr-aside { width: 180px; }         /* antes 200px */
-.courses-list.grid-2 .course-title { font-size: clamp(17px, 1.8vw, 20px); }
-.courses-list.grid-2 .course-description { font-size: 13.5px; }
-
-/* Último card centrado si el total es impar */
-.courses-list.grid-2 > .course-card:last-child:nth-child(odd){
-  grid-column: 1 / -1;
-  justify-self: center;
-  max-width: min(880px, 100%);
-}
-
-/* En pantallas más angostas, el grid cae a 1 columna automáticamente */
-@media (max-width: 1200px){
-  .courses-list.grid-2{
-    grid-template-columns: 1fr;
-  }
-  .courses-list.grid-2 > .course-card:last-child:nth-child(odd){
-    grid-column: auto;
-    justify-self: stretch;
-    max-width: none;
-  }
-}
-
-/* === Truncado con puntos suspensivos (multi-línea) para la descripción === */
-.course-description {
-  /* no tocamos tipografías ni layout, solo “recortamos” visualmente */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
-}
-
-/* En vista LISTA (1 columna): deja ver 3 líneas */
-.courses-list .course-description {
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-}
-
-/* En vista GRID (2 columnas): más compacto, 2 líneas */
-.courses-grid .course-description {
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-/* (Opcional) En móviles, fuerza a 2 líneas para ahorrar espacio */
-@media (max-width: 768px) {
-  .course-description { 
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-}
-
-
-
-/* === Título + Código en la misma fila con wrap inteligente === */
-.title-row{
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;       /* permite que el código baje a la siguiente línea */
-  min-width: 0;          /* evita empujes raros por textos largos */
-}
-
-/* El título ocupa el espacio disponible */
-.title-row .course-title{
-  flex: 1 1 auto;
-  min-width: 0;          /* permite elipsis si hace falta */
-}
-
-/* El código intenta quedarse a la derecha del título;
-   si no hay espacio, baja como nueva línea debajo del título */
-.title-row .course-code{
-  flex: 0 0 auto;        /* no crecer, no encogerse */
-  white-space: nowrap;   /* no dividir en medio del código */
-  flex-shrink: 0;        /* evita que se “aplane” antes de bajar */
-}
-
-/* En pantallas muy pequeñas, sí permitimos partir el código para que sea legible */
-@media (max-width: 480px){
-  .title-row .course-code{
-    white-space: normal;
-    overflow-wrap: anywhere; /* deja cortar en guiones o donde sea necesario */
-  }
-}
-
-/* Opcional: en la vista de 2 columnas, ajusta un pelín el tamaño del código si quieres */
-.courses-list.grid-2 .title-row .course-code{
-  font-size: 12.5px;
-}
+/* NOTA: la barra grande y centrada se define arriba en .row-progress-inline/.progress-bar.sm */

@@ -1,3 +1,4 @@
+//src/components/CourseList.js
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
@@ -7,14 +8,13 @@ import { useAuth } from "../context/AuthContext"
 import { useNavigate, Link } from "react-router-dom"
 import "../CSS/CourseList.css";
 
-// === Elegibilidad/Completado para examen desde el listado ===
+// === Helpers base ===
 const clamp = (n) => Math.max(0, Math.min(100, Number(n) || 0))
 
 const computeEligibility = (course, getCourseProgress) => {
   const isExamOnly = String(course?.tipo || "").toLowerCase() === "examen_solo"
   const m = Number(course?.minExamPercentage)
   const min = Number.isFinite(m) ? Math.max(0, Math.min(100, m)) : 100
-
   const progress = clamp(getCourseProgress?.(course.id) ?? course.finalGrade ?? course.progress ?? 0)
 
   const completed =
@@ -25,6 +25,16 @@ const computeEligibility = (course, getCourseProgress) => {
   return { isExamOnly, min, progress, completed }
 }
 
+const toNumber = (v, d = 0) => {
+  const n = typeof v === "string" ? Number.parseFloat(v) : Number(v)
+  return Number.isFinite(n) ? n : d
+}
+const getProgressColor = (pRaw) => {
+  const p = toNumber(pRaw, 0)
+  return p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6"
+}
+
+// === (Se mantiene) Módulo rápido para estado de examen cuando uses “Cuadrícula” ===
 const fmtTime = (t) => {
   if (!t) return ""
   try {
@@ -45,7 +55,6 @@ const fmtDate = (d) => {
   }
 }
 
-/** Bloque compacto que resuelve estado de examen por curso (estudiante) */
 function ExamQuickAction({ course, examApi }) {
   const { fetchMyExamBookings, getCourseProgress, progressLoading } = examApi
   const { user } = useAuth()
@@ -68,28 +77,26 @@ function ExamQuickAction({ course, examApi }) {
 
   useEffect(() => {
     let alive = true
-    ;(async () => {
-      try {
-        setLoadingBook(true)
-        setErr("")
-        const mine = await fetchMyExamBookings?.({
-          curso_id: Number(course.id),
-          upcoming: true,
-          user_id: user?.id,
-        })
-        const items = Array.isArray(mine?.bookings) ? mine.bookings : mine?.items || []
-        if (!alive) return
-        setBook(items?.[0] || null)
-      } catch (e) {
-        if (!alive) return
-        setErr(e?.message || "No se pudo verificar tu agendamiento.")
-      } finally {
-        if (alive) setLoadingBook(false)
-      }
-    })()
-    return () => {
-      alive = false
-    }
+      ; (async () => {
+        try {
+          setLoadingBook(true)
+          setErr("")
+          const mine = await fetchMyExamBookings?.({
+            curso_id: Number(course.id),
+            upcoming: true,
+            user_id: user?.id,
+          })
+          const items = Array.isArray(mine?.bookings) ? mine.bookings : mine?.items || []
+          if (!alive) return
+          setBook(items?.[0] || null)
+        } catch (e) {
+          if (!alive) return
+          setErr(e?.message || "No se pudo verificar tu agendamiento.")
+        } finally {
+          if (alive) setLoadingBook(false)
+        }
+      })()
+    return () => { alive = false }
   }, [course?.id, user?.id, fetchMyExamBookings])
 
   const loadingAll = progressLoading || loadingBook
@@ -99,19 +106,14 @@ function ExamQuickAction({ course, examApi }) {
       <div style={{ marginTop: 10, border: "1px dashed #e5e7eb", borderRadius: 12, padding: 10, background: "#fff" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
-            <span role="img" aria-label="exam">
-              📝
-            </span>
+            <span role="img" aria-label="exam">📝</span>
             <span>Examen</span>
           </div>
           <div
             style={{
-              width: 140,
-              height: 12,
-              borderRadius: 6,
+              width: 140, height: 12, borderRadius: 6,
               background: "linear-gradient(90deg,#f3f4f6 25%,#f9fafb 50%,#f3f4f6 75%)",
-              backgroundSize: "400% 100%",
-              animation: "exam-skel 1.2s infinite",
+              backgroundSize: "400% 100%", animation: "exam-skel 1.2s infinite",
             }}
           />
         </div>
@@ -119,29 +121,19 @@ function ExamQuickAction({ course, examApi }) {
       </div>
     )
   }
-
   if (!book && !completed) return null
 
   return (
     <div style={{ marginTop: 10, border: "1px dashed #e5e7eb", borderRadius: 12, padding: 10, background: "#fff" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
-          <span role="img" aria-label="exam">
-            📝
-          </span>
+          <span role="img" aria-label="exam">📝</span>
           <span>Examen</span>
-          {isExamOnly && (
-            <span
-              style={{
-                marginLeft: 6,
-                padding: "2px 8px",
-                borderRadius: 999,
-                background: "#eef2ff",
-                color: "#3730a3",
-                fontWeight: 700,
-                fontSize: 12,
-              }}
-            >
+          {String(course?.tipo || "").toLowerCase() === "examen_solo" && (
+            <span style={{
+              marginLeft: 6, padding: "2px 8px", borderRadius: 999,
+              background: "#eef2ff", color: "#3730a3", fontWeight: 700, fontSize: 12,
+            }}>
               Examen único
             </span>
           )}
@@ -154,10 +146,7 @@ function ExamQuickAction({ course, examApi }) {
             <span className="pill-ok">Agendado</span>
             <button
               className="enroll-btn student-btn"
-              onClick={(e) => {
-                e.stopPropagation()
-                navigate(`/curso/${course.code}/examen`)
-              }}
+              onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}/examen`) }}
             >
               Ir al examen
             </button>
@@ -165,10 +154,7 @@ function ExamQuickAction({ course, examApi }) {
         ) : (
           <button
             className="enroll-btn student-btn"
-            onClick={(e) => {
-              e.stopPropagation()
-              navigate(`/curso/${course.code}/examen`)
-            }}
+            onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}/examen`) }}
             title="Agendar examen"
           >
             Agendar examen
@@ -178,9 +164,7 @@ function ExamQuickAction({ course, examApi }) {
 
       {book && (
         <div style={{ marginTop: 6, textAlign: "right", fontSize: 12, color: "#9ca3af", lineHeight: 1.2 }}>
-          <span>
-            📅 {fmtDate(book.fecha_examen)} · ⏰ {fmtTime(book.hora_inicio)}–{fmtTime(book.hora_fin)}
-          </span>
+          <span>📅 {fmtDate(book.fecha_examen)} · ⏰ {fmtTime(book.hora_inicio)}–{fmtTime(book.hora_fin)}</span>
           {book?.is_virtual != null && <span> · {book.is_virtual ? "Virtual" : "Presencial"}</span>}
         </div>
       )}
@@ -188,16 +172,7 @@ function ExamQuickAction({ course, examApi }) {
   )
 }
 
-// === Helpers para progreso circular ===
-const toNumber = (v, d = 0) => {
-  const n = typeof v === "string" ? Number.parseFloat(v) : Number(v)
-  return Number.isFinite(n) ? n : d
-}
-const getProgressColor = (pRaw) => {
-  const p = toNumber(pRaw, 0)
-  return p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6"
-}
-const Ring = ({ size = 76, stroke = 8, value = 0, track = "#e9ecef", color }) => {
+const Ring = ({ size = 90, stroke = 10, value = 0, track = "#e9ecef", color }) => {
   const val = toNumber(value, 0)
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
@@ -205,22 +180,15 @@ const Ring = ({ size = 76, stroke = 8, value = 0, track = "#e9ecef", color }) =>
     <svg width={size} height={size} className="ring" role="img" aria-label={`Progreso ${val}%`}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
       <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth={stroke}
-        strokeDasharray={c}
-        strokeDashoffset={c * (1 - val / 100)}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: "stroke-dashoffset .45s ease" }}
+        cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke}
+        strokeDasharray={c} strokeDashoffset={c * (1 - val / 100)}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ transition: "stroke-dashoffset .45s ease" }}
       />
     </svg>
   )
 }
 
-const CourseList = () => {
+export default function CourseList() {
   const {
     fetchCourses,
     fetchStudentCourses,
@@ -234,7 +202,8 @@ const CourseList = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const navigate = useNavigate()
-  
+
+  // Filtro / búsqueda / paginación
   const [searchTerm, setSearchTerm] = useState("")
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("")
   const [currentPage, setCurrentPage] = useState(1)
@@ -245,23 +214,28 @@ const CourseList = () => {
   const isTeacher = currentRole === "docente"
   const isStudent = currentRole === "estudiante"
 
+  // === Vista: 'grid' (tarjetas 1 columna) o 'list' (filas de texto + barra) ===
   const [layout, setLayout] = useState(() => {
-  try {
-    return localStorage.getItem("courseListLayout") || "one";
-  } catch {
-    return "one";
+    try {
+      const saved = localStorage.getItem("courseListLayout")
+      if (saved === "grid" || saved === "list") return saved
+      // Migración de valores antiguos "one"/"two": ahora usamos por defecto "grid"
+      if (saved === "one" || saved === "two") return "grid"
+      return "grid"
+    } catch {
+      return "grid"
+    }
+  })
+  const changeLayout = (mode) => {
+    setLayout(mode)
+    try { localStorage.setItem("courseListLayout", mode) } catch { }
   }
-});
-const changeLayout = (mode) => {
-  setLayout(mode);
-  try { localStorage.setItem("courseListLayout", mode); } catch {}
-};
+
   const getCourses = useCallback(
     async (page = 1) => {
       try {
         setLoading(true)
         setError(null)
-
         let data = []
 
         if (isAdmin) {
@@ -333,9 +307,7 @@ const changeLayout = (mode) => {
     [isAdmin, isTeacher, isStudent, coursesPerPage, fetchCourses, fetchTeacherCourses, fetchStudentCourses],
   )
 
-  useEffect(() => {
-    getCourses(currentPage)
-  }, [currentRole, currentPage, getCourses])
+  useEffect(() => { getCourses(currentPage) }, [currentRole, currentPage, getCourses])
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearchTerm(searchTerm), 300)
@@ -380,27 +352,20 @@ const changeLayout = (mode) => {
           <div className="error-icon">⚠️</div>
           <h3>Error al cargar los cursos</h3>
           <p>{error}</p>
-          <button onClick={handleRetry} className="retry-btn">
-            Reintentar
-          </button>
+          <button onClick={handleRetry} className="retry-btn">Reintentar</button>
         </div>
       </div>
     )
   }
 
   return (
-    <>
-     <div className="courses-page">
+    <div className="courses-page">
       <div className="courses-container">
-        {/* === CABECERA COMBINADA === */}
+        {/* === CABECERA === */}
         <div className="header-combo">
           <div className="hc-left">
             <h1 className="page-title">
-              {currentRole === "administrador"
-                ? "Gestión de Cursos"
-                : currentRole === "docente"
-                  ? "Mis Cursos"
-                  : "Mis Cursos"}
+              {currentRole === "administrador" ? "Gestión de Cursos" : "Mis Cursos"}
             </h1>
             <p className="page-subtitle">
               {currentRole === "administrador"
@@ -412,46 +377,40 @@ const changeLayout = (mode) => {
           </div>
 
           <div className="hc-right">
-            
             <div className="search-wrapper">
               <span className="search-icon">🔍</span>
               <input
                 type="text"
                 placeholder="Buscar por nombre o código..."
                 value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value)
-                  if (e.target.value.trim()) setCurrentPage(1)
-                }}
+                onChange={(e) => { setSearchTerm(e.target.value); if (e.target.value.trim()) setCurrentPage(1) }}
                 className="search-input"
               />
             </div>
 
-            <div className="view-toggle" style={{ marginBottom: -20}}>
-              <h3> Vista:</h3>
+            <div className="view-toggle" style={{ marginBottom: -20 }}>
+              <h3>Vista:</h3>
               <button
                 className="vt-btn"
-                aria-pressed={layout === "one"}
-                onClick={() => setLayout("one")}
-                title="Vista de 1 columna"
+                aria-pressed={layout === "list"}
+                onClick={() => changeLayout("list")}
+                title="Vista de lista (filas)"
               >
                 Lista
               </button>
               <button
                 className="vt-btn"
-                aria-pressed={layout === "two"}
-                onClick={() => setLayout("two")}
-                title="Vista de 2 columnas"
+                aria-pressed={layout === "grid"}
+                onClick={() => changeLayout("grid")}
+                title="Vista de cuadrícula (tarjetas)"
               >
-                Cuadricula
+                Cuadrícula
               </button>
             </div>
-
-            
           </div>
         </div>
 
-        {/* Estadísticas */}
+        {/* (Opcional) Estadísticas */}
         {(currentRole === "administrador" || currentRole === "docente") && allCourses.length > 0 && (
           <div className="stats-bar">
             {currentRole === "administrador" && (
@@ -491,8 +450,8 @@ const changeLayout = (mode) => {
           </div>
         )}
 
-        {/* === LISTA DE CURSOS === */}
-        <div className={`courses-list ${layout === "two" ? "grid-2" : "list-1"}`}>
+        {/* === LISTA === */}
+        <div className={`courses-list ${layout === "list" ? "list-rows" : "grid-cards"}`}>
           {paginatedCourses.length === 0 ? (
             <div className="no-results">
               <div className="no-results-icon">📚</div>
@@ -501,10 +460,7 @@ const changeLayout = (mode) => {
               {searchTerm && (
                 <button
                   className="no-results-action"
-                  onClick={() => {
-                    setSearchTerm("")
-                    setCurrentPage(1)
-                  }}
+                  onClick={() => { setSearchTerm(""); setCurrentPage(1) }}
                 >
                   Limpiar búsqueda
                 </button>
@@ -515,80 +471,190 @@ const changeLayout = (mode) => {
               const isStudentView = currentRole === "estudiante"
               const studentStatus = isStudentView
                 ? {
-                    inscrito: { text: "Inscrito", color: "blue" },
-                    activo: { text: "Activo", color: "green" },
-                    completado: { text: "Completado", color: "success" },
-                    retirado: { text: "Retirado", color: "red" },
-                    suspendido: { text: "Suspendido", color: "orange" },
-                  }[course.enrollmentStatus] || { text: "Desconocido", color: "gray" }
+                  inscrito: { text: "Inscrito", color: "blue" },
+                  activo: { text: "Activo", color: "green" },
+                  completado: { text: "Completado", color: "success" },
+                  retirado: { text: "Retirado", color: "red" },
+                  suspendido: { text: "Suspendido", color: "orange" },
+                }[course.enrollmentStatus] || { text: "Desconocido", color: "gray" }
                 : null
 
+              // Navegar al curso (estudiante)
+              const onEnterCourse = () => {
+                if (!isStudentView) return
+                const flags = computeEligibility(course, getCourseProgress)
+                try {
+                  sessionStorage.setItem(
+                    `courseFlags:${course.code}`,
+                    JSON.stringify({
+                      examEligible: !!flags.completed,
+                      completedCourse: !!flags.completed,
+                      minRequired: flags.min,
+                      progress: flags.progress,
+                    }),
+                  )
+                } catch { }
+                navigate(`/curso/${course.code}`, {
+                  state: {
+                    examEligible: !!flags.completed,
+                    completedCourse: !!flags.completed,
+                    minRequired: flags.min,
+                    progress: flags.progress,
+                  },
+                })
+              }
+
+              // ==== VISTA: LISTA (filas de texto + barra) ====
+              if (layout === "list") {
+                const realProgress = clamp(
+                  Number(getCourseProgress?.(course.id) ?? course.finalGrade ?? course.progress ?? 0),
+                )
+                return (
+                  <div
+                    key={course.id}
+                    className={`course-row ${isStudentView ? "clickable" : ""}`}
+                    role={isStudentView ? "button" : undefined}
+                    tabIndex={isStudentView ? 0 : undefined}
+                    onClick={isStudentView ? onEnterCourse : undefined}
+                    onKeyDown={
+                      isStudentView
+                        ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault(); onEnterCourse()
+                          }
+                        }
+                        : undefined
+                    }
+                  >
+                    <div className="row-left">
+                      {/* fila superior: título + código + progreso + estado + botón ingresar */}
+                      <div className="row-top">
+                        <div className="title-row">
+                          <h3 className="course-title">{course.title}</h3>
+
+                          {course.code && <span className="course-code">{course.code}</span>}
+
+                          {/* ADMIN: mover estadísticas junto al código */}
+                          {isAdmin && (
+                            <>
+                              <span className="rm-chip sm">👥 {course.totalStudents} est.</span>
+                              <span className="rm-chip sm">👨‍🏫 {course.totalTeachers} doc.</span>
+                            </>
+                          )}
+
+                          {/* STUDENT: progreso al lado del código */}
+                          {isStudentView && (
+                            <div className="row-progress-inline">
+                              <div className="progress-bar sm">
+                                <div className="progress-fill" style={{ width: `${realProgress}%` }} />
+                              </div>
+                              <span className="progress-percentage sm">{realProgress}%</span>
+                            </div>
+                          )}
+                          <span className="rm-chip">🎯 mín. {course.minExamPercentage}%</span>
+                          
+                          {/* STUDENT: estado al mismo nivel */}
+                          {isStudentView && studentStatus && (
+                            <span className={`status-badge ${studentStatus.color}`}>{studentStatus.text}</span>
+                          )}
+
+
+                        </div>
+
+                        {/* Acciones a la derecha según rol */}
+                        {isStudentView ? (
+                          <button
+                            className="row-enter-btn student-btn"
+                            onClick={(e) => { e.stopPropagation(); onEnterCourse() }}
+                          >
+                            Ingresar
+                          </button>
+                        ) : isAdmin ? (
+                          <div className="row-admin-actions">
+                            <button
+                              className="row-admin-btn admin-btn"
+                              onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}`) }}
+                            >
+                              Visualizar
+                            </button>
+                            <Link to="/admin">
+                              <button
+                                className="row-admin-btn admin-btn outline"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                Configurar
+                              </button>
+                            </Link>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {/* fila inferior: descripción truncada + fecha de inscripción */}
+                      <div className="row-bottom">
+                        {course.description && <p className="row-desc">{course.description}</p>}
+                        {isStudentView && (
+                          <span className="row-enroll-date">
+                            Inscrito: {course.enrollmentDate ? course.enrollmentDate.toLocaleDateString("es-EC") : "—"}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* acciones de examen en lista (agendar / ir) */}
+                      {isStudentView && (
+                        <div className="row-exam-inline">
+                          <ExamQuickAction
+                            course={course}
+                            examApi={{ fetchMyExamBookings, getCourseProgress, progressLoading }}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+
+                    <div className="row-right">
+                      {!isStudentView ? (
+                        <div className="row-meta">
+                          {isAdmin && (
+                            <>
+                              {/* dejamos sólo el mínimo requerido aquí */}
+
+                            </>
+                          )}
+                          {isTeacher && (
+                            <>
+                              <span className="rm-chip">👥 {course.myStudents || 0} est.</span>
+                              <span className="rm-chip">🎯 mín. {course.minExamPercentage}%</span>
+                            </>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+
+
+                  </div>
+                )
+              }
+
+              // ==== VISTA: CUADRÍCULA (tarjeta 1 columna, sin opción 2 columnas) ====
+              const isStudent = isStudentView
               return (
                 <div
                   key={course.id}
                   className={`course-card ${course.featured ? "featured" : ""} ${!course.active ? "inactive" : ""} ${studentStatus ? "enrolled" : ""} ${isStudent ? "clickable" : ""}`}
                   role={isStudent ? "button" : undefined}
                   tabIndex={isStudent ? 0 : undefined}
-                  onClick={
-                    isStudent
-                      ? () => {
-                          const flags = computeEligibility(course, getCourseProgress)
-                          try {
-                            sessionStorage.setItem(
-                              `courseFlags:${course.code}`,
-                              JSON.stringify({
-                                examEligible: !!flags.completed,
-                                completedCourse: !!flags.completed,
-                                minRequired: flags.min,
-                                progress: flags.progress,
-                              }),
-                            )
-                          } catch {}
-                          navigate(`/curso/${course.code}`, {
-                            state: {
-                              examEligible: !!flags.completed,
-                              completedCourse: !!flags.completed,
-                              minRequired: flags.min,
-                              progress: flags.progress,
-                            },
-                          })
-                        }
-                      : undefined
-                  }
+                  onClick={isStudent ? onEnterCourse : undefined}
                   onKeyDown={
                     isStudent
                       ? (e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault()
-                            const flags = computeEligibility(course, getCourseProgress)
-                            try {
-                              sessionStorage.setItem(
-                                `courseFlags:${course.code}`,
-                                JSON.stringify({
-                                  examEligible: !!flags.completed,
-                                  completedCourse: !!flags.completed,
-                                  minRequired: flags.min,
-                                  progress: flags.progress,
-                                }),
-                              )
-                            } catch {}
-                            navigate(`/curso/${course.code}`, {
-                              state: {
-                                examEligible: !!flags.completed,
-                                completedCourse: !!flags.completed,
-                                minRequired: flags.min,
-                                progress: flags.progress,
-                              },
-                            })
-                          }
-                        }
+                        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onEnterCourse() }
+                      }
                       : undefined
                   }
                 >
                   {course.featured && <div className="featured-badge">Destacado</div>}
                   {!course.active && <div className="inactive-badge">Inactivo</div>}
 
-                  {/* Media/Imagen */}
                   <div className="cr-media">
                     <div className="course-image">
                       <img src={course.image || "/placeholder.svg"} alt={course.title} />
@@ -596,7 +662,6 @@ const changeLayout = (mode) => {
                     </div>
                   </div>
 
-                  {/* Contenido principal */}
                   <div className="course-content cr-main">
                     <div className="course-meta">
                       <div className="title-row">
@@ -607,7 +672,6 @@ const changeLayout = (mode) => {
 
                     <p className="course-description">{course.description}</p>
 
-                    {/* ADMIN */}
                     {currentRole === "administrador" && (
                       <>
                         <div className="course-details">
@@ -622,27 +686,18 @@ const changeLayout = (mode) => {
                         </div>
 
                         <div className="course-stats">
-                          <div className="stat">
-                            <span className="icon">👥</span>
-                            <span>{course.totalStudents} estudiantes</span>
-                          </div>
-                          <div className="stat">
-                            <span className="icon">👨‍🏫</span>
-                            <span>{course.totalTeachers} docentes</span>
-                          </div>
+                          <div className="stat"><span className="icon">👥</span><span>{course.totalStudents} estudiantes</span></div>
+                          <div className="stat"><span className="icon">👨‍🏫</span><span>{course.totalTeachers} docentes</span></div>
                         </div>
                       </>
                     )}
 
-                    {/* DOCENTE */}
                     {currentRole === "docente" && (
                       <>
                         <div className="course-details">
                           <div className="detail-item">
                             <span className="detail-label">Tipo de asignación:</span>
-                            <span className="detail-value">
-                              {course.assignmentType === "titular" ? "Titular" : "Asistente"}
-                            </span>
+                            <span className="detail-value">{course.assignmentType === "titular" ? "Titular" : "Asistente"}</span>
                           </div>
                           <div className="detail-item">
                             <span className="detail-label">Porcentaje mínimo:</span>
@@ -651,23 +706,13 @@ const changeLayout = (mode) => {
                         </div>
 
                         <div className="course-stats">
-                          <div className="stat">
-                            <span className="icon">👥</span>
-                            <span>{course.myStudents} estudiantes</span>
-                          </div>
-                          <div className="stat">
-                            <span className="icon">📊</span>
-                            <span>{course.averageGrade ?? "—"}% promedio</span>
-                          </div>
-                          <div className="stat">
-                            <span className="icon">🎓</span>
-                            <span>{course.assignmentType}</span>
-                          </div>
+                          <div className="stat"><span className="icon">👥</span><span>{course.myStudents} estudiantes</span></div>
+                          <div className="stat"><span className="icon">📊</span><span>{course.averageGrade ?? "—"}% promedio</span></div>
+                          <div className="stat"><span className="icon">🎓</span><span>{course.assignmentType}</span></div>
                         </div>
                       </>
                     )}
 
-                    {/* ESTUDIANTE */}
                     {currentRole === "estudiante" && (
                       <>
                         <div className="student-info">
@@ -695,9 +740,7 @@ const changeLayout = (mode) => {
                           {(course.finalGrade ?? null) !== null && (
                             <div className="final-grade">
                               <span className="grade-label">Nota final:</span>
-                              <span
-                                className={`grade-value ${course.finalGrade >= course.minExamPercentage ? "passed" : "failed"}`}
-                              >
+                              <span className={`grade-value ${course.finalGrade >= course.minExamPercentage ? "passed" : "failed"}`}>
                                 {course.finalGrade}%
                               </span>
                             </div>
@@ -709,7 +752,6 @@ const changeLayout = (mode) => {
                           </div>
                         )}
 
-                        {/* Examen */}
                         <ExamQuickAction
                           course={course}
                           examApi={{ fetchMyExamBookings, getCourseProgress, progressLoading }}
@@ -718,9 +760,7 @@ const changeLayout = (mode) => {
                     )}
                   </div>
 
-                  {/* Aside / Acciones (derecha) */}
                   <aside className="cr-aside">
-                    {/* ADMIN */}
                     {currentRole === "administrador" && (
                       <>
                         <div className="course-status">
@@ -729,17 +769,12 @@ const changeLayout = (mode) => {
                           </span>
                         </div>
                         <div className="course-actions">
-                          <button className="enroll-btn admin-btn" onClick={() => navigate(`/curso/${course.code}`)}>
-                            Visualizar
-                          </button>
-                          <Link to="/admin">
-                            <button className="enroll-btn admin-btn">Configurar</button>
-                          </Link>
+                          <button className="enroll-btn admin-btn" onClick={() => navigate(`/curso/${course.code}`)}>Visualizar</button>
+                          <Link to="/admin"><button className="enroll-btn admin-btn">Configurar</button></Link>
                         </div>
                       </>
                     )}
 
-                    {/* DOCENTE */}
                     {currentRole === "docente" && (
                       <>
                         <div className="course-status">
@@ -753,50 +788,35 @@ const changeLayout = (mode) => {
                       </>
                     )}
 
-                    {/* ESTUDIANTE */}
-                    {currentRole === "estudiante" &&
-                      (() => {
-                        const realProgress = clamp(
-                          Number(getCourseProgress?.(course.id) ?? course.finalGrade ?? course.progress ?? 0),
-                        )
-                        const color = getProgressColor(realProgress)
-
-                        return (
-                          <>
-                            <div className="circle-progress">
-                              <div className="circle-wrap">
-                                <Ring size={90} stroke={10} value={realProgress} color={color} />
-                                <div className="circle-center" style={{ color }}>
-                                  {realProgress}%
-                                </div>
-                              </div>
-                              <div className="circle-caption">Progreso</div>
+                    {currentRole === "estudiante" && (() => {
+                      const realProgress = clamp(Number(getCourseProgress?.(course.id) ?? course.finalGrade ?? course.progress ?? 0))
+                      const color = getProgressColor(realProgress)
+                      return (
+                        <>
+                          <div className="circle-progress">
+                            <div className="circle-wrap">
+                              <Ring value={realProgress} color={color} />
+                              <div className="circle-center" style={{ color }}>{realProgress}%</div>
                             </div>
-                            <div className="stat">
-                              <span className="icon">🎯</span>
-                              <span>{course.minExamPercentage}% mínimo</span>
-                            </div>
-                            <button
-                              className="enroll-btn student-btn"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                navigate(`/curso/${course.code}`)
-                              }}
-                              disabled={
-                                course.enrollmentStatus === "completado" || course.enrollmentStatus === "retirado"
-                              }
-                            >
-                              {course.enrollmentStatus === "activo"
-                                ? "Continuar"
-                                : course.enrollmentStatus === "completado"
-                                  ? "Completado"
-                                  : course.enrollmentStatus === "retirado"
-                                    ? "Retirado"
-                                    : "Acceder"}
-                            </button>
-                          </>
-                        )
-                      })()}
+                            <div className="circle-caption">Progreso</div>
+                          </div>
+                          <div className="stat"><span className="icon">🎯</span><span>{course.minExamPercentage}% mínimo</span></div>
+                          <button
+                            className="enroll-btn student-btn"
+                            onClick={(e) => { e.stopPropagation(); onEnterCourse() }}
+                            disabled={course.enrollmentStatus === "completado" || course.enrollmentStatus === "retirado"}
+                          >
+                            {course.enrollmentStatus === "activo"
+                              ? "Continuar"
+                              : course.enrollmentStatus === "completado"
+                                ? "Completado"
+                                : course.enrollmentStatus === "retirado"
+                                  ? "Retirado"
+                                  : "Acceder"}
+                          </button>
+                        </>
+                      )
+                    })()}
                   </aside>
                 </div>
               )
@@ -815,12 +835,9 @@ const changeLayout = (mode) => {
               ← Anterior
             </button>
             <div className="pagination-info">
-              <span>
-                Página {currentPage} de {totalPages}
-              </span>
+              <span>Página {currentPage} de {totalPages}</span>
               <span className="total-courses">
-                ({filteredCourses.length} curso{filteredCourses.length !== 1 ? "s" : ""}
-                {searchTerm ? ` encontrado${filteredCourses.length !== 1 ? "s" : ""}` : " total"})
+                ({filteredCourses.length} curso{filteredCourses.length !== 1 ? "s" : ""}{searchTerm ? ` encontrado${filteredCourses.length !== 1 ? "s" : ""}` : " total"})
               </span>
             </div>
             <button
@@ -833,9 +850,6 @@ const changeLayout = (mode) => {
           </div>
         )}
       </div>
-      </div>
-    </>
+    </div>
   )
 }
-
-export default CourseList
