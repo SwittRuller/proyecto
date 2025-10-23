@@ -5,6 +5,12 @@ import { useAuth } from '../context/AuthContext';
 import LogoProvincial from '../multimedia/Logo_Provicional.png'
 import '../CSS/Header.css';
 
+
+const API_BASE =
+  (process.env.REACT_APP_API_URL)
+    .replace(/\/+$/, "");
+
+
 // 👇 Evita navegar si ya estás en la misma URL
 function SafeNavLink({ to, className = '', end = false, onClick, children, ...rest }) {
   const location = useLocation();
@@ -146,7 +152,32 @@ const Header = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const getAvatarSrc = () => (user?.avatar ? user.avatar : null);
+  const getAvatarSrc = () => {
+    const a = user?.avatar;
+
+    // Si no hay avatar, retornar null
+    if (!a) return null;
+
+    // Si avatar es un objeto con url, usarla directamente
+    if (typeof a === "object" && a.url) {
+      return a.url;
+    }
+
+    // Fallback: Si viene como string con URL completa
+    if (typeof a === "string" && (/^https?:\/\//i.test(a) || a.startsWith("data:") || a.startsWith("/"))) {
+      return a;
+    }
+
+    // Fallback: construir URL desde id/nombre
+    const raw = String(a).trim();
+    const hasExt = /\.(png|jpg|jpeg|webp|gif)$/i.test(raw);
+    const idOrName = encodeURIComponent(hasExt ? raw.replace(/\.(png|jpg|jpeg|webp|gif)$/i, "") : raw);
+    const ext = hasExt ? raw.match(/\.(png|jpg|jpeg|webp|gif)$/i)[0] : ".png";
+
+    const cacheBuster = user?.updated_at ? `?t=${encodeURIComponent(user.updated_at)}` : "";
+
+    return `${API_BASE}/uploads/perfiles/${idOrName}${ext}${cacheBuster}`;
+  };
 
   // Detectar si estamos dentro de /curso/:codigoCurso/...
   const pathParts = location.pathname.split('/').filter(Boolean);

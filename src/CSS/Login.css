@@ -103,20 +103,40 @@
   margin-bottom: 40px;
 }
 
-.logo-placeholder {
-  width: 80px;
-  height: 80px;
-  background: linear-gradient(135deg, var(--colorVerde), var(--verde-oscuro));
-  border-radius: 16px;
+/* Contenedor con estética verde/amarilla y sombra */
+.logo-box {
+  width: 90px;
+  height: 90px;
   margin: 0 auto 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-weight: bold;
-  font-size: 1.2rem;
-  box-shadow: 0 8px 20px var(--shadow-verde);
+  border-radius: 16px;
+  padding: 10px;
+  /* respiración interior para la imagen */
+  background: var(--verde-muy-claro);
   border: 3px solid var(--colorAmarillo);
+  box-shadow: 0 8px 20px var(--shadow-verde);
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Glow sutil amarillo para dar “vida” */
+.logo-box::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 235, 59, 0.20), transparent 60%);
+  filter: blur(8px);
+  pointer-events: none;
+}
+
+/* Imagen del logo */
+.logo-img {
+  max-width: 95%;
+  max-height: 95%;
+  object-fit: contain;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
 }
 
 /* Login Header */
