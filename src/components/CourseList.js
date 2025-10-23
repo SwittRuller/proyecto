@@ -209,6 +209,9 @@ export default function CourseList() {
   const [currentPage, setCurrentPage] = useState(1)
   const [allCourses, setAllCourses] = useState([])
   const coursesPerPage = 20
+  // Toggle popover Examen por curso
+  const [openExamId, setOpenExamId] = useState(null);
+  const toggleExam = (id) => setOpenExamId((prev) => (prev === id ? null : id));
 
   const isAdmin = currentRole === "administrador"
   const isTeacher = currentRole === "docente"
@@ -506,134 +509,128 @@ export default function CourseList() {
 
               // ==== VISTA: LISTA (filas de texto + barra) ====
               if (layout === "list") {
-                const realProgress = clamp(
-                  Number(getCourseProgress?.(course.id) ?? course.finalGrade ?? course.progress ?? 0),
-                )
-                return (
-                  <div
-                    key={course.id}
-                    className={`course-row ${isStudentView ? "clickable" : ""}`}
-                    role={isStudentView ? "button" : undefined}
-                    tabIndex={isStudentView ? 0 : undefined}
-                    onClick={isStudentView ? onEnterCourse : undefined}
-                    onKeyDown={
-                      isStudentView
-                        ? (e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault(); onEnterCourse()
-                          }
-                        }
-                        : undefined
-                    }
-                  >
-                    <div className="row-left">
-                      {/* fila superior: título + código + progreso + estado + botón ingresar */}
-                      <div className="row-top">
-                        <div className="title-row">
-                          <h3 className="course-title">{course.title}</h3>
+  const realProgress = clamp(
+    Number(getCourseProgress?.(course.id) ?? course.finalGrade ?? course.progress ?? 0)
+  );
 
-                          {course.code && <span className="course-code">{course.code}</span>}
+  // Mostrar botón de examen solo si el curso tiene examen o es examen único
+  const tipoLower = String(course?.tipo || "").toLowerCase();
+  const showExamBtn = tipoLower.includes("examen"); // cubre 'examen_solo' y otros tipos con 'examen'
 
-                          {/* ADMIN: mover estadísticas junto al código */}
-                          {isAdmin && (
-                            <>
-                              <span className="rm-chip sm">👥 {course.totalStudents} est.</span>
-                              <span className="rm-chip sm">👨‍🏫 {course.totalTeachers} doc.</span>
-                            </>
-                          )}
+  if (isStudentView) {
+    return (
+      <div
+  key={course.id}
+  className="course-row compact-row student"
+  role="button"
+  tabIndex={0}
+  onClick={() => onEnterCourse()}
+  onKeyDown={(e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onEnterCourse();
+    }
+  }}
+>
+        <div className="compact-col--name">{course.title}</div>
+        <div className="compact-col--code">{course.code || "—"}</div>
+        <div className="compact-col--desc">{course.description || "—"}</div>
+        <div className="compact-col--date">
+          Inscrito: {course.enrollmentDate ? course.enrollmentDate.toLocaleDateString("es-EC") : "—"}
+        </div>
 
-                          {/* STUDENT: progreso al lado del código */}
-                          {isStudentView && (
-                            <div className="row-progress-inline">
-                              <div className="progress-bar sm">
-                                <div className="progress-fill" style={{ width: `${realProgress}%` }} />
-                              </div>
-                              <span className="progress-percentage sm">{realProgress}%</span>
-                            </div>
-                          )}
-                          <span className="rm-chip">🎯 mín. {course.minExamPercentage}%</span>
-                          
-                          {/* STUDENT: estado al mismo nivel */}
-                          {isStudentView && studentStatus && (
-                            <span className={`status-badge ${studentStatus.color}`}>{studentStatus.text}</span>
-                          )}
+        {/* % + mini barra */}
+        <div className="compact-col--progress">
+          <div className="compact-progress">
+            <span className="progress-number">{realProgress}% - Min: {course.minExamPercentage ?? 100}% 🎯</span>
+            <div className="progress-bar xs">
+              <div className="progress-fill" style={{ width: `${realProgress}%` }} />
+            </div>
+            <div ></div>
+          </div>
+        </div>
+        
 
+        <div className="compact-col--status">
+          {studentStatus ? (
+            <span className={`status-badge xs ${studentStatus.color}`}>{studentStatus.text}</span>
+          ) : "—"}
+        </div>
 
-                        </div>
+        <div className="compact-col--actions">
+  <button
+    className="row-enter-btn student-btn btn-sm"
+    onClick={(e) => { e.stopPropagation(); onEnterCourse(); }}
+  >
+    Ingresar
+  </button>
 
-                        {/* Acciones a la derecha según rol */}
-                        {isStudentView ? (
-                          <button
-                            className="row-enter-btn student-btn"
-                            onClick={(e) => { e.stopPropagation(); onEnterCourse() }}
-                          >
-                            Ingresar
-                          </button>
-                        ) : isAdmin ? (
-                          <div className="row-admin-actions">
-                            <button
-                              className="row-admin-btn admin-btn"
-                              onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}`) }}
-                            >
-                              Visualizar
-                            </button>
-                            <Link to="/admin">
-                              <button
-                                className="row-admin-btn admin-btn outline"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                Configurar
-                              </button>
-                            </Link>
-                          </div>
-                        ) : null}
-                      </div>
-
-                      {/* fila inferior: descripción truncada + fecha de inscripción */}
-                      <div className="row-bottom">
-                        {course.description && <p className="row-desc">{course.description}</p>}
-                        {isStudentView && (
-                          <span className="row-enroll-date">
-                            Inscrito: {course.enrollmentDate ? course.enrollmentDate.toLocaleDateString("es-EC") : "—"}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* acciones de examen en lista (agendar / ir) */}
-                      {isStudentView && (
-                        <div className="row-exam-inline">
-                          <ExamQuickAction
-                            course={course}
-                            examApi={{ fetchMyExamBookings, getCourseProgress, progressLoading }}
-                          />
-                        </div>
-                      )}
-                    </div>
+  {/* Botón Examen solo si el curso tiene examen */}
+  {showExamBtn && (
+    <div className="exam-holder">
+      <button
+        className="row-enter-btn outline btn-sm"
+        onClick={(e) => { e.stopPropagation(); toggleExam(course.id); }}
+        title="Examen"
+      >
+        Examen
+      </button>
+      {openExamId === course.id && (
+        <div className="exam-pop" onClick={(e) => e.stopPropagation()}>
+          <ExamQuickAction
+            course={course}
+            examApi={{ fetchMyExamBookings, getCourseProgress, progressLoading }}
+          />
+        </div>
+      )}
+    </div>
+  )}
+</div>
+      </div>
+    );
+  }
 
 
-                    <div className="row-right">
-                      {!isStudentView ? (
-                        <div className="row-meta">
-                          {isAdmin && (
-                            <>
-                              {/* dejamos sólo el mínimo requerido aquí */}
+  // === ADMIN: Nombre | Código | Descripción | % Aprobación | # Estudiantes | # Docentes | Estado | Visualizar | Configurar ===
+  return (
+    <div
+      key={course.id}
+      className="course-row compact-row admin"
+      onClick={() => {}}
+    >
+      <div className="compact-col--name">{course.title}</div>
+      <div className="compact-col--code">{course.code || "—"}</div>
+      <div className="compact-col--desc">{course.description || "—"}</div>
+      <div className="compact-col--progress">🎯{course.minExamPercentage ?? 100}%</div>
+      <div className="compact-col--progress">👥{course.totalStudents ?? 0}</div>
+      <div className="compact-col--progress">👨‍🏫{course.totalTeachers ?? 0}</div>
+      <div className="compact-col--status">
+        <span className={`status-badge xs ${course.active ? "green" : "red"}`}>
+          {course.active ? "Activo" : "Inactivo"}
+        </span>
+      </div>
+      <div>
+        <button
+          className="row-enter-btn admin-btn btn-sm"
+          onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}`) }}
+        >
+          Visualizar
+        </button>
+      </div>
+      <div>
+        <Link to="/admin">
+          <button
+            className="row-enter-btn admin-btn outline btn-sm"
+            onClick={(e) => e.stopPropagation()}
+          >
+            Configurar
+          </button>
+        </Link>
+      </div>
+    </div>
+  );
+}
 
-                            </>
-                          )}
-                          {isTeacher && (
-                            <>
-                              <span className="rm-chip">👥 {course.myStudents || 0} est.</span>
-                              <span className="rm-chip">🎯 mín. {course.minExamPercentage}%</span>
-                            </>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-
-
-                  </div>
-                )
-              }
 
               // ==== VISTA: CUADRÍCULA (tarjeta 1 columna, sin opción 2 columnas) ====
               const isStudent = isStudentView
