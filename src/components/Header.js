@@ -1,22 +1,40 @@
 // Header.jsx
 import React, { useState, useEffect, useRef } from 'react';
-import { NavLink, useLocation, useResolvedPath } from 'react-router-dom'; // 👈 usa NavLink + useResolvedPath
+import { NavLink, useLocation, useResolvedPath } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import LogoProvincial from '../multimedia/Logo_Provicional.png'
+import LogoProvincial from '../multimedia/Logo_Provicional.png';
 import '../CSS/Header.css';
 
-// 👇 Evita navegar si ya estás en la misma URL
+const API_BASE = (process.env.REACT_APP_API_URL || "").replace(/\/+$/, "");
+
+// Hook: isMobile con matchMedia
+function useIsMobile(breakpoint = 768) {
+  const mq = `(max-width: ${breakpoint}px)`;
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia(mq).matches : false
+  );
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia(mq);
+    const onChange = (e) => setIsMobile(e.matches);
+    try { mql.addEventListener("change", onChange); } catch { mql.addListener(onChange); }
+    return () => {
+      try { mql.removeEventListener("change", onChange); } catch { mql.removeListener(onChange); }
+    };
+  }, [mq]);
+  return isMobile;
+}
+
+// Evita navegar si ya estás en la misma URL
 function SafeNavLink({ to, className = '', end = false, onClick, children, ...rest }) {
   const location = useLocation();
   const resolved = useResolvedPath(to);
-
   const isSame =
     location.pathname === resolved.pathname &&
     location.search === resolved.search &&
     location.hash === resolved.hash;
 
   const handleClick = (e) => {
-    // Si ya estamos en la misma URL, cancelamos la navegación
     if (isSame) {
       e.preventDefault();
       e.stopPropagation();
@@ -24,7 +42,6 @@ function SafeNavLink({ to, className = '', end = false, onClick, children, ...re
     onClick?.(e);
   };
 
-  // Usa NavLink para la clase "active" automática
   return (
     <NavLink
       to={to}
@@ -42,22 +59,19 @@ const Header = () => {
   const [isDropdownOpen, setDropdownOpen] = useState(false);
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isAdminDropdownOpen, setAdminDropdownOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+  const isMobile = useIsMobile(768);
   const location = useLocation();
 
-  // Flags traídos desde CourseList (location.state o sessionStorage)
   const [courseFlags, setCourseFlags] = useState(null);
-
-
   const { user, logout, currentRole, switchRole } = useAuth();
 
   const dropdownRef = useRef(null);
   const avatarRef = useRef(null);
   const adminDropdownRef = useRef(null);
 
-  const toggleDropdown = () => setDropdownOpen(!isDropdownOpen);
-  const toggleMenu = () => setMenuOpen(!isMenuOpen);
-  const toggleAdminDropdown = () => setAdminDropdownOpen(!isAdminDropdownOpen);
+  const toggleDropdown = () => setDropdownOpen(v => !v);
+  const toggleMenu = () => setMenuOpen(v => !v);
+  const toggleAdminDropdown = () => setAdminDropdownOpen(v => !v);
 
   const handleLogout = () => {
     logout();
@@ -66,10 +80,7 @@ const Header = () => {
   };
 
   const handleRoleChange = (roleId, roleName) => {
-    if (switchRole) {
-      const success = switchRole(roleId, roleName);
-      if (success) console.log(`Rol cambiado a: ${roleName}`);
-    }
+    if (switchRole) switchRole(roleId, roleName);
     setDropdownOpen(false);
   };
 
@@ -92,20 +103,18 @@ const Header = () => {
   };
 
   const isAdmin = () => {
-    const roleName = getCurrentRoleName().toLowerCase();
+    const roleName = (getCurrentRoleName() || '').toLowerCase();
     return roleName === 'administrador' || roleName === 'admin';
   };
 
   const getRoleColor = (roleName) => {
     const roleColors = { 'administrador': '#FF9800', 'docente': '#4CAF50', 'estudiante': '#2196F3' };
-    return roleColors[roleName.toLowerCase()] || '#6c757d';
+    return roleColors[(roleName || '').toLowerCase()] || '#6c757d';
   };
 
   const shouldShowRoleSelector = () => {
     if (!user?.roles || user.roles.length <= 1) return false;
-    if (user.roles.length === 1 && (user.roles[0].nombre === 'estudiante' || user.roles[0] === 'estudiante')) {
-      return false;
-    }
+    if (user.roles.length === 1 && (user.roles[0].nombre === 'estudiante' || user.roles[0] === 'estudiante')) return false;
     return true;
   };
 
@@ -114,7 +123,7 @@ const Header = () => {
     { path: '/admin/usuarios', icon: '👥', label: 'Gestionar Usuarios' },
     { path: '/admin/cursos', icon: '📚', label: 'Gestionar Cursos' },
     { path: '/admin/docentes', icon: '👨‍🏫', label: 'Gestionar Docentes' },
-    { path: '/admin/examenes', icon: '📄', label: 'Gestionar Examenes/Tests' },
+    { path: '/admin/examenes', icon: '📄', label: 'Exámenes / Tests' },
     { path: '/admin/estudiantes', icon: '🎓', label: 'Gestionar Estudiantes' },
     { path: '/admin/tienda', icon: '🏪', label: 'Gestionar Tienda' },
     { divider: true },
@@ -122,10 +131,11 @@ const Header = () => {
     { path: '/admin/configuracion', icon: '⚙️', label: 'Configuración' }
   ];
 
+  // Clic fuera de dropdowns
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target) &&
-        avatarRef.current && !avatarRef.current.contains(event.target)) {
+          avatarRef.current && !avatarRef.current.contains(event.target)) {
         setDropdownOpen(false);
       }
       if (adminDropdownRef.current && !adminDropdownRef.current.contains(event.target)) {
@@ -136,33 +146,43 @@ const Header = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Bloquear scroll body con menú móvil abierto
   useEffect(() => {
-    const handleResize = () => {
-      const mobile = window.innerWidth <= 768;
-      setIsMobile(mobile);
-      if (!mobile) setMenuOpen(false);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    if (!isMobile) return;
+    const original = document.body.style.overflow;
+    document.body.style.overflow = isMenuOpen ? 'hidden' : original || '';
+    return () => { document.body.style.overflow = original || ''; };
+  }, [isMenuOpen, isMobile]);
 
-  const getAvatarSrc = () => (user?.avatar ? user.avatar : null);
+  const getAvatarSrc = () => {
+    const a = user?.avatar;
+    if (!a) return null;
+    if (typeof a === "object" && a.url) return a.url;
+    if (typeof a === "string" && (/^https?:\/\//i.test(a) || a.startsWith("data:") || a.startsWith("/"))) return a;
+    const raw = String(a).trim();
+    const hasExt = /\.(png|jpg|jpeg|webp|gif)$/i.test(raw);
+    const idOrName = encodeURIComponent(hasExt ? raw.replace(/\.(png|jpg|jpeg|webp|gif)$/i, "") : raw);
+    const ext = hasExt ? raw.match(/\.(png|jpg|jpeg|webp|gif)$/i)[0] : ".png";
+    const cacheBuster = user?.updated_at ? `?t=${encodeURIComponent(user.updated_at)}` : "";
+    return `${API_BASE}/uploads/perfiles/${idOrName}${ext}${cacheBuster}`;
+  };
 
-  // Detectar si estamos dentro de /curso/:codigoCurso/...
+  const getInitials = () => {
+    const base = getUserName();
+    const parts = String(base).trim().split(/\s+/).slice(0, 2);
+    return parts.map(p => p[0]?.toUpperCase() || "").join("") || (user?.email?.[0]?.toUpperCase() || "U");
+  };
+
+  // Rutas según curso
   const pathParts = location.pathname.split('/').filter(Boolean);
   const inCourse = pathParts[0] === 'curso' && !!pathParts[1];
   const currentCodigoCurso = inCourse ? pathParts[1] : null;
   const homeHref = inCourse ? `/curso/${currentCodigoCurso}` : '/';
   const helpHref = inCourse ? `/curso/${currentCodigoCurso}/ayuda` : '/ayuda';
 
+  // Flags de curso
   useEffect(() => {
-    // Si no estamos en /curso/:codigoCurso limpiamos
-    if (!inCourse || !currentCodigoCurso) {
-      setCourseFlags(null);
-      return;
-    }
-
-    // 1) Intentar con location.state (si la navegación vino desde CourseList)
+    if (!inCourse || !currentCodigoCurso) { setCourseFlags(null); return; }
     const state = location.state;
     if (state && (state.examEligible != null || state.completedCourse != null)) {
       const flags = {
@@ -172,46 +192,70 @@ const Header = () => {
         progress: state.progress,
       };
       setCourseFlags(flags);
-      // Persistimos para recargas y subrutas
-      try {
-        sessionStorage.setItem(`courseFlags:${currentCodigoCurso}`, JSON.stringify(flags));
-      } catch { }
+      try { sessionStorage.setItem(`courseFlags:${currentCodigoCurso}`, JSON.stringify(flags)); } catch {}
       return;
     }
-
-    // 2) Fallback: sessionStorage (por recarga o navegación interna)
     try {
       const raw = sessionStorage.getItem(`courseFlags:${currentCodigoCurso}`);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        setCourseFlags(parsed);
-        return;
-      }
-    } catch { }
-
+      if (raw) { setCourseFlags(JSON.parse(raw)); return; }
+    } catch {}
     setCourseFlags(null);
   }, [inCourse, currentCodigoCurso, location.state]);
 
   const navAlign = 'left';
 
+  const avatarNode = (() => {
+    const src = getAvatarSrc();
+    if (src) {
+      return (
+        <img
+          ref={avatarRef}
+          src={src}
+          alt="Perfil"
+          className="avatar"
+          onClick={toggleDropdown}
+          aria-haspopup="menu"
+          aria-expanded={isDropdownOpen}
+        />
+      );
+    }
+    return (
+      <button
+        ref={avatarRef}
+        className="avatar avatar-fallback"
+        onClick={toggleDropdown}
+        aria-haspopup="menu"
+        aria-expanded={isDropdownOpen}
+        title={getUserName()}
+      >
+        {getInitials()}
+      </button>
+    );
+  })();
+
   return (
     <header className="header">
+      {/* Overlay móvil debajo del menú */}
+      {isMobile && (
+        <div
+          className={`nav-overlay ${isMenuOpen ? "show" : ""}`}
+          onClick={() => setMenuOpen(false)}
+          aria-hidden={!isMenuOpen}
+        />
+      )}
+
       <nav className="nav">
         <div className="logo">
-          {/* 👇 Usa SafeNavLink también en el logo */}
           <SafeNavLink to="/" onClick={handleLinkClick}>
             <img src={LogoProvincial} alt="Logo Universidad" className="university-logo" />
           </SafeNavLink>
         </div>
 
-        <div className={`nav-links ${isMobile ? 'mobile' : 'desktop'} ${isMenuOpen ? 'show' : ''} align-${navAlign}`}>
-          {/* Autoaprendizaje / Inicio (exact match) */}
-          <SafeNavLink
-            to={homeHref}
-            end
-            onClick={handleLinkClick}
-            className="pill-link"
-          >
+        <div
+          id="primary-navigation"
+          className={`nav-links ${isMobile ? 'mobile' : 'desktop'} ${isMenuOpen ? 'show' : ''} align-${navAlign}`}
+        >
+          <SafeNavLink to={homeHref} end onClick={handleLinkClick} className="pill-link">
             <span className="pill-label">{inCourse ? 'Autoaprendizaje' : 'Inicio'}</span>
             <span className="pill-underline" />
           </SafeNavLink>
@@ -227,19 +271,13 @@ const Header = () => {
             </SafeNavLink>
           )}
 
+          <SafeNavLink to={helpHref || "/ayuda"} onClick={handleLinkClick} className="pill-link">
+            <span className="pill-label">Preguntas</span>
+            <span className="pill-underline" />
+          </SafeNavLink>
+
           {user && (
             <>
-              {/* {inCourse && (
-                <SafeNavLink
-                  to={`/curso/${currentCodigoCurso}/agendar-examen`}
-                  onClick={handleLinkClick}
-                  className="pill-link"
-                >
-                  <span className="pill-label">Agendar Examen</span>
-                  <span className="pill-underline" />
-                </SafeNavLink>
-              )} */}
-
               {inCourse && courseFlags?.examEligible && (
                 <SafeNavLink
                   to={`/curso/${currentCodigoCurso}/examen`}
@@ -251,21 +289,13 @@ const Header = () => {
                 </SafeNavLink>
               )}
 
-              {/* Preguntas (parcial: también activo en subrutas) */}
-              <SafeNavLink
-                to={helpHref}
-                onClick={handleLinkClick}
-                className="pill-link"
-              >
-                <span className="pill-label">Preguntas</span>
-                <span className="pill-underline" />
-              </SafeNavLink>
-
               {isAdmin() && (
                 <div className="admin-nav-dropdown" ref={adminDropdownRef}>
                   <button
                     className={`admin-nav-button ${isAdminDropdownOpen ? 'active' : ''}`}
                     onClick={toggleAdminDropdown}
+                    aria-expanded={isAdminDropdownOpen}
+                    aria-controls="admin-dropdown-menu"
                   >
                     <span className="admin-icon">⚙️</span>
                     <span className="admin-text">Administración</span>
@@ -273,33 +303,27 @@ const Header = () => {
                   </button>
 
                   {isAdminDropdownOpen && (
-                    <div className="admin-dropdown">
-                      <div className="admin-dropdown-header">
-                        <span className="admin-header-icon">🛠️</span>
-                        <div className="admin-header-text">
-                          <span className="admin-header-title">Panel de Administración</span>
-                          <span className="admin-header-subtitle">Gestiona tu plataforma</span>
-                        </div>
+                    <div id="admin-dropdown-menu" className="admin-dropdown" role="menu">
+                      {/* GRID/TILES en móvil, lista en desktop */}
+                      <div className="admin-items">
+                        {adminMenuItems.map((item, index) => {
+                          if (item.divider) return <div key={`div-${index}`} className="admin-dropdown-divider" />;
+                          return (
+                            <SafeNavLink
+                              key={item.path}
+                              to={item.path}
+                              onClick={() => { handleLinkClick(); setAdminDropdownOpen(false); }}
+                              className="admin-dropdown-item"
+                              end
+                            >
+                              <span className="admin-item-icon">{item.icon}</span>
+                              <div className="admin-item-content">
+                                <span className="admin-item-label">{item.label}</span>
+                              </div>
+                            </SafeNavLink>
+                          );
+                        })}
                       </div>
-
-                      {adminMenuItems.map((item, index) => {
-                        if (item.divider) return <div key={index} className="admin-dropdown-divider"></div>;
-                        return (
-                          <SafeNavLink
-                            key={item.path}
-                            to={item.path}
-                            onClick={handleLinkClick}
-                            className="admin-dropdown-item"
-                            end
-                          >
-                            <span className="admin-item-icon">{item.icon}</span>
-                            <div className="admin-item-content">
-                              <span className="admin-item-label">{item.label}</span>
-                            </div>
-                            {/* El punto activo lo pintas vía CSS con .active si quieres */}
-                          </SafeNavLink>
-                        );
-                      })}
                     </div>
                   )}
                 </div>
@@ -316,9 +340,15 @@ const Header = () => {
 
         <div className="header-right">
           {isMobile && (
-            <div className={`hamburger ${isMenuOpen ? 'open' : ''}`} onClick={toggleMenu}>
-              <div className="line"></div><div className="line"></div><div className="line"></div>
-            </div>
+            <button
+              className={`hamburger ${isMenuOpen ? 'open' : ''}`}
+              onClick={toggleMenu}
+              aria-label="Abrir menú"
+              aria-expanded={isMenuOpen}
+              aria-controls="primary-navigation"
+            >
+              <span className="line" /><span className="line" /><span className="line" />
+            </button>
           )}
 
           <div className="profile">
@@ -335,24 +365,25 @@ const Header = () => {
                   </div>
                 )}
 
-                <img
-                  ref={avatarRef}
-                  src={getAvatarSrc()}
-                  alt="Perfil"
-                  className="avatar"
-                  onClick={toggleDropdown}
-                />
+                {avatarNode}
 
                 {isDropdownOpen && (
                   <div ref={dropdownRef} className="dropdown">
                     <div className="dropdown-header">
-                      <img src={getAvatarSrc()} alt="Perfil" className="dropdown-avatar" />
+                      {getAvatarSrc() ? (
+                        <img src={getAvatarSrc()} alt="Perfil" className="dropdown-avatar" />
+                      ) : (
+                        <div className="dropdown-avatar dropdown-avatar-fallback">{getInitials()}</div>
+                      )}
                       <div className="dropdown-info">
                         <div className="dropdown-name">{getUserName()}</div>
                         <div className="dropdown-email">{user?.email}</div>
                         <div className="current-role-display">
                           <span className="role-label">Rol activo:</span>
-                          <span className="current-role-badge" style={{ backgroundColor: getRoleColor(getCurrentRoleName()), color: 'white' }}>
+                          <span
+                            className="current-role-badge"
+                            style={{ backgroundColor: getRoleColor(getCurrentRoleName()), color: 'white' }}
+                          >
                             {getCurrentRoleName()}
                           </span>
                         </div>
@@ -361,7 +392,9 @@ const Header = () => {
 
                     {shouldShowRoleSelector() && (
                       <div className="role-selector">
-                        <div className="role-selector-header"><span className="role-selector-icon">🔄</span>Cambiar rol</div>
+                        <div className="role-selector-header">
+                          <span className="role-selector-icon">🔄</span>Cambiar rol
+                        </div>
                         <div className="role-options">
                           {user.roles.map((role, index) => {
                             const roleName = role.nombre || role;
@@ -390,15 +423,9 @@ const Header = () => {
 
                     <div className="dropdown-divider"></div>
 
-                    <SafeNavLink
-                      to="/perfil"
-                      className="dropdown-button"
-                      onClick={() => setDropdownOpen(false)}
-                      end
-                    >
+                    <SafeNavLink to="/perfil" className="dropdown-button" onClick={() => setDropdownOpen(false)} end>
                       <span className="dropdown-icon">👤</span>Ver perfil
                     </SafeNavLink>
-
 
                     {isAdmin() && (
                       <SafeNavLink to="/admin" className="dropdown-button admin-button" onClick={() => setDropdownOpen(false)} end>

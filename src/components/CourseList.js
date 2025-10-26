@@ -379,6 +379,19 @@ export default function CourseList() {
             </p>
           </div>
 
+          <div className="mobile-title">
+            <h1 className="page-title">
+              {currentRole === "administrador" ? "Gestión de Cursos" : "Mis Cursos"}
+            </h1>
+            <p className="page-subtitle">
+              {currentRole === "administrador"
+                ? "Administra todos los cursos de la plataforma"
+                : currentRole === "docente"
+                  ? "Gestiona tus cursos asignados"
+                  : "Accede a tus cursos y revisa tu progreso"}
+            </p>
+          </div>
+
           <div className="hc-right">
             <div className="search-wrapper">
               <span className="search-icon">🔍</span>
@@ -390,6 +403,7 @@ export default function CourseList() {
                 className="search-input"
               />
             </div>
+            <br></br>
 
             <div className="view-toggle" style={{ marginBottom: -20 }}>
               <h3>Vista:</h3>
@@ -411,6 +425,7 @@ export default function CourseList() {
               </button>
             </div>
           </div>
+          <br></br>
         </div>
 
         {/* (Opcional) Estadísticas */}
@@ -509,127 +524,135 @@ export default function CourseList() {
 
               // ==== VISTA: LISTA (filas de texto + barra) ====
               if (layout === "list") {
-  const realProgress = clamp(
-    Number(getCourseProgress?.(course.id) ?? course.finalGrade ?? course.progress ?? 0)
-  );
+                const realProgress = clamp(
+                  Number(getCourseProgress?.(course.id) ?? course.finalGrade ?? course.progress ?? 0)
+                );
 
-  // Mostrar botón de examen solo si el curso tiene examen o es examen único
-  const tipoLower = String(course?.tipo || "").toLowerCase();
-  const showExamBtn = tipoLower.includes("examen"); // cubre 'examen_solo' y otros tipos con 'examen'
+                // Mostrar botón de examen solo si el curso tiene examen o es examen único
+                const tipoLower = String(course?.tipo || "").toLowerCase();
+                const showExamBtn = tipoLower.includes("examen"); // cubre 'examen_solo' y otros tipos con 'examen'
 
-  if (isStudentView) {
-    return (
-      <div
-  key={course.id}
-  className="course-row compact-row student"
-  role="button"
-  tabIndex={0}
-  onClick={() => onEnterCourse()}
-  onKeyDown={(e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onEnterCourse();
-    }
-  }}
->
-        <div className="compact-col--name">{course.title}</div>
-        <div className="compact-col--code">{course.code || "—"}</div>
-        <div className="compact-col--desc">{course.description || "—"}</div>
-        <div className="compact-col--date">
-          Inscrito: {course.enrollmentDate ? course.enrollmentDate.toLocaleDateString("es-EC") : "—"}
-        </div>
+                if (isStudentView) {
+                  return (
+                    <div
+                      key={course.id}
+                      className="course-row compact-row student"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onEnterCourse()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onEnterCourse();
+                        }
+                      }}
+                    >
+                      <div className="compact-col--name">{course.title}</div>
+                      <div className="compact-col--code">{course.code || "—"}</div>
+                      <div className="compact-col--desc">{course.description || "—"}</div>
+                      <div className="compact-col--date">
+                        Inscrito: {course.enrollmentDate ? course.enrollmentDate.toLocaleDateString("es-EC") : "—"}
+                      </div>
 
-        {/* % + mini barra */}
-        <div className="compact-col--progress">
-          <div className="compact-progress">
-            <span className="progress-number">{realProgress}% - Min: {course.minExamPercentage ?? 100}% 🎯</span>
-            <div className="progress-bar xs">
-              <div className="progress-fill" style={{ width: `${realProgress}%` }} />
-            </div>
-            <div ></div>
-          </div>
-        </div>
-        
-
-        <div className="compact-col--status">
-          {studentStatus ? (
-            <span className={`status-badge xs ${studentStatus.color}`}>{studentStatus.text}</span>
-          ) : "—"}
-        </div>
-
-        <div className="compact-col--actions">
-  <button
-    className="row-enter-btn student-btn btn-sm"
-    onClick={(e) => { e.stopPropagation(); onEnterCourse(); }}
-  >
-    Ingresar
-  </button>
-
-  {/* Botón Examen solo si el curso tiene examen */}
-  {showExamBtn && (
-    <div className="exam-holder">
-      <button
-        className="row-enter-btn outline btn-sm"
-        onClick={(e) => { e.stopPropagation(); toggleExam(course.id); }}
-        title="Examen"
-      >
-        Examen
-      </button>
-      {openExamId === course.id && (
-        <div className="exam-pop" onClick={(e) => e.stopPropagation()}>
-          <ExamQuickAction
-            course={course}
-            examApi={{ fetchMyExamBookings, getCourseProgress, progressLoading }}
-          />
-        </div>
-      )}
-    </div>
-  )}
-</div>
-      </div>
-    );
-  }
+                      {/* % + mini barra */}
+                      <div className="compact-col--progress">
+                        <div className="compact-progress">
+                          <span className="progress-number">{realProgress}% - Min: {course.minExamPercentage ?? 100}% 🎯</span>
+                          <div className="progress-bar xs">
+                            <div className="progress-fill" style={{ width: `${realProgress}%` }} />
+                          </div>
+                          <div ></div>
+                        </div>
+                      </div>
 
 
-  // === ADMIN: Nombre | Código | Descripción | % Aprobación | # Estudiantes | # Docentes | Estado | Visualizar | Configurar ===
-  return (
-    <div
-      key={course.id}
-      className="course-row compact-row admin"
-      onClick={() => {}}
-    >
-      <div className="compact-col--name">{course.title}</div>
-      <div className="compact-col--code">{course.code || "—"}</div>
-      <div className="compact-col--desc">{course.description || "—"}</div>
-      <div className="compact-col--progress">🎯{course.minExamPercentage ?? 100}%</div>
-      <div className="compact-col--progress">👥{course.totalStudents ?? 0}</div>
-      <div className="compact-col--progress">👨‍🏫{course.totalTeachers ?? 0}</div>
-      <div className="compact-col--status">
-        <span className={`status-badge xs ${course.active ? "green" : "red"}`}>
-          {course.active ? "Activo" : "Inactivo"}
-        </span>
-      </div>
-      <div>
-        <button
-          className="row-enter-btn admin-btn btn-sm"
-          onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}`) }}
-        >
-          Visualizar
-        </button>
-      </div>
-      <div>
-        <Link to="/admin">
-          <button
-            className="row-enter-btn admin-btn outline btn-sm"
-            onClick={(e) => e.stopPropagation()}
-          >
-            Configurar
-          </button>
-        </Link>
-      </div>
-    </div>
-  );
-}
+                      <div className="compact-col--status">
+                        {studentStatus ? (
+                          <span className={`status-badge xs ${studentStatus.color}`}>{studentStatus.text}</span>
+                        ) : "—"}
+                      </div>
+
+                      <div className="compact-col--actions">
+                        <button
+                          className="row-enter-btn student-btn btn-sm"
+                          onClick={(e) => { e.stopPropagation(); onEnterCourse(); }}
+                        >
+                          Ingresar
+                        </button>
+
+                        {/* Botón Examen solo si el curso tiene examen */}
+                        {showExamBtn && (
+                          <div className="exam-holder">
+                            <button
+                              className="row-enter-btn outline btn-sm"
+                              onClick={(e) => { e.stopPropagation(); toggleExam(course.id); }}
+                              title="Examen"
+                            >
+                              Examen
+                            </button>
+                            {openExamId === course.id && (
+                              <div className="exam-pop" onClick={(e) => e.stopPropagation()}>
+                                <ExamQuickAction
+                                  course={course}
+                                  examApi={{ fetchMyExamBookings, getCourseProgress, progressLoading }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+
+                // === ADMIN: Nombre | Código | Descripción | % Aprobación | # Estudiantes | # Docentes | Estado | Visualizar | Configurar ===
+                return (
+                  <div
+                    key={course.id}
+                    className="course-row compact-row admin"
+                    onClick={() => { }}
+                  >
+                    <div className="compact-col--name">{course.title}</div>
+                    <div className="compact-col--code">{course.code || "—"}</div>
+                    <div className="compact-col--desc">{course.description || "—"}</div>
+                    <div className="compact-col--progress">🎯{course.minExamPercentage ?? 100}%</div>
+                    <div className="compact-col--progress">👥{course.totalStudents ?? 0}</div>
+                    <div className="compact-col--progress">👨‍🏫{course.totalTeachers ?? 0}</div>
+                    <div className="compact-col--status">
+                      <span className={`status-badge xs ${course.active ? "green" : "red"}`}>
+                        {course.active ? "Activo" : "Inactivo"}
+                      </span>
+                    </div>
+                    <div className="compact-col--actions">
+                      <button
+                        className="row-enter-btn admin-btn btn-sm"
+                        onClick={(e) => { e.stopPropagation(); navigate(`/curso/${course.code}`) }}
+                      >
+                        Visualizar
+                      </button>
+                      <Link to="/admin">
+                        <button
+                          className="row-enter-btn admin-btn outline btn-sm"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          Configurar
+                        </button>
+                      </Link>
+                    </div>
+                    <div>
+                      <Link to="/admin">
+                        <button
+                          className="row-enter-btn admin-btn outline btn-sm"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          Configurar
+                        </button>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              }
 
 
               // ==== VISTA: CUADRÍCULA (tarjeta 1 columna, sin opción 2 columnas) ====

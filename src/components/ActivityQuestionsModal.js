@@ -756,16 +756,6 @@ export default function ActivityQuestionsModal({
                 <option value="dificil">Difícil</option>
               </select>
             </div>
-
-            <div className="form-group">
-              <label>Puntos</label>
-              <input type="number" min={1} value={puntos} onChange={e => setPuntos(Number(e.target.value))} />
-            </div>
-
-            <div className="form-group">
-              <label>Tiempo límite (s)</label>
-              <input type="number" min={0} value={tiempo} onChange={e => setTiempo(e.target.value)} placeholder="Opcional" />
-            </div>
           </div>
         </div>
 

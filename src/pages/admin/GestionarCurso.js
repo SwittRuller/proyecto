@@ -11,13 +11,35 @@ import ModuleResourcesModal from "../../components/ModuleResourcesModal"
 import StructureItem from "../../components/StructureItem"
 import ActivityQuestionsModal from "../../components/ActivityQuestionsModal"
 import ActivityGamesModal from "../../components/ActivityGamesModal"
-import ChooseActivityTypeModal from "../../components/ChooseActivityTypeModal";
 import AIActivityQuestionsModal from "../../components/AIActivityQuestionsModal"
 import AIActivityGamesModal from "../../components/AIActivityGamesModal"
-import { Plus, Eye, Info, FolderOpen, HelpCircle, Gamepad2, Pencil, Trash2, FileBarChart2  } from "lucide-react"
+import { Plus, Eye, Info, FolderOpen, HelpCircle, Gamepad2, Pencil, Trash2, FileBarChart2 } from "lucide-react"
 import { useFuncion } from "../../context/FuncionContext"
 import CourseReportModal from "../../components/CourseReportModal";
 
+
+function useIsMobile(breakpoint = 900) {
+  const query = `(max-width: ${breakpoint}px)`
+  const get = () =>
+    typeof window !== "undefined"
+      ? window.matchMedia(query).matches
+      : false
+  const [isMobile, setIsMobile] = useState(get())
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const mq = window.matchMedia(query)
+    const handler = (e) => setIsMobile(e.matches)
+    if (mq.addEventListener) mq.addEventListener("change", handler)
+    else mq.addListener(handler)
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener("change", handler)
+      else mq.removeListener(handler)
+    }
+  }, [query])
+
+  return isMobile
+}
 
 // Buscar por id
 function findById(items, id) {
@@ -67,10 +89,12 @@ function InspectorPanel({
   onDeleteQuestion,
   onEditGame,
   onDeleteGame,
-  // 🆕 navegación al padre
   parentNode,
   onGoToParent,
-  onOpenReport 
+  onOpenReport,
+  // 👇 nuevas
+  inMobile = false,
+  onMobileBack
 }) {
   if (!selectedItem) {
     return (
@@ -127,8 +151,20 @@ function InspectorPanel({
   }
 
   return (
-    <div className="inspector">
+    <div className={`inspector ${inMobile ? "inspector--mobile" : ""}`}>
       <div className="inspector-header">
+
+        {inMobile && (
+          <div style={{ marginBottom: 8 }}>
+            <button
+              className="btn ghost back-btn"
+              onClick={onMobileBack}
+              title="Volver a estructura"
+            >
+              ← Volver a estructura
+            </button>
+          </div>
+        )}
         <div>
           {/* 🆕 Botón volver al padre */}
           {parentNode && (
@@ -161,14 +197,14 @@ function InspectorPanel({
             </button>
           )}
           {/* NUEVO: Reporte del nodo */}
-            <button
-              className="btn info ghost"
-              onClick={() => onOpenReport && onOpenReport(selectedItem)}
-              title="Generar reporte de este nodo"
-            >
-              <Eye className="w-4 h-4" /><span>Reporte</span>
-            </button>
-          
+          <button
+            className="btn info ghost"
+            onClick={() => onOpenReport && onOpenReport(selectedItem)}
+            title="Generar reporte de este nodo"
+          >
+            <Eye className="w-4 h-4" /><span>Reporte</span>
+          </button>
+
           <button className="btn ghost" onClick={() => onEdit(selectedItem)}>✏️ Editar</button>
           <button className="btn danger ghost" onClick={() => onDelete(selectedItem)}>🗑️ Eliminar</button>
         </div>
@@ -338,6 +374,8 @@ const GestionarCurso = () => {
   // ancho del panel izquierdo
   const [sidebarWidth, setSidebarWidth] = useState(360)
   const isResizingRef = useRef(false)
+  const isMobile = useIsMobile(900)
+  const [mobileView, setMobileView] = useState("tree") // 'tree' | 'inspector'
 
   // Modales
   const [showAddModal, setShowAddModal] = useState(false)
@@ -416,6 +454,10 @@ const GestionarCurso = () => {
     loadCourseData()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
+
+  useEffect(() => {
+    if (!isMobile) setMobileView("tree") // en desktop siempre split
+  }, [isMobile])
 
 
   const openCreateBankQuestion = () => {
@@ -1050,13 +1092,13 @@ const GestionarCurso = () => {
           </div>
           {(error || bankError) && <div className="error-banner">{error || bankError}</div>}
           <div style={{ marginTop: 12 }}>
-           <button
-             className="btn info"
-             onClick={() => { setReportCtx({ scope: "curso", node: null }); setShowReportModal(true); }}
-           >
-             <FileBarChart2 className="w-4 h-4" /> Reporte
-           </button>
-         </div>
+            <button
+              className="btn info"
+              onClick={() => { setReportCtx({ scope: "curso", node: null }); setShowReportModal(true); }}
+            >
+              <FileBarChart2 className="w-4 h-4" /> Reporte
+            </button>
+          </div>
         </div>
 
         {/* Bank bar (sticky) */}
@@ -1286,14 +1328,14 @@ const GestionarCurso = () => {
 
 
         {/* Modales de preguntas */}
-      <CourseReportModal
-        isOpen={showReportModal}
-        onClose={() => setShowReportModal(false)}
-        courseId={courseId}
-        course={course}
-        node={reportCtx.node}
-        structure={structure}
-      />
+        <CourseReportModal
+          isOpen={showReportModal}
+          onClose={() => setShowReportModal(false)}
+          courseId={courseId}
+          course={course}
+          node={reportCtx.node}
+          structure={structure}
+        />
         <ActivityQuestionsModal
           isOpen={showBankQuestionsModal}
           onClose={() => { setShowBankQuestionsModal(false); setSelectedBankQuestion(null) }}
@@ -1633,12 +1675,12 @@ const GestionarCurso = () => {
             <Eye className="w-4 h-4" /> Vista Previa
           </button>
           <button
-           onClick={openCourseReport}
-           className="add-level-button"
-           title="Reportes del curso"
-         >
-           <FileBarChart2 className="w-4 h-4" /> Reporte
-         </button>
+            onClick={openCourseReport}
+            className="add-level-button"
+            title="Reportes del curso"
+          >
+            <FileBarChart2 className="w-4 h-4" /> Reporte
+          </button>
           <button onClick={() => handleAdd("nivel")} className="add-level-button">
             <Plus className="w-4 h-4" /> Agregar Nivel
           </button>
@@ -1646,97 +1688,181 @@ const GestionarCurso = () => {
       </div>
 
       {/* Layout maestro–detalle */}
-      <div
-        className="layout"
-        ref={layoutRef}
-        style={{ gridTemplateColumns: `${sidebarWidth}px 8px 1fr` }}
-      >
-        {/* Árbol */}
-        <div className="sidebar">
-          {structure.length === 0 ? (
-            <div className="empty-structure">
-              <div className="empty-icon">📚</div>
-              <h3>No hay estructura definida</h3>
-              <p>Comienza agregando el primer nivel de tu curso</p>
-              <button onClick={() => handleAdd("nivel")} className="add-first-level">
-                <Plus className="w-4 h-4" /> Crear Primer Nivel
-              </button>
-            </div>
-          ) : (
+      {!isMobile ? (
+        // ===== Desktop (split) =====
+        <div
+          className="layout"
+          ref={layoutRef}
+          style={{ gridTemplateColumns: `${sidebarWidth}px 8px 1fr` }}
+        >
+          <div className="sidebar">
             <div className="structure-tree">
-              {structure.map((item) => (
-                <StructureItem
-                  key={item.id}
-                  item={item}
-                  level={0}
-                  expandedItems={expandedItems}
-                  onToggleExpanded={toggleExpanded}
-                  onAdd={handleAdd}
-                  onEdit={handleEdit}
-                  onDelete={handleDelete}
-                  onManageResources={handleManageResources}
-                  draggedItem={draggedItem}
-                  dragOverItem={dragOverItem}
-                  isDragging={isDragging}
-                  onDragStart={handleDragStart}
-                  onDragEnd={handleDragEnd}
-                  onDragOver={handleDragOver}
-                  onDragEnter={handleDragEnter}
-                  onDragLeave={handleDragLeave}
-                  onDrop={handleDrop}
-                  canDropOn={canDropOn}
-                  // Actividades
-                  onAddQuestion={handleAddQuestion}
-                  onAddGame={handleAddGame}
-                  onEditQuestion={handleEditQuestion}
-                  onEditGame={handleEditGame}
-                  onDeleteQuestion={handleDeleteQuestion}
-                  onDeleteGame={handleDeleteGame}
-                  // Selección
-                  onSelect={(node) => setSelectedId(node.id)}
-                  selectedId={selectedId}
-                />
-              ))}
+              {structure.length === 0 ? (
+                <div className="empty-structure">
+                  <div className="empty-icon">📚</div>
+                  <h3>No hay estructura definida</h3>
+                  <p>Comienza agregando el primer nivel de tu curso</p>
+                  <button onClick={() => handleAdd("nivel")} className="add-first-level">
+                    <Plus className="w-4 h-4" /> Crear Primer Nivel
+                  </button>
+                </div>
+              ) : (
+                structure.map((item) => (
+                  <StructureItem
+                    key={item.id}
+                    item={item}
+                    level={0}
+                    expandedItems={expandedItems}
+                    onToggleExpanded={toggleExpanded}
+                    onAdd={handleAdd}
+                    onEdit={handleEdit}
+                    onDelete={handleDelete}
+                    onManageResources={handleManageResources}
+                    draggedItem={draggedItem}
+                    dragOverItem={dragOverItem}
+                    isDragging={isDragging}
+                    onDragStart={handleDragStart}
+                    onDragEnd={handleDragEnd}
+                    onDragOver={handleDragOver}
+                    onDragEnter={handleDragEnter}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    canDropOn={canDropOn}
+                    onAddQuestion={handleAddQuestion}
+                    onAddGame={handleAddGame}
+                    onEditQuestion={handleEditQuestion}
+                    onEditGame={handleEditGame}
+                    onDeleteQuestion={handleDeleteQuestion}
+                    onDeleteGame={handleDeleteGame}
+                    onSelect={(node) => {
+                      setSelectedId(node.id)
+                    }}
+                    selectedId={selectedId}
+                    isMobile={false}
+                  />
+                ))
+              )}
+            </div>
+          </div>
+
+          <div
+            className="resizer"
+            onMouseDown={onResizerDown}
+            onTouchStart={onResizerDown}
+            title="Arrastra para ajustar el ancho"
+          />
+          <div className="content">
+            <InspectorPanel
+              course={course}
+              selectedItem={selectedNode}
+              onAdd={handleAdd}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+              onManageResources={handleManageResources}
+              onAddQuestion={handleAddQuestion}
+              onAddGame={handleAddGame}
+              onSelectChild={(childId) => setSelectedId(childId)}
+              canHaveContent={canHaveContent}
+              contentTypesLoading={contentTypesLoading}
+              resourcesPreview={resourcesPreview}
+              resourcesLoading={resourcesLoading}
+              onOpenResourcesModal={() => selectedNode && handleManageResources(selectedNode)}
+              onEditQuestion={handleEditQuestion}
+              onDeleteQuestion={handleDeleteQuestion}
+              onEditGame={handleEditGame}
+              onDeleteGame={handleDeleteGame}
+              parentNode={parentNode}
+              onGoToParent={() => parentId && setSelectedId(parentId)}
+              onOpenReport={openNodeReport}
+              inMobile={false}
+              onMobileBack={() => { }}
+            />
+          </div>
+        </div>
+      ) : (
+        // ===== Móvil (maestro o detalle) =====
+        <div className="layout layout--mobile">
+          {mobileView === "tree" && (
+            <div className="sidebar sidebar--mobile">
+              <div className="structure-tree">
+                {structure.length === 0 ? (
+                  <div className="empty-structure">
+                    <div className="empty-icon">📚</div>
+                    <h3>No hay estructura definida</h3>
+                    <p>Comienza agregando el primer nivel de tu curso</p>
+                    <button onClick={() => handleAdd("nivel")} className="add-first-level">
+                      <Plus className="w-4 h-4" /> Crear Primer Nivel
+                    </button>
+                  </div>
+                ) : (
+                  structure.map((item) => (
+                    <StructureItem
+                      key={item.id}
+                      item={item}
+                      level={0}
+                      expandedItems={expandedItems}
+                      onToggleExpanded={toggleExpanded}
+                      onAdd={handleAdd}
+                      onEdit={handleEdit}
+                      onDelete={handleDelete}
+                      onManageResources={handleManageResources}
+                      draggedItem={draggedItem}
+                      dragOverItem={dragOverItem}
+                      isDragging={isDragging}
+                      onDragStart={handleDragStart}
+                      onDragEnd={handleDragEnd}
+                      onDragOver={handleDragOver}
+                      onDragEnter={handleDragEnter}
+                      onDragLeave={handleDragLeave}
+                      onDrop={handleDrop}
+                      canDropOn={canDropOn}
+                      onAddQuestion={handleAddQuestion}
+                      onAddGame={handleAddGame}
+                      onEditQuestion={handleEditQuestion}
+                      onEditGame={handleEditGame}
+                      onDeleteQuestion={handleDeleteQuestion}
+                      onDeleteGame={handleDeleteGame}
+                      onSelect={(node) => { setSelectedId(node.id); setMobileView("inspector") }}
+                      selectedId={selectedId}
+                      isMobile={true}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {mobileView === "inspector" && (
+            <div className="content content--mobile">
+              <InspectorPanel
+                course={course}
+                selectedItem={selectedNode}
+                onAdd={handleAdd}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                onManageResources={handleManageResources}
+                onAddQuestion={handleAddQuestion}
+                onAddGame={handleAddGame}
+                onSelectChild={(childId) => setSelectedId(childId)}
+                canHaveContent={canHaveContent}
+                contentTypesLoading={contentTypesLoading}
+                resourcesPreview={resourcesPreview}
+                resourcesLoading={resourcesLoading}
+                onOpenResourcesModal={() => selectedNode && handleManageResources(selectedNode)}
+                onEditQuestion={handleEditQuestion}
+                onDeleteQuestion={handleDeleteQuestion}
+                onEditGame={handleEditGame}
+                onDeleteGame={handleDeleteGame}
+                parentNode={parentNode}
+                onGoToParent={() => parentId && setSelectedId(parentId)}
+                onOpenReport={openNodeReport}
+                inMobile={true}
+                onMobileBack={() => setMobileView("tree")}
+              />
             </div>
           )}
         </div>
-
-        {/* Resizer */}
-        <div
-          className="resizer"
-          onMouseDown={onResizerDown}
-          onTouchStart={onResizerDown}
-          title="Arrastra para ajustar el ancho"
-        />
-
-        {/* Inspector */}
-        <div className="content">
-          <InspectorPanel
-            course={course}
-            selectedItem={selectedNode}
-            onAdd={handleAdd}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            onManageResources={handleManageResources}
-            onAddQuestion={handleAddQuestion}
-            onAddGame={handleAddGame}
-            onSelectChild={(childId) => setSelectedId(childId)}
-            canHaveContent={canHaveContent}
-            contentTypesLoading={contentTypesLoading}
-            resourcesPreview={resourcesPreview}
-            resourcesLoading={resourcesLoading}
-            onOpenResourcesModal={() => selectedNode && handleManageResources(selectedNode)}
-            onEditQuestion={handleEditQuestion}
-            onDeleteQuestion={handleDeleteQuestion}
-            onEditGame={handleEditGame}
-            onDeleteGame={handleDeleteGame}
-            /* 🆕 props de navegación al padre */
-            parentNode={parentNode}
-            onGoToParent={() => parentId && setSelectedId(parentId)}
-            onOpenReport={openNodeReport}
-          />
-        </div>
-      </div>
+      )}
 
       {/* Modales */}
       <CourseReportModal
@@ -1754,12 +1880,6 @@ const GestionarCurso = () => {
         selectedItem={selectedItem}
         itemType={itemType}
         selectedParent={selectedParent}
-      />
-
-      <ChooseActivityTypeModal
-        isOpen={showChooseActivityType}
-        onClose={() => setShowChooseActivityType(false)}
-        onChoose={handleChooseActivity}
       />
 
       <ActivityQuestionsModal
@@ -1817,105 +1937,303 @@ const GestionarCurso = () => {
 
       {/* Estilos (igual que tu versión previa) */}
       <style>{`
-        .course-management { padding: 20px; max-width: 1400px; margin: 0 auto; min-height: 100vh; background: #f8f9fa; position: relative; }
-        .drag-hint { color:#666; font-weight:500; margin-left:16px; font-size:14px; }
-        .page-header { margin-bottom: 24px; }
-        .back-link { display:inline-flex; align-items:center; color:#6c757d; text-decoration:none; font-size:14px; font-weight:500; margin-bottom:16px; }
-        .back-link:hover { color:#2E7D32; }
-        .course-info { background:white; padding:24px; border-radius:16px; box-shadow:0 4px 20px rgba(0,0,0,0.1); display:flex; align-items:center; gap:16px; }
-        .course-icon { font-size:3rem; }
-        .course-info h1 { font-size:1.8rem; color:#2E7D32; margin:0 0 8px 0; font-weight:700; }
-        .course-details h2 { font-size:1.3rem; color:#2c3e50; margin:0 0 4px 0; font-weight:600; }
-        .course-details p { color:#6c757d; margin:0; font-size:0.95rem; }
-        .error-banner { background:#ffebee; border:1px solid #f44336; color:#d32f2f; padding:12px 16px; border-radius:8px; margin-top:16px; }
-        .toolbar { background:white; padding:16px 20px; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.1); margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; }
-        .toolbar-info { color:#6c757d; font-size:14px; font-weight:500; display:flex; align-items:center; }
-        .toolbar-actions { display:flex; gap:12px; align-items:center; }
-        .preview-button { background:linear-gradient(135deg,#1976D2,#1565C0); color:white; border:none; padding:10px 20px; border-radius:8px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:8px; transition:all .2s; }
-        .preview-button:hover:not(:disabled){ transform: translateY(-1px); box-shadow: 0 4px 12px rgba(25,118,210,0.3); }
-        .preview-button:disabled{ opacity:.5; cursor:not-allowed; }
-        .add-level-button{ background:linear-gradient(135deg,#2E7D32,#1B5E20); color:white; border:none; padding:10px 20px; border-radius:8px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:8px; transition:all .2s; }
-        .add-level-button:hover{ transform: translateY(-1px); box-shadow: 0 4px 12px rgba(46,125,50,0.3); }
-        .layout { display:grid; grid-template-columns: 360px 8px 1fr; gap:0; background:white; border-radius:16px; box-shadow:0 4px 20px rgba(0,0,0,0.1); overflow:hidden; }
-        .sidebar { min-width: 260px; max-width: 520px; overflow:auto; height: calc(100vh - 280px); }
-        .content { padding:20px; overflow:auto; height: calc(100vh - 280px); background: #fafafa; }
-        .resizer { background: #eef2f7; cursor: col-resize; }
-        .resizer:hover { background:#dbe4ee; }
+/* ===========================
+   Base / layout
+   =========================== */
+.course-management{
+  padding:20px; max-width:1400px; margin:0 auto; min-height:100vh;
+  background:#f8f9fa; position:relative;
+}
+*,
+*::before,
+*::after{ box-sizing: border-box; }
+.drag-hint{ color:#666; font-weight:500; margin-left:16px; font-size:14px; }
+.page-header{ margin-bottom:24px; }
+.back-link{ display:inline-flex; align-items:center; color:#6c757d; text-decoration:none; font-size:14px; font-weight:600; margin-bottom:16px; gap:8px; padding:6px 10px; border-radius:8px; }
+.back-link:hover{ color:#2E7D32; background:#f3f4f6; }
+.course-info{ background:white; padding:24px; border-radius:16px; box-shadow:0 4px 20px rgba(0,0,0,.08); display:flex; align-items:center; gap:16px; }
+.course-icon{ font-size:clamp(2rem, 3.2vw, 3rem); }
+.course-info h1{ font-size:clamp(1.2rem, 3.2vw, 1.8rem); color:#2E7D32; margin:0 0 8px 0; font-weight:800; letter-spacing:-.02em; }
+.course-details h2{ font-size:clamp(1rem, 2.5vw, 1.3rem); color:#2c3e50; margin:0 0 4px 0; font-weight:700; }
+.course-details p{ color:#6c757d; margin:0; font-size:clamp(.9rem, 2.3vw, .95rem); }
+.error-banner{ background:#ffebee; border:1px solid #f44336; color:#d32f2f; padding:12px 16px; border-radius:10px; margin-top:16px; }
 
-        .resizing, .resizing * { cursor: col-resize !important; user-select: none !important; }
+/* ===========================
+   Toolbar
+   =========================== */
+.toolbar{
+  background:white; padding:12px 14px; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.06);
+  margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;
+}
+.toolbar-info{ color:#6c757d; font-size:clamp(.85rem, 2.4vw, .95rem); font-weight:600; display:flex; align-items:center; gap:8px; }
+.toolbar-actions{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.preview-button, .add-level-button{
+  background:linear-gradient(135deg,#1976D2,#1565C0); color:white; border:none; padding:10px 14px; border-radius:10px; font-weight:800;
+  cursor:pointer; display:flex; align-items:center; gap:8px; transition:.15s;
+}
+.add-level-button{ background:linear-gradient(135deg,#2E7D32,#1B5E20); }
+.preview-button:hover:not(:disabled), .add-level-button:hover{ transform:translateY(-1px); box-shadow:0 6px 14px rgba(0,0,0,.18); }
+.preview-button:disabled{ opacity:.6; cursor:not-allowed; }
 
-/* resizer con hotzone más amplia sin romper la grilla */
-.resizer { position: relative; background: #eef2f7; }
-.resizer::after {
-  content: "";
-  position: absolute;
-  top: 0; bottom: 0; left: -6px; right: -6px;  /* hotzone +12px */
-  cursor: col-resize;
+/* ===========================
+   Master–Detail layout
+   =========================== */
+.layout{
+  display:grid; grid-template-columns:360px 8px 1fr;
+  background:white; border-radius:16px; box-shadow:0 4px 20px rgba(0,0,0,0.08); overflow:hidden;
+}
+.sidebar{
+  min-width:260px; max-width:520px; overflow:auto; height:calc(100vh - 280px);
+}
+.content{
+  padding:16px; overflow:auto; height:calc(100vh - 280px); background:#fafafa; min-width:0;  /* min-width:0 evita overflow */
+}
+.resizer{ background:#eef2f7; cursor:col-resize; position:relative; }
+.resizer:hover{ background:#dbe4ee; }
+.resizer::after{ content:""; position:absolute; top:0; bottom:0; left:-6px; right:-6px; cursor:col-resize; }
+.resizing, .resizing *{ cursor:col-resize !important; user-select:none !important; }
+
+/* ===========================
+   Árbol / estructura
+   =========================== */
+.structure-tree{ padding:12px; scroll-snap-type:y proximity; }
+.structure-tree [data-node-id]{ scroll-snap-align:start; }
+.child-list{ list-style:none; margin:8px 0 0; padding:0; display:grid; gap:6px; }
+.child-item{
+  width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px;
+  background:white; border:1px solid #e5e7eb; border-radius:10px; cursor:pointer; min-width:0; /* no overflow horizontal */
+}
+.child-item:hover{ background:#f9fafb; }
+.child-name{ flex:1; text-align:left; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.child-type{ font-size:12px; color:#6b7280; }
+.dot{ width:10px; height:10px; border-radius:999px; display:inline-block; flex-shrink:0; }
+.dot-nivel{ background:#2E7D32; } .dot-modulo{ background:#1976D2; } .dot-componente{ background:#7B1FA2; } .dot-tarea{ background:#F57C00; } .dot-actividad{ background:#D32F2F; }
+
+/* ===========================
+   Inspector
+   =========================== */
+.inspector{ display:flex; flex-direction:column; gap:14px; min-width:0; }
+.inspector-header{
+  display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap;
+}
+.inspector-title{
+  margin:0 0 2px 0; font-size:clamp(1.05rem, 3vw, 1.35rem); font-weight:800; color:#111827; letter-spacing:-.01em;
+  max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.inspector-subtitle{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; max-width:100%; }
+.badge{ font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px; border:1px solid transparent; white-space:nowrap; }
+.badge-type{ background:#eef2ff; color:#3730a3; border-color:#c7d2fe; }
+.badge-nivel{ background:#e8f5e9; color:#1b5e20; border-color:#c8e6c9; }
+.badge-modulo{ background:#e3f2fd; color:#0d47a1; border-color:#bbdefb; }
+.badge-componente{ background:#f3e5f5; color:#4a148c; border-color:#e1bee7; }
+.badge-tarea{ background:#fff3e0; color:#e65100; border-color:#ffe0b2; }
+.badge-actividad{ background:#ffebee; color:#b71c1c; border-color:#ffcdd2; }
+.badge-active{ background:#dcfce7; color:#166534; border-color:#bbf7d0; }
+.badge-inactive{ background:#fee2e2; color:#991b1b; border-color:#fecaca; }
+.meta-chip{ font-size:12px; padding:2px 8px; background:#f3f4f6; border:1px solid #e5e7eb; border-radius:999px; white-space:nowrap; }
+.inspector-actions{ display:flex; gap:8px; flex-wrap:wrap; }
+.btn{
+  background:#2E7D32; color:white; border:none; padding:8px 12px; border-radius:10px; font-weight:800;
+  cursor:pointer; display:inline-flex; align-items:center; gap:8px; min-width:0;
+}
+.btn.ghost{ background:white; color:#374151; border:1px solid #e5e7eb; }
+.btn.danger{ background:#dc2626; }
+.btn.ghost:hover{ background:#f9fafb; }
+.inspector-section h4{ margin:0 0 8px 0; font-size:clamp(.95rem, 2.6vw, 1rem); color:#111827; display:flex; gap:8px; align-items:center; }
+.inspector-section .desc{ margin:0; color:#4b5563; }
+.muted{ color:#6b7280; }
+
+/* Actividades / recursos */
+.activities-counters{ display:flex; gap:8px; margin-bottom:6px; flex-wrap:wrap; }
+.counter{ background:#f3f4f6; border:1px solid #e5e7eb; padding:4px 8px; border-radius:999px; font-size:12px; display:inline-flex; align-items:center; gap:6px; }
+.activities-subtitle{ margin:10px 0 4px; color:#374151; font-size:.95rem; }
+.activity-list{ list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.activity-row{
+  display:flex; gap:8px; align-items:center; background:white; border:1px solid #e5e7eb; border-radius:10px; padding:8px 10px;
+  min-width:0; overflow:hidden;
+}
+.activity-name{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.activity-pill{ font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px; border:1px solid #f59e0b; background:#fffbeb; color:#92400e; white-space:nowrap; }
+.activity-pill.purple{ border-color:#8b5cf6; background:#faf5ff; color:#5b21b6; }
+.resources-list{ list-style:none; margin:6px 0 10px; padding:0; display:grid; gap:6px; }
+.resources-list li{
+  max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+.resource-dot{ width:6px; height:6px; background:#111827; border-radius:999px; display:inline-block; margin-right:6px; flex-shrink:0; }
+.inspector-empty{ min-height:220px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#6b7280; gap:8px; padding:20px; }
+.inspector-empty-emoji{ font-size:48px; }
+
+/* ===========================
+   Empty / error cards
+   =========================== */
+.empty-structure{ padding:42px 16px; text-align:center; color:#6c757d; }
+.empty-icon{ font-size:clamp(2.5rem, 7vw, 4rem); margin-bottom:12px; }
+.add-first-level{
+  background:linear-gradient(135deg,#2E7D32,#1B5E20); color:white; border:none; padding:12px 20px; border-radius:10px; font-weight:800;
+  cursor:pointer; display:inline-flex; align-items:center; gap:8px; transition:.15s;
+}
+.add-first-level:hover{ transform:translateY(-1px); box-shadow:0 8px 16px rgba(46,125,50,.26); }
+.error-container{ padding:40px 20px; text-align:center; }
+.error-content{ background:white; padding:36px; border-radius:18px; box-shadow:0 8px 32px rgba(0,0,0,0.08); border:2px solid #f44336; max-width:520px; margin:0 auto; }
+.error-icon{ font-size:4rem; margin-bottom:20px; }
+.retry-button{ background:#f44336; color:white; border:none; padding:12px 24px; border-radius:10px; cursor:pointer; font-weight:800; }
+
+/* ===========================
+   Mobile single pane
+   =========================== */
+.layout--mobile{
+  display:block; background:white; border-radius:14px; box-shadow:0 4px 20px rgba(0,0,0,.08); overflow:hidden;
+}
+.sidebar--mobile{ max-height:none; border-bottom:1px solid #e5e7eb; }
+.content--mobile{
+  padding:12px; background:#fafafa; width:100%;
+  max-height:calc(100vh - 220px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y:auto; overflow-x:hidden;
+}
+/* botón volver */
+.btn.back-btn{ font-weight:800; border-radius:10px; }
+
+/* ===========================
+   Inspector: modo móvil
+   =========================== */
+.inspector--mobile{ width:100%; max-width:100%; overflow-x:hidden; padding-bottom:72px; }
+.inspector--mobile .inspector-header{
+  position:sticky; top:0; z-index:5; background:#ffffffee; backdrop-filter:blur(4px);
+  padding-top:8px; padding-bottom:10px; border-bottom:1px solid #e5e7eb;
+}
+.inspector--mobile .inspector-actions{
+  display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%;
+}
+@media (max-width:420px){
+  .inspector--mobile .inspector-actions{ grid-template-columns:1fr; }
+}
+.inspector--mobile .inspector-actions .btn{ width:100%; justify-content:center; min-height:42px; }
+.inspector--mobile .inspector-section .desc{
+  overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
+}
+.inspector--mobile .activity-name,
+.inspector--mobile .child-name{
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.inspector--mobile svg{ flex-shrink:0; }
+/* acciones sticky al fondo */
+@media (max-width:900px){
+  .inspector--mobile .inspector-actions{
+    position:sticky; bottom:0; background:#fffffff2; backdrop-filter:blur(3px);
+    padding:10px; border:1px solid #e5e7eb; border-radius:12px; box-shadow:0 6px 24px rgba(0,0,0,.06);
+  }
 }
 
-/* asegura espacio mínimo del panel derecho */
-.content { min-width: 320px; }
-        .structure-tree { padding: 16px; }
-        .inspector { display:flex; flex-direction:column; gap:16px; }
-        .inspector-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-        .inspector-title { margin:0 0 4px 0; font-size:1.35rem; font-weight:700; color:#1f2937; }
-        .inspector-subtitle { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-        .badge { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; border:1px solid transparent; }
-        .badge-type { background:#eef2ff; color:#3730a3; border-color:#c7d2fe; }
-        .badge-nivel { background:#e8f5e9; color:#1b5e20; border-color:#c8e6c9; }
-        .badge-modulo { background:#e3f2fd; color:#0d47a1; border-color:#bbdefb; }
-        .badge-componente { background:#f3e5f5; color:#4a148c; border-color:#e1bee7; }
-        .badge-tarea { background:#fff3e0; color:#e65100; border-color:#ffe0b2; }
-        .badge-actividad { background:#ffebee; color:#b71c1c; border-color:#ffcdd2; }
-        .badge-active { background:#dcfce7; color:#166534; border-color:#bbf7d0; }
-        .badge-inactive { background:#fee2e2; color:#991b1b; border-color:#fecaca; }
-        .meta-chip { font-size:12px; padding:2px 8px; background:#f3f4f6; border:1px solid #e5e7eb; border-radius:999px; }
-        .inspector-actions { display:flex; gap:8px; flex-wrap:wrap; }
-        .btn { background:#2E7D32; color:white; border:none; padding:8px 12px; border-radius:8px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:8px; }
-        .btn.ghost { background:white; color:#374151; border:1px solid #e5e7eb; }
-        .btn.danger { background:#dc2626; }
-        .btn.ghost:hover { background:#f9fafb; }
-        .inspector-section h4 { margin:0 0 8px 0; font-size:1rem; color:#111827; display:flex; gap:8px; align-items:center; }
-        .inspector-section .desc { margin:0; color:#4b5563; }
-        .muted { color:#6b7280; }
-        .quick-actions { display:flex; flex-wrap:wrap; gap:8px; }
-        .child-list { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:6px; }
-        .child-item { width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:white; border:1px solid #e5e7eb; border-radius:8px; cursor:pointer; }
-        .child-item:hover { background:#f9fafb; }
-        .dot { width:10px; height:10px; border-radius:999px; display:inline-block; }
-        .dot-nivel { background:#2E7D32; }
-        .dot-modulo { background:#1976D2; }
-        .dot-componente { background:#7B1FA2; }
-        .dot-tarea { background:#F57C00; }
-        .dot-actividad { background:#D32F2F; }
-        .child-name { flex:1; text-align:left; }
-        .child-type { font-size:12px; color:#6b7280; }
-        .activities-counters { display:flex; gap:12px; margin-bottom:6px; }
-        .counter { background:#f3f4f6; border:1px solid #e5e7eb; padding:4px 8px; border-radius:999px; font-size:12px; display:inline-flex; align-items:center; gap:6px; }
-        .activities-subtitle { margin:10px 0 4px; color:#374151; font-size:0.95rem; }
-        .activity-list { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
-        .activity-row { display:flex; gap:8px; align-items:center; background:white; border:1px solid #e5e7eb; border-radius:8px; padding:8px 10px; }
-        .activity-pill { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; border:1px solid #f59e0b; background:#fffbeb; color:#92400e; }
-        .activity-pill.purple { border-color:#8b5cf6; background:#faf5ff; color:#5b21b6; }
-        .activity-name { flex:1; }
-        .resources-list { list-style:none; margin:6px 0 10px; padding:0; display:grid; gap:6px; }
-        .resource-dot { width:6px; height:6px; background:#111827; border-radius:999px; display:inline-block; margin-right:6px; }
-        .inspector-empty { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#6b7280; gap:8px; }
-        .inspector-empty-emoji { font-size:48px; }
-        .empty-structure { padding: 60px 20px; text-align: center; color: #6c757d; }
-        .empty-icon { font-size: 4rem; margin-bottom: 16px; }
-        .add-first-level { background: linear-gradient(135deg, #2E7D32, #1B5E20); color: white; border: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all .2s; }
-        .error-container { padding: 40px 20px; text-align:center; }
-        .error-content { background:white; padding:40px; border-radius:20px; box-shadow:0 8px 32px rgba(0,0,0,0.1); border:2px solid #f44336; max-width:500px; margin:0 auto; }
-        .error-icon { font-size:4rem; margin-bottom:20px; }
-        .retry-button { background:#f44336; color:white; border:none; padding:12px 24px; border-radius:8px; cursor:pointer; font-weight:600; }
-        @media (max-width: 900px) {
-          .layout { grid-template-columns: 1fr; }
-          .resizer { display:none; }
-          .sidebar { height: auto; max-height: 40vh; border-bottom: 1px solid #e5e7eb; }
-          .content { height: auto; }
-        }
-      `}</style>
+/* ===========================
+   Responsive breakpoints
+   =========================== */
+@media (max-width:1100px){
+  .layout{ border-radius:12px; }
+}
+
+@media (max-width:900px){
+  /* evita cualquier scroll-x en móvil */
+  .course-management{ overflow-x:hidden; }
+  .layout{ grid-template-columns:1fr; }
+  .resizer{ display:none; }
+  .sidebar{ height:auto; max-height:48vh; border-bottom:1px solid #e5e7eb; }
+  .content{ height:auto; padding:12px; }
+  .toolbar{ padding:10px 12px; }
+  .toolbar-actions{ width:100%; }
+  .toolbar-actions .preview-button, .toolbar-actions .add-level-button{ width:100%; justify-content:center; }
+  .inspector-header{ position:relative; }
+  .inspector-actions{ margin-top:6px; }
+}
+
+@media (max-width:768px){
+  .course-management{ padding:14px; }
+  .course-info{ padding:16px; gap:12px; }
+  .toolbar{ gap:8px; }
+  .sidebar{ max-height:50vh; }
+}
+
+@media (max-width:480px){
+  .page-header{ margin-bottom:16px; }
+  .toolbar{ padding:8px; }
+  .child-item, .activity-row{ padding:10px; }
+  .btn, .preview-button, .add-level-button{ width:100%; justify-content:center; }
+  .inspector-section h4{ gap:6px; }
+  .meta-chip{ font-size:11px; }
+}
+
+/* ==== FIX DURO DE OVERFLOW EN MÓVIL (añadir al FINAL) ==== */
+
+/* 1) Nunca scroll horizontal global */
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* 2) Todo el contenedor respeta el ancho de la pantalla */
+#root, .App, .course-management, .layout, .layout--mobile,
+.sidebar, .sidebar--mobile, .content, .content--mobile {
+  width: 100%;
+  max-width: 100vw;
+}
+
+/* 3) En grid/flex: permitir encogerse y cortar correctamente */
+.layout, .content, .sidebar,
+.structure-tree, .inspector,
+.inspector *, .child-item, .activity-row {
+  min-width: 0 !important;
+}
+
+/* 4) Palabras/URLs súper largas no rompen el ancho */
+.course-management * {
+  overflow-wrap: anywhere;     /* preferible a break-word en móviles modernos */
+  word-break: break-word;      /* respaldo */
+  hyphens: auto;
+}
+
+/* 5) Filas con acciones: que los botones no empujen */
+.row-actions { flex-shrink: 0; max-width: 50%; }
+.row-actions .mini-btn { white-space: nowrap; }
+
+/* 6) Nombres de hijos/actividades: elipsis sin desbordar */
+.child-name, .activity-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 7) Listas de recursos: mismas reglas */
+.resources-list li {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 8) Layout móvil: jamás permita scroll-x aunque algo intente crecer */
+@media (max-width: 900px) {
+  .course-management { overflow-x: hidden; }
+  .layout { grid-template-columns: 1fr !important; }
+  .resizer { display: none !important; }
+}
+
+/* 9) Examen solo: filtros y barra no se salen en pantallas chicas */
+@media (max-width: 900px) {
+  .examSolo .filters-grid { grid-template-columns: 1fr !important; }
+  .examSolo .searchbox input { width: 100% !important; max-width: 100% !important; }
+  .examSolo .bankbar { flex-wrap: wrap; }
+  .examSolo .bankbar-right { width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+  .examSolo .bankbar-right .btn { flex: 1 1 160px; min-width: 0; }
+  .examSolo .bank-select { min-width: 0; width: 100%; }
+}
+
+/* 10) Seguridad extra: nada dentro del inspector provoca scroll-x */
+.inspector--mobile, .inspector--mobile * {
+  overflow-x: hidden !important;
+}
+
+`}</style>
+
     </div>
   )
 }

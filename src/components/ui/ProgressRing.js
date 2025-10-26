@@ -7,21 +7,21 @@ const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
 /* ===== estilos embebidos (inyectados una sola vez) ===== */
 const CSS = `
-.pr-wrap{ position:relative; display:inline-block; }
-.pr-svg{ display:block; }
+.pr-wrap{ position:relative; display:inline-block; box-sizing:border-box; }
+.pr-svg{ display:block; width:100%; height:100%; }                  /* SVG siempre rellena el wrapper */
 .pr-center{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; pointer-events:none; }
-.pr-title{ font-size:.8rem; color:#6b7280; }
-.pr-value{ font-size:1.4rem; font-weight:800; }
+.pr-title{ font-size: clamp(.68rem, calc(12px + 0.3vw), .8rem); }
+.pr-value{ font-size: clamp(1rem, calc(18px + 0.8vw), 1.4rem); }
+
 .pr-glow::after{
-  content:"";
-  position:absolute; inset:-6px; border-radius:9999px;
+  content:""; position:absolute; inset:-6px; border-radius:9999px;
   box-shadow: 0 0 0 3px rgba(165,180,252,.35), 0 0 35px #a5b4fc;
-  pointer-events:none; opacity:.6;
-  animation: prPulseGlow 2.2s ease-in-out infinite;
+  pointer-events:none; opacity:.6; animation: prPulseGlow 2.2s ease-in-out infinite;
 }
-@keyframes prPulseGlow{
-  0%,100%{ opacity:.55 }
-  50%{ opacity:.85 }
+@keyframes prPulseGlow{ 0%,100%{opacity:.55} 50%{opacity:.85} }
+
+@media (max-width:640px){
+  .pr-glow::after{ inset:-4px; box-shadow: 0 0 0 2px rgba(165,180,252,.35), 0 0 22px #a5b4fc; }
 }
 `;
 function injectStylesOnce() {
@@ -88,13 +88,16 @@ export default function ProgressRing({
   }, [value, animate, duration]);
 
   const val = Math.max(0, Math.min(100, Number(display) || 0));
-  const r = (size - stroke) / 2;
+
+  // ⬇⬇⬇ Ajuste con tolerancia (evita que la barra se "salga" al escalar)
+  const PAD = 1.5;                          // 1–2px de aire evita clipping en móvil
+  const r = (size - stroke - PAD * 2) / 2;    // <-- antes: (size - stroke) / 2
   const c = 2 * Math.PI * r;
+
   const startAngle =
     start === "right" ? 0 :
-    start === "bottom" ? 90 :
-    start === "left" ? 180 :
-    -90; // top
+      start === "bottom" ? 90 :
+        start === "left" ? 180 : -90; // top
 
   const strokeColor = color || getColor(val);
 
@@ -106,18 +109,24 @@ export default function ProgressRing({
       aria-label={ariaLabel ?? `${label ?? "Progreso"} ${val}%`}
       title={ariaLabel ?? `${label ?? "Progreso"} ${val}%`}
     >
-      <svg width={size} height={size} className="pr-svg">
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+      <svg
+        className="pr-svg"
+        viewBox={`0 0 ${size} ${size}`}
+        width="100%"
+        height="100%"
+        preserveAspectRatio="xMidYMid meet"
+      >
         <circle
-          cx={size/2}
-          cy={size/2}
-          r={r}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth={stroke}
+          cx={size / 2} cy={size / 2} r={r}
+          fill="none" stroke={track} strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2} cy={size / 2} r={r}
+          fill="none" stroke={strokeColor} strokeWidth={stroke}
           strokeDasharray={c}
           strokeDashoffset={c * (1 - val / 100)}
-          transform={`rotate(${startAngle} ${size/2} ${size/2})`}
+          strokeLinecap="round"              
+          transform={`rotate(${startAngle} ${size / 2} ${size / 2})`}
           style={{ transition: "stroke-dashoffset .45s ease" }}
         />
       </svg>

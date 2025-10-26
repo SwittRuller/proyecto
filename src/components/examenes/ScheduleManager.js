@@ -6,6 +6,242 @@ import LoadingSpinner from "../LoadingSpinner";
 // 👇 mantener este import, se usa para gestionar preguntas
 import ManageQuestionsModal from "./exams/ManageQuestionsModal";
 
+/* ========= CSS ÚNICO, MOBILE-FIRST, STATS OCULTAS EN CELULAR ========= */
+const CSS = `
+:root{
+  --sm-border:#e5e7eb;
+  --sm-muted:#6b7280;
+  --sm-text:#111827;
+  --sm-bg:#ffffff;
+  --sm-soft:#f8f9fa;
+  --sm-brand:#4CAF50;
+  --sm-brand-dark:#2E7D32;
+  --sm-blue:#2196F3;
+  --sm-violet:#9C27B0;
+  --sm-orange:#FF9800;
+  --sm-red:#f44336;
+  --sm-success:#16a34a;
+  --sm-shadow-sm:0 4px 20px rgba(0,0,0,.10);
+  --sm-shadow-md:0 8px 32px rgba(0,0,0,.10);
+}
+
+/* Layout base */
+.sm { display:grid; gap:16px; }
+.sm-card {
+  background:var(--sm-bg);
+  border:1px solid var(--sm-border);
+  border-radius:16px;
+  padding:16px;
+}
+.sm-card.soft { box-shadow:var(--sm-shadow-sm); }
+.sm-header h2 { margin:0; color:var(--sm-text); font-size:1.25rem; }
+.sm-header p { margin-top:6px; color:var(--sm-muted); }
+
+/* Filtros */
+.sm-filters { position:relative; padding:16px; border-radius:16px; box-shadow:var(--sm-shadow-sm); background:#fff; }
+.sm-filters-row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.sm-search { flex:1; min-width:280px; position:relative; }
+.sm-input, .sm-select, .sm-textarea {
+  width:90%; padding:12px 16px; border:2px solid #e9ecef; border-radius:12px; font-size:14px; outline:none; background:#fff;
+}
+.sm-input::placeholder{ color:#9ca3af; }
+.sm-input:focus { border-color: var(--sm-brand); }
+.sm-input.small, .sm-select.small { padding:10px 12px; border-radius:10px; }
+.sm-select { cursor:pointer; }
+.sm-clear-search {
+  position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:#6b7280; font-size:18px;
+}
+
+/* Botones */
+.sm-btn, .sm-btn-primary, .sm-btn-ghost, .sm-btn-danger, .sm-btn-outline {
+  display:inline-flex; align-items:center; gap:8px; cursor:pointer; border-radius:10px; font-weight:700; white-space:nowrap;
+}
+.sm-btn { background:#fff; border:1px solid var(--sm-border); color:var(--sm-text); padding:10px 14px; }
+.sm-btn:hover { box-shadow:var(--sm-shadow-sm); }
+.sm-btn-primary {
+  background:linear-gradient(135deg, var(--sm-brand), var(--sm-brand-dark)); color:#fff; border:none; padding:10px 18px;
+}
+.sm-btn-danger {
+  background:#FFEBEE; color:var(--sm-red); border:1px solid var(--sm-red); padding:6px 10px; font-size:12px; border-radius:8px;
+}
+.sm-btn-outline {
+  background:#fff; color:#111827; border:1px solid var(--sm-border); padding:6px 10px; font-size:12px; border-radius:8px;
+}
+.sm-btn-ghost {
+  background:#fff; color:#6c757d; border:2px solid #e9ecef; padding:12px 24px; font-size:16px;
+}
+.sm-btn:disabled, .sm-btn-primary:disabled, .sm-btn-danger:disabled, .sm-btn-outline:disabled, .sm-btn-ghost:disabled { opacity:.6; cursor:not-allowed; }
+
+/* Chips */
+.sm-chips { margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; }
+.sm-chip {
+  display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; background:#f3f4f6; color:#374151; border:1px solid var(--sm-border);
+  font-size:12px; font-weight:600;
+}
+.sm-chip-x { background:none; border:none; cursor:pointer; color:#6b7280; font-size:14px; line-height:1; }
+
+/* Panel filtros desplegable */
+.sm-filter-panel {
+  position:absolute; z-index:50; top:calc(100% - 8px); left:16px; right:16px;
+  background:#fff; border:1px solid var(--sm-border); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.12); padding:16px; margin-top:8px;
+}
+.sm-grid-auto { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+.sm-col { display:flex; flex-direction:column; }
+.sm-label-sm { font-size:12px; color:var(--sm-muted); margin-bottom:6px; }
+.sm-label-sm.bold { color:#374151; font-weight:700; }
+.sm-label-lg { display:block; margin-bottom:8px; font-weight:600; }
+
+/* Encabezado tabla */
+.sm-table-wrap { overflow-x:auto; }
+.sm-table { width:100%; border-collapse:collapse; }
+.sm-table thead tr { background:#f8f9fa; }
+.sm-th { padding:16px; text-align:left; font-weight:600; color:#2c3e50; }
+.sm-th.center, .sm-td.center { text-align:center; }
+.sm-tr { border-bottom:1px solid #f1f3f4; }
+.sm-tr:hover { background:#f8f9fa; transition:background .2s; }
+.sm-td { padding:16px; color:#1f2937; }
+
+/* Avatares y badges */
+.sm-avatar {
+  width:40px; height:40px; border-radius:50%; background:linear-gradient(135deg, #2196F3, #1976D2);
+  color:#fff; font-weight:700; font-size:16px; display:flex; align-items:center; justify-content:center;
+}
+.sm-code { margin-left:8px; font-size:12px; padding:2px 8px; border-radius:999px; background:#eef2ff; color:#4338ca; border:1px solid #c7d2fe; }
+
+/* Estado pill */
+.sm-state { background:#f3f4f6; color:#374151; border-radius:20px; padding:4px 12px; font-size:12px; font-weight:700; border:none; text-transform:capitalize; }
+.sm-state.on { background:#4CAF5020; color:#4CAF50; }
+.sm-state.off { background:#f4433620; color:#f44336; }
+
+/* Barra progreso */
+.sm-bar { width:60px; height:6px; background:#e9ecef; border-radius:3px; overflow:hidden; }
+.sm-bar > i { display:block; height:100%; background:#4CAF50; width:var(--w,0%); transition:width .3s; }
+.sm-bar.full > i { background:#f44336; }
+
+/* Stats (ocultas en móvil) */
+.sm-stats-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:16px; margin-bottom:24px; }
+.sm-stat {
+  background:#fff; padding:20px; border-radius:12px; box-shadow:var(--sm-shadow-sm); text-align:center; border:2px solid rgba(0,0,0,.06);
+}
+.sm-stat .icon { font-size:2rem; margin-bottom:8px; }
+.sm-stat .value { font-size:1.5rem; font-weight:700; }
+.sm-stat .label { font-size:.9rem; color:#6c757d; }
+@media (max-width: 767px){
+  .sm-stats-grid { display:none; } /* 👈 oculto en celular */
+  .sm-filters-row .sm-btn, .sm-filters-row .sm-btn-primary { width:100%; justify-content:center; }
+}
+
+/* Título caja tabla y barra lote */
+.sm-table-head {
+  padding:24px; border-bottom:1px solid #e9ecef; background:linear-gradient(135deg, #f8f9fa, #e9ecef);
+  display:flex; justify-content:space-between; align-items:center; gap:12px;
+}
+.sm-pill-blue { font-size:12px; background:#eef2ff; border:1px solid #c7d2fe; color:#4338ca; padding:4px 8px; border-radius:999px; font-weight:700; }
+
+/* Paginación */
+.sm-pagination {
+  background:#fff; padding:20px; border-radius:12px; box-shadow:var(--sm-shadow-sm); margin-top:24px;
+  display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;
+}
+.sm-pageinfo { color:#6c757d; font-size:14px; }
+.sm-pagebtn {
+  padding:8px 16px; border:1px solid #e9ecef; border-radius:6px; cursor:pointer; background:#fff; color:#333;
+}
+.sm-pagebtn[disabled]{ cursor:not-allowed; opacity:.5; background:#f8f9fa; }
+.sm-pagebtn.active { background:var(--sm-brand); color:#fff; font-weight:600; }
+
+/* Modales */
+.sm-overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:1000; padding:20px; }
+.sm-modal { background:#fff; border-radius:16px; padding:24px; width:100%; max-height:90vh; overflow-y:auto; }
+.sm-modal.w500{ max-width:500px; }
+.sm-modal.w900{ max-width:900px; }
+.sm-modal.w980{ max-width:980px; }
+.sm-modal-title { margin-bottom:16px; color:#2c3e50; display:flex; align-items:center; gap:12px; }
+
+/* Grids utilitarias */
+.sm-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.sm-grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+@media (max-width: 640px){
+  .sm-grid-2, .sm-grid-3 { grid-template-columns:1fr; }
+}
+
+/* Helpers */
+.sm-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.sm-row.right { justify-content:flex-end; }
+.sm-space { flex:1; }
+.sm-muted { color:var(--sm-muted); }
+.sm-strong { font-weight:700; }
+.sm-center { text-align:center; }
+.sm-note {
+  background:#e3f2fd; border:1px solid var(--sm-blue); border-radius:8px; padding:16px; margin-bottom:24px; color:#1976d2; font-size:14px; line-height:1.4;
+}
+.sm-warning {
+  background:#fff3e0; border:1px solid #ff9800; border-radius:8px; padding:12px; margin-bottom:20px; color:#e65100; font-size:14px;
+}
+
+/* Acciones pequeñas */
+.sm-mini-actions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+.sm-btn-chip {
+  border-radius:20px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer; border:1px solid transparent;
+}
+.sm-btn-chip.blue { background:#E3F2FD; color:#1976d2; border-color:#bbdefb; }
+.sm-btn-chip.green { background:#f0fdf4; color:#166534; border-color:#bbf7d0; }
+
+/* Radio cards */
+.sm-radio { display:flex; align-items:center; padding:12px; border:2px solid #e9ecef; border-radius:8px; cursor:pointer; transition:all .2s; background:#fff; }
+.sm-radio.active { border-color:#4CAF50; background:#f1f8e9; }
+.sm-radio.blue.active { border-color:#2196F3; background:#e3f2fd; }
+
+/* Inputs con error */
+.is-error { border-color: var(--sm-red) !important; }
+.sm-error { color: var(--sm-red); font-size:14px; margin-top:4px; }
+
+/* StudentsSearch */
+.sm-searchbox { flex:1; min-width:260px; max-width:420px; position:relative; }
+.sm-count {
+  position:absolute; right:6px; top:50%; transform:translateY(-50%); font-size:11px; color:#9ca3af;
+}
+.sm-count.with-clear { right:30px; }
+
+/* Hide on mobile utility */
+@media (max-width:480px){
+  .sm-header .sm-row .sm-btn, .sm-header .sm-row .sm-btn-primary { width:100%; justify-content:center; }
+}
+
+
+/* === Desktop shell & max width === */
+.sm-shell{ max-width: 1360px; margin: 0 auto; padding: 20px; }
+@media (min-width: 1024px){
+  .sm-header .sm-card{ padding: 20px 24px; }
+  .sm-filters{ padding: 18px 20px; }
+  .sm-table-head{ padding: 18px 24px; }
+}
+
+/* === Tabla: cabecera pegajosa para PC === */
+@media (min-width: 1024px){
+  .sm-table-wrap{ overflow:auto; max-height: calc(100vh - 320px); }
+  .sm-table thead th{
+    position: sticky; top: 0; z-index: 2;
+    background: #f8f9fa; /* igual que tu thead */
+    box-shadow: 0 1px 0 #e9ecef;
+  }
+}
+
+/* === Columnas más respirables en desktop === */
+@media (min-width: 1024px){
+  .sm-th, .sm-td{ padding: 14px 18px; }
+  .sm-td .sm-row{ gap: 14px; }
+}
+
+@media (min-width: 1200px){
+  .sm-filters{ position: sticky; top: 12px; }
+}
+
+/* === Botonera de lote compacta en tablas === */
+.sm-bulkbar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+
+`;
+
 export default function ScheduleManager() {
   const ITEMS_PER_PAGE = 10;
   const { user } = useAuth();
@@ -40,7 +276,7 @@ export default function ScheduleManager() {
   // --------------------------
   const [showAddModal, setShowAddModal] = useState(false);
   const [formData, setFormData] = useState({
-    curso_id: "", // ← ahora vacío, se debe seleccionar uno real
+    curso_id: "",
     is_virtual: false,
     fecha_examen: "",
     hora_inicio: "",
@@ -111,19 +347,13 @@ export default function ScheduleManager() {
     }
   }, [schedulesAllSelected, schedulesSomeSelected]);
 
-  // Limpia selección al cambiar de página/datos
-  useEffect(() => {
-    setSelectedSchedules(new Set());
-  }, [currentPage, examsData.exams]);
+  useEffect(() => { setSelectedSchedules(new Set()); }, [currentPage, examsData.exams]);
 
   const toggleAllSchedules = () => {
     setSelectedSchedules((prev) => {
       const next = new Set(prev);
-      if (schedulesAllSelected) {
-        scheduleIdsOnPage.forEach((id) => next.delete(id));
-      } else {
-        scheduleIdsOnPage.forEach((id) => next.add(id));
-      }
+      if (schedulesAllSelected) scheduleIdsOnPage.forEach((id) => next.delete(id));
+      else scheduleIdsOnPage.forEach((id) => next.add(id));
       return next;
     });
   };
@@ -139,9 +369,7 @@ export default function ScheduleManager() {
 
   const handleBulkDeleteSchedules = async () => {
     if (schedulesSelectedCount === 0) return;
-    const msg =
-      `¿Eliminar ${schedulesSelectedCount} horario${schedulesSelectedCount > 1 ? "s" : ""} seleccionado${schedulesSelectedCount > 1 ? "s" : ""}? ` +
-      `Esta acción no se puede deshacer.`;
+    const msg = `¿Eliminar ${schedulesSelectedCount} horario${schedulesSelectedCount > 1 ? "s" : ""} seleccionado${schedulesSelectedCount > 1 ? "s" : ""}? Esta acción no se puede deshacer.`;
     if (!window.confirm(msg)) return;
     try {
       setScheduleBulkBusy(true);
@@ -152,9 +380,7 @@ export default function ScheduleManager() {
       await loadExamStats();
     } catch (e) {
       alert(e?.message || "No se pudieron eliminar los horarios seleccionados.");
-    } finally {
-      setScheduleBulkBusy(false);
-    }
+    } finally { setScheduleBulkBusy(false); }
   };
 
   // --------------------------
@@ -179,7 +405,6 @@ export default function ScheduleManager() {
   }, [modalAllSelected, modalSomeSelected]);
 
   const clearModalSelection = () => setSelectedExamsInModal(new Set());
-
   const toggleAllModalExams = () => {
     setSelectedExamsInModal((prev) => {
       const next = new Set(prev);
@@ -191,17 +416,14 @@ export default function ScheduleManager() {
   const toggleOneModalExam = (id) => {
     setSelectedExamsInModal((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(id)) next.delete(id); else next.add(id);
       return next;
     });
   };
 
   const handleBulkDeleteModalExams = async () => {
     if (modalSelectedCount === 0) return;
-    const msg =
-      `¿Eliminar ${modalSelectedCount} examen${modalSelectedCount > 1 ? "es" : ""} seleccionado${modalSelectedCount > 1 ? "s" : ""}? ` +
-      `Esta acción no se puede deshacer.`;
+    const msg = `¿Eliminar ${modalSelectedCount} examen${modalSelectedCount > 1 ? "es" : ""} seleccionado${modalSelectedCount > 1 ? "s" : ""}? Esta acción no se puede deshacer.`;
     if (!window.confirm(msg)) return;
     try {
       setModalBulkBusy(true);
@@ -211,9 +433,7 @@ export default function ScheduleManager() {
       if (scheduleForExams) await loadExamsInThisSchedule(scheduleForExams.id);
     } catch (e) {
       alert(e?.message || "No se pudieron eliminar los exámenes seleccionados.");
-    } finally {
-      setModalBulkBusy(false);
-    }
+    } finally { setModalBulkBusy(false); }
   };
 
   // --------------------------
@@ -247,7 +467,6 @@ export default function ScheduleManager() {
       const data = await fetchCourses(parametros);
       const arr = Array.isArray(data) ? data : (data?.courses || []);
       setCourses(arr);
-      // Ya no se setea un curso "Global"; el usuario debe elegir uno
     })();
   }, [fetchCourses]);
 
@@ -327,20 +546,10 @@ export default function ScheduleManager() {
     if (!validateForm()) return;
     setSubmitting(true);
     try {
-      const payload = {
-        ...formData,
-        curso_id: Number(formData.curso_id)
-      };
+      const payload = { ...formData, curso_id: Number(formData.curso_id) };
       await createExamSchedule(payload);
       setShowAddModal(false);
-      setFormData({
-        curso_id: "",
-        is_virtual: false,
-        fecha_examen: "",
-        hora_inicio: "",
-        hora_fin: "",
-        cupos_disponibles: 20
-      });
+      setFormData({ curso_id: "", is_virtual: false, fecha_examen: "", hora_inicio: "", hora_fin: "", cupos_disponibles: 20 });
       setFormErrors({});
       await loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
       await loadExamStats();
@@ -426,28 +635,19 @@ export default function ScheduleManager() {
   // Exámenes dentro de un horario
   // --------------------------
   const loadExamsInThisSchedule = useCallback(async (scheduleId) => {
-    // intenta pedir por horario; si backend no filtra, hacemos filtro local
     const data = await fetchExams?.({ horario_examen_id: scheduleId });
     const list = Array.isArray(data) ? data : (data?.exams || []);
     const filtered = list.filter(ex => Number(ex.horario_examen_id) === Number(scheduleId));
     setExamsInSchedule(filtered);
-    setSelectedExamsInModal(new Set()); // limpia selección al refrescar
+    setSelectedExamsInModal(new Set());
   }, [fetchExams]);
 
   const openManageExams = async (schedule) => {
     setScheduleForExams(schedule);
     await loadExamsInThisSchedule(schedule.id);
     setShowManageExams(true);
-    // preparar form vacío
     setEditingExamId(null);
-    setExamForm({
-      nombre: "",
-      descripcion: "",
-      numero_preguntas: 10,
-      porcentaje_aprobacion: 70,
-      tiempo_limite_minutos: 60,
-      activo: true,
-    });
+    setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
     setExamFormErrors({});
   };
 
@@ -468,33 +668,16 @@ export default function ScheduleManager() {
     if (!validateExamForm()) return;
     setExamSubmitting(true);
     try {
-      const payload = {
-        ...examForm,
-        curso_id: Number(scheduleForExams.curso_id),
-        horario_examen_id: Number(scheduleForExams.id),
-      };
-      if (editingExamId) {
-        await updateExam(editingExamId, payload);
-      } else {
-        await createExam(payload);
-      }
+      const payload = { ...examForm, curso_id: Number(scheduleForExams.curso_id), horario_examen_id: Number(scheduleForExams.id) };
+      if (editingExamId) await updateExam(editingExamId, payload);
+      else await createExam(payload);
       await loadExamsInThisSchedule(scheduleForExams.id);
-      // reset form
       setEditingExamId(null);
-      setExamForm({
-        nombre: "",
-        descripcion: "",
-        numero_preguntas: 10,
-        porcentaje_aprobacion: 70,
-        tiempo_limite_minutos: 60,
-        activo: true,
-      });
+      setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
       setExamFormErrors({});
     } catch (e) {
       alert(e?.message || "No se pudo guardar el examen.");
-    } finally {
-      setExamSubmitting(false);
-    }
+    } finally { setExamSubmitting(false); }
   };
 
   const editExam = (ex) => {
@@ -539,819 +722,726 @@ export default function ScheduleManager() {
   // ===========================
   return (
     <>
-      {/* Header */}
-      <div style={{ background: "white", padding: 16, borderRadius: 12, marginBottom: 16, border: "1px solid #e5e7eb" }}>
-        <h2 style={{ margin: 0, color: "#111827", fontSize: "1.25rem" }}>Horarios de examen</h2>
-        <p style={{ color: "#6b7280", marginTop: 6 }}>Administra fechas, cupos, estudiantes agendados y exámenes del horario.</p>
-      </div>
-
-      {/* Filtros */}
-      <div style={{ background: "white", padding: 16, borderRadius: 16, boxShadow: "0 4px 20px rgba(0,0,0,.1)", marginBottom: 24, position: "relative" }}>
-        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          {/* búsqueda */}
-          <div style={{ flex: 1, minWidth: 280, position: "relative" }}>
-            <input
-              type="text"
-              placeholder="🔍 Buscar horarios..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{ width: "90%", padding: "12px 16px", paddingRight: searchTerm ? 40 : 16, border: "2px solid #e9ecef", borderRadius: 12, fontSize: 16, outline: "none", transition: "all .3s" }}
-              onFocus={(e) => (e.target.style.borderColor = "#4CAF50")}
-              onBlur={(e) => (e.target.style.borderColor = "#e9ecef")}
-            />
-            {searchTerm && (
-              <button
-                onClick={() => setSearchTerm("")}
-                style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#6b7280", fontSize: 18 }}
-                title="Limpiar búsqueda"
-              >✕</button>
-            )}
+      <style>{CSS}</style>
+      <div className="sm-shell">
+        {/* Header */}
+        <div className="sm sm-header">
+          <div className="sm-card">
+            <h2>Horarios de examen</h2>
+            <p>Administra fechas, cupos, estudiantes agendados y exámenes del horario.</p>
           </div>
 
-          <button
-            onClick={() => setFiltersOpen(v => !v)}
-            style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "white", border: "1px solid #e5e7eb", padding: "10px 14px", borderRadius: 10, cursor: "pointer", fontWeight: 600, color: "#111827" }}
-            title="Mostrar filtros"
-          >
-            ⚙️ Filtros
-            {activeCount > 0 && (
-              <span style={{ marginLeft: 4, minWidth: 20, height: 20, borderRadius: 999, background: "#111827", color: "white", fontSize: 12, lineHeight: "20px", textAlign: "center", padding: "0 6px" }}>
-                {activeCount}
-              </span>
-            )}
-          </button>
-
-          {anyFilterOn && (
-            <button
-              onClick={clearFilters}
-              style={{ background: "#6c757d", color: "white", border: "none", padding: "10px 16px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer" }}
-            >
-              Limpiar
-            </button>
-          )}
-
-          <button
-            onClick={() => setShowAddModal(true)}
-            style={{ marginLeft: "auto", background: "linear-gradient(135deg, #4CAF50, #2E7D32)", color: "white", border: "none", padding: "10px 18px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}
-          >
-            <span style={{ fontSize: 18 }}>＋</span> Nuevo Horario
-          </button>
-        </div>
-
-        {/* chips de filtros activos */}
-        {(statusLabel || courseLabel || filterDate || examFrom || examTo || searchTerm) && (
-          <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {searchTerm && (
-              <span style={pillStyle()}>Buscar: “{searchTerm}”
-                <button style={iconBtn()} onClick={() => setSearchTerm("")} title="Quitar">✕</button>
-              </span>
-            )}
-            {statusLabel && (
-              <span style={pillStyle()}>Estado: {statusLabel}
-                <button style={iconBtn()} onClick={() => setFilterStatus("")} title="Quitar">✕</button>
-              </span>
-            )}
-            {courseLabel && (
-              <span style={pillStyle()}>Curso: {courseLabel}
-                <button style={iconBtn()} onClick={() => setCourseFilter("")} title="Quitar">✕</button>
-              </span>
-            )}
-            {filterDate && (
-              <span style={pillStyle()}>Fecha: {filterDate}
-                <button style={iconBtn()} onClick={() => setFilterDate("")} title="Quitar">✕</button>
-              </span>
-            )}
-            {(examFrom || examTo) && (
-              <span style={pillStyle()}>
-                Rango: {examFrom || "…"} — {examTo || "…"}
-                <button style={iconBtn()} onClick={() => { setExamFrom(""); setExamTo(""); }} title="Quitar">✕</button>
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* panel de filtros */}
-        {filtersOpen && (
-          <div style={{ position: "absolute", zIndex: 50, top: "calc(100% - 8px)", left: 16, right: 16, background: "white", border: "1px solid #e5e7eb", borderRadius: 12, boxShadow: "0 12px 32px rgba(0,0,0,.12)", padding: 16, marginTop: 8 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
-              {/* estado */}
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label style={labelSm()}>Estado</label>
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  style={selectBase()}
-                >
-                  <option value="">Todos</option>
-                  <option value="activo">Activos</option>
-                  <option value="inactivo">Inactivos</option>
-                </select>
-              </div>
-
-              {/* curso */}
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label style={labelSm()}>Curso</label>
-                <select
-                  value={courseFilter}
-                  onChange={(e) => setCourseFilter(e.target.value)}
-                  style={selectBase()}
-                >
-                  <option value="">Todos los cursos</option>
-                  {courseOptions.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* fecha exacta */}
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label style={labelSm()}>Fecha exacta</label>
+          {/* Filtros */}
+          <div className="sm-filters">
+            <div className="sm-filters-row">
+              {/* búsqueda */}
+              <div className="sm-search">
                 <input
-                  type="date"
-                  value={filterDate}
-                  onChange={(e) => { setFilterDate(e.target.value); if (e.target.value) { setExamFrom(""); setExamTo(""); } }}
-                  style={inputBase()}
+                  type="text"
+                  placeholder="🔍 Buscar horarios..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="sm-input"
                 />
+                {searchTerm && (
+                  <button className="sm-clear-search" onClick={() => setSearchTerm("")} title="Limpiar búsqueda">✕</button>
+                )}
               </div>
 
-              {/* rango fechas */}
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label style={labelSm()}>Examen desde</label>
-                <input
-                  type="date"
-                  value={examFrom}
-                  onChange={(e) => { setExamFrom(e.target.value); if (e.target.value) setFilterDate(""); }}
-                  style={inputBase()}
-                />
-              </div>
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label style={labelSm()}>Examen hasta</label>
-                <input
-                  type="date"
-                  value={examTo}
-                  onChange={(e) => { setExamTo(e.target.value); if (e.target.value) setFilterDate(""); }}
-                  style={inputBase()}
-                />
-              </div>
-            </div>
+              <button onClick={() => setFiltersOpen(v => !v)} className="sm-btn" title="Mostrar filtros">
+                ⚙️ Filtros
+                {activeCount > 0 && <span className="sm-pill-blue" style={{ marginLeft: 4 }}>{activeCount}</span>}
+              </button>
 
-            <div style={{ marginTop: 12, display: "flex", justifyContent: "flex-end", gap: 8 }}>
               {anyFilterOn && (
-                <button onClick={clearFilters} style={{ background: "white", border: "1px solid #e5e7eb", padding: "8px 12px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
-                  Limpiar todo
+                <button onClick={clearFilters} className="sm-btn-primary" style={{ background: "#6c757d", backgroundImage: "none" }}>
+                  Limpiar
                 </button>
               )}
-              <button onClick={() => setFiltersOpen(false)} style={{ background: "#111827", color: "white", border: "none", padding: "8px 14px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
-                Cerrar
+
+              <div className="sm-space" />
+              <button onClick={() => setShowAddModal(true)} className="sm-btn-primary">
+                <span style={{ fontSize: 18 }}>＋</span> Nuevo Horario
               </button>
             </div>
-          </div>
-        )}
-      </div>
 
-      {/* Stats */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 24 }}>
-        {[
-          { label: "Total Horarios", value: examStats.total_horarios || 0, icon: "📅", color: "#2196F3" },
-          { label: "Horarios Activos", value: examStats.horarios_activos || 0, icon: "✅", color: "#4CAF50" },
-          { label: "Cupos Totales", value: examStats.cupos_totales || 0, icon: "🎯", color: "#FF9800" },
-          { label: "Estudiantes Agendados", value: examStats.estudiantes_agendados || 0, icon: "👥", color: "#9C27B0" },
-        ].map((stat, i) => (
-          <div key={i} style={{ background: "white", padding: 20, borderRadius: 12, boxShadow: "0 4px 15px rgba(0,0,0,.1)", textAlign: "center", border: `2px solid ${stat.color}20` }}>
-            <div style={{ fontSize: "2rem", marginBottom: 8 }}>{stat.icon}</div>
-            <div style={{ fontSize: "1.5rem", fontWeight: 700, color: stat.color }}>{stat.value}</div>
-            <div style={{ fontSize: ".9rem", color: "#6c757d" }}>{stat.label}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Lista / Tabla de horarios */}
-      {loading ? (
-        <LoadingSpinner message="Cargando horarios de examen..." />
-      ) : examsData.exams.length === 0 ? (
-        <div style={{ background: "white", borderRadius: 16, padding: 40, textAlign: "center", color: "#6c757d", boxShadow: "0 8px 32px rgba(0,0,0,.1)" }}>
-          <div style={{ fontSize: "3rem", marginBottom: 16 }}>📅</div>
-          <h3 style={{ margin: 0 }}>No se encontraron horarios de examen</h3>
-          <p style={{ marginTop: 8 }}>No hay horarios disponibles</p>
-        </div>
-      ) : (
-        <>
-          <div style={{ background: "white", borderRadius: 16, boxShadow: "0 8px 32px rgba(0,0,0,.1)", overflow: "hidden" }}>
-            <div style={{ padding: 24, borderBottom: "1px solid #e9ecef", background: "linear-gradient(135deg, #f8f9fa, #e9ecef)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-              <h3 style={{ margin: 0, color: "#2c3e50", fontWeight: 700 }}>Horarios de Examen ({examsData.exams.length})</h3>
-
-              {/* Barra de acciones en lote */}
-              {schedulesSelectedCount > 0 && (
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontSize: 12, background: "#eef2ff", border: "1px solid #c7d2fe", color: "#4338ca", padding: "4px 8px", borderRadius: 999, fontWeight: 700 }}>
-                    {schedulesSelectedCount} seleccionado{schedulesSelectedCount > 1 ? "s" : ""}
+            {/* chips de filtros activos */}
+            {(statusLabel || courseLabel || filterDate || examFrom || examTo || searchTerm) && (
+              <div className="sm-chips">
+                {searchTerm && (
+                  <span className="sm-chip">Buscar: “{searchTerm}”
+                    <button className="sm-chip-x" onClick={() => setSearchTerm("")} title="Quitar">✕</button>
                   </span>
-                  <button
-                    onClick={handleBulkDeleteSchedules}
-                    disabled={scheduleBulkBusy}
-                    style={{ border: "1px solid #f44336", color: "#f44336", background: "#FFEBEE", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: scheduleBulkBusy ? "not-allowed" : "pointer", opacity: scheduleBulkBusy ? 0.7 : 1 }}
-                  >
-                    {scheduleBulkBusy ? "Eliminando…" : "Eliminar seleccionados"}
-                  </button>
-                  <button
-                    onClick={clearScheduleSelection}
-                    disabled={scheduleBulkBusy}
-                    style={{ border: "1px solid #e5e7eb", color: "#111827", background: "#fff", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: scheduleBulkBusy ? "not-allowed" : "pointer", opacity: scheduleBulkBusy ? 0.7 : 1 }}
-                  >
-                    Limpiar
+                )}
+                {statusLabel && (
+                  <span className="sm-chip">Estado: {statusLabel}
+                    <button className="sm-chip-x" onClick={() => setFilterStatus("")} title="Quitar">✕</button>
+                  </span>
+                )}
+                {courseLabel && (
+                  <span className="sm-chip">Curso: {courseLabel}
+                    <button className="sm-chip-x" onClick={() => setCourseFilter("")} title="Quitar">✕</button>
+                  </span>
+                )}
+                {filterDate && (
+                  <span className="sm-chip">Fecha: {filterDate}
+                    <button className="sm-chip-x" onClick={() => setFilterDate("")} title="Quitar">✕</button>
+                  </span>
+                )}
+                {(examFrom || examTo) && (
+                  <span className="sm-chip">
+                    Rango: {examFrom || "…"} — {examTo || "…"}
+                    <button className="sm-chip-x" onClick={() => { setExamFrom(""); setExamTo(""); }} title="Quitar">✕</button>
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* panel de filtros */}
+            {filtersOpen && (
+              <div className="sm-filter-panel">
+                <div className="sm-grid-auto">
+                  <div className="sm-col">
+                    <label className="sm-label-sm">Estado</label>
+                    <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="sm-select small">
+                      <option value="">Todos</option>
+                      <option value="activo">Activos</option>
+                      <option value="inactivo">Inactivos</option>
+                    </select>
+                  </div>
+
+                  <div className="sm-col">
+                    <label className="sm-label-sm">Curso</label>
+                    <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} className="sm-select small">
+                      <option value="">Todos los cursos</option>
+                      {courseOptions.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="sm-col">
+                    <label className="sm-label-sm">Fecha exacta</label>
+                    <input type="date" value={filterDate} onChange={(e) => { setFilterDate(e.target.value); if (e.target.value) { setExamFrom(""); setExamTo(""); } }} className="sm-input small" />
+                  </div>
+
+                  <div className="sm-col">
+                    <label className="sm-label-sm">Examen desde</label>
+                    <input type="date" value={examFrom} onChange={(e) => { setExamFrom(e.target.value); if (e.target.value) setFilterDate(""); }} className="sm-input small" />
+                  </div>
+                  <div className="sm-col">
+                    <label className="sm-label-sm">Examen hasta</label>
+                    <input type="date" value={examTo} onChange={(e) => { setExamTo(e.target.value); if (e.target.value) setFilterDate(""); }} className="sm-input small" />
+                  </div>
+                </div>
+
+                <div className="sm-row right" style={{ marginTop: 12 }}>
+                  {anyFilterOn && (
+                    <button onClick={clearFilters} className="sm-btn">Limpiar todo</button>
+                  )}
+                  <button onClick={() => setFiltersOpen(false)} className="sm-btn" style={{ background: "#111827", color: "#fff", border: "none" }}>
+                    Cerrar
                   </button>
                 </div>
-              )}
+              </div>
+            )}
+          </div>
+
+          {/* Stats (ocultas en móvil) */}
+          <div className="sm-stats-grid">
+            {[
+              { label: "Total Horarios", value: examStats.total_horarios || 0, icon: "📅", color: "var(--sm-blue)" },
+              { label: "Horarios Activos", value: examStats.horarios_activos || 0, icon: "✅", color: "var(--sm-brand)" },
+              { label: "Cupos Totales", value: examStats.cupos_totales || 0, icon: "🎯", color: "var(--sm-orange)" },
+              { label: "Estudiantes Agendados", value: examStats.estudiantes_agendados || 0, icon: "👥", color: "var(--sm-violet)" },
+            ].map((stat, i) => (
+              <div key={i} className="sm-stat" style={{ borderColor: `${stat.color}20` }}>
+                <div className="icon">{stat.icon}</div>
+                <div className="value" style={{ color: stat.color }}>{stat.value}</div>
+                <div className="label">{stat.label}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Lista / Tabla de horarios */}
+          {loading ? (
+            <LoadingSpinner message="Cargando horarios de examen..." />
+          ) : examsData.exams.length === 0 ? (
+            <div className="sm-card soft" style={{ padding: 40, textAlign: "center", color: "#6c757d", boxShadow: "var(--sm-shadow-md)" }}>
+              <div style={{ fontSize: "3rem", marginBottom: 16 }}>📅</div>
+              <h3 style={{ margin: 0 }}>No se encontraron horarios de examen</h3>
+              <p style={{ marginTop: 8 }}>No hay horarios disponibles</p>
             </div>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead>
-                  <tr style={{ background: "#f8f9fa" }}>
-                    <th style={{ padding: 12, textAlign: "center", width: 44 }}>
-                      <input
-                        ref={scheduleMasterRef}
-                        type="checkbox"
-                        checked={schedulesAllSelected}
-                        onChange={toggleAllSchedules}
-                        title={schedulesAllSelected ? "Deseleccionar todos" : "Seleccionar todos"}
-                        disabled={scheduleBulkBusy}
-                      />
-                    </th>
-                    <th style={th()}>Fecha y Hora</th>
-                    <th style={thCenter()}>Cupos</th>
-                    <th style={thCenter()}>Estudiantes</th>
-                    <th style={thCenter()}>Estado</th>
-                    <th style={thCenter()}>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {examsData.exams.map((exam) => {
-                    const isChecked = selectedSchedules.has(exam.id);
-                    return (
-                      <tr key={exam.id} style={{ borderBottom: "1px solid #f1f3f4", transition: "all .2s" }}
-                        onMouseOver={(e) => (e.currentTarget.style.background = "#f8f9fa")}
-                        onMouseOut={(e) => (e.currentTarget.style.background = "white")}>
-                        <td style={{ padding: 12, textAlign: "center" }}>
+          ) : (
+            <>
+              <div className="sm-card" style={{ padding: 0, overflow: "hidden", boxShadow: "var(--sm-shadow-md)" }}>
+                <div className="sm-table-head">
+                  <h3 style={{ margin: 0, color: "#2c3e50", fontWeight: 700 }}>
+                    Horarios de Examen ({examsData.exams.length})
+                  </h3>
+
+                  {/* Barra de acciones en lote */}
+                  {schedulesSelectedCount > 0 && (
+                    <div className="sm-row">
+                      <span className="sm-pill-blue">
+                        {schedulesSelectedCount} seleccionado{schedulesSelectedCount > 1 ? "s" : ""}
+                      </span>
+                      <button onClick={handleBulkDeleteSchedules} disabled={scheduleBulkBusy} className="sm-btn-danger">
+                        {scheduleBulkBusy ? "Eliminando…" : "Eliminar seleccionados"}
+                      </button>
+                      <button onClick={clearScheduleSelection} disabled={scheduleBulkBusy} className="sm-btn-outline">
+                        Limpiar
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="sm-table-wrap">
+                  <table className="sm-table">
+                    <thead>
+                      <tr>
+                        <th className="sm-th center" style={{ width: 44 }}>
                           <input
+                            ref={scheduleMasterRef}
                             type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleOneSchedule(exam.id)}
+                            checked={schedulesAllSelected}
+                            onChange={toggleAllSchedules}
+                            title={schedulesAllSelected ? "Deseleccionar todos" : "Seleccionar todos"}
                             disabled={scheduleBulkBusy}
-                            title={isChecked ? "Quitar de la selección" : "Seleccionar"}
                           />
-                        </td>
-
-                        <td style={{ padding: 16 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            <div style={{ width: 40, height: 40, borderRadius: "50%", background: "linear-gradient(135deg, #2196F3, #1976D2)", display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontWeight: 700, fontSize: 16 }}>
-                              📅
-                            </div>
-                            <div>
-                              <div style={{ fontWeight: 600, color: "#2c3e50" }}>{formatDate(exam.fecha_examen)}</div>
-                              <div style={{ fontSize: 14, color: "#6c757d" }}>
-                                {formatTime(exam.hora_inicio)} - {formatTime(exam.hora_fin)}
-                              </div>
-                              <div style={{ fontSize: 13, color: "#6c757d", marginTop: 4 }}>
-                                Curso:{" "}
-                                <span style={{ fontWeight: 600, color: "#1f2937" }}>
-                                  {exam.curso_nombre || "—"}
-                                </span>
-                                {exam.codigo_curso ? (
-                                  <span style={{ marginLeft: 8, fontSize: 12, padding: "2px 8px", borderRadius: 999, background: "#eef2ff", color: "#4338ca", border: "1px solid #c7d2fe", verticalAlign: "middle" }}>
-                                    {exam.codigo_curso}
-                                  </span>
-                                ) : null}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td style={{ padding: 16, textAlign: "center" }}>
-                          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                            <div style={{ fontWeight: 600, color: "#2c3e50" }}>
-                              {exam.cupos_ocupados || 0} / {exam.cupos_disponibles || 0}
-                            </div>
-                            <div style={{ width: 60, height: 6, background: "#e9ecef", borderRadius: 3, overflow: "hidden" }}>
-                              <div
-                                style={{
-                                  width: `${((exam.cupos_ocupados || 0) / (exam.cupos_disponibles || 1)) * 100}%`,
-                                  height: "100%",
-                                  background: (exam.cupos_ocupados || 0) >= (exam.cupos_disponibles || 0) ? "#f44336" : "#4CAF50",
-                                  transition: "all .3s",
-                                }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-                        <td style={{ padding: 16, textAlign: "center" }}>
-                          <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                            <button
-                              onClick={() => handleViewStudents(exam)}
-                              style={{ background: "#e3f2fd", color: "#1976d2", border: "none", padding: "6px 12px", borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: "pointer" }}
-                            >👥 Ver ({exam.cupos_ocupados || 0})</button>
-                            <button
-                              onClick={() => openManageExams(exam)}
-                              style={{ background: "#f0fdf4", color: "#166534", border: "1px solid #bbf7d0", padding: "6px 12px", borderRadius: 20, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                            >🧪 Exámenes</button>
-                          </div>
-                        </td>
-                        <td style={{ padding: 16, textAlign: "center" }}>
-                          <button
-                            onClick={() => handleToggleStatus(exam.id, exam.activo)}
-                            style={{ background: exam.activo ? "#4CAF5020" : "#f4433620", color: exam.activo ? "#4CAF50" : "#f44336", border: "none", padding: "4px 12px", borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: "pointer", textTransform: "capitalize" }}
-                          >
-                            {exam.activo ? "Activo" : "Inactivo"}
-                          </button>
-                        </td>
-                        <td style={{ padding: 16, textAlign: "center" }}>
-                          <button
-                            onClick={() => handleDelete(exam.id)}
-                            style={{ background: "none", border: "1px solid #f44336", color: "#f44336", padding: "6px 12px", borderRadius: 6, cursor: "pointer", fontSize: 12 }}
-                            onMouseOver={(e) => { e.target.style.background = "#f4433620"; }}
-                            onMouseOut={(e) => { e.target.style.background = "none"; }}
-                          >
-                            🗑️ Eliminar
-                          </button>
-                        </td>
+                        </th>
+                        <th className="sm-th">Fecha y Hora</th>
+                        <th className="sm-th center">Cupos</th>
+                        <th className="sm-th center">Estudiantes</th>
+                        <th className="sm-th center">Estado</th>
+                        <th className="sm-th center">Acciones</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                    </thead>
+                    <tbody>
+                      {examsData.exams.map((exam) => {
+                        const isChecked = selectedSchedules.has(exam.id);
+                        const ratio = ((exam.cupos_ocupados || 0) / (exam.cupos_disponibles || 1)) * 100;
+                        return (
+                          <tr key={exam.id} className="sm-tr">
+                            <td className="sm-td center">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleOneSchedule(exam.id)}
+                                disabled={scheduleBulkBusy}
+                                title={isChecked ? "Quitar de la selección" : "Seleccionar"}
+                              />
+                            </td>
 
-          {/* Paginación */}
-          {examsData.pagination.totalPages > 1 && (
-            <div style={{ background: "white", padding: 20, borderRadius: 12, boxShadow: "0 4px 20px rgba(0,0,0,.1)", marginTop: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ color: "#6c757d", fontSize: 14 }}>
-                Mostrando {examsData.exams.length} de {examsData.pagination.total} horarios
-                <br />Página {currentPage} de {examsData.pagination.totalPages}
-              </div>
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <button disabled={currentPage <= 1} onClick={() => setCurrentPage(1)} style={pgBtn(currentPage <= 1)} title="Primera página">⏮️</button>
-                <button disabled={currentPage <= 1} onClick={() => setCurrentPage(p => Math.max(1, p - 1))} style={pgBtn(currentPage <= 1)}>← Anterior</button>
-                {Array.from({ length: Math.min(5, examsData.pagination.totalPages) }, (_, i) => {
-                  let p; const tp = examsData.pagination.totalPages;
-                  if (tp <= 5) p = i + 1;
-                  else if (currentPage <= 3) p = i + 1;
-                  else if (currentPage >= tp - 2) p = tp - 4 + i;
-                  else p = currentPage - 2 + i;
-                  return (
-                    <button key={p} onClick={() => setCurrentPage(p)} style={{ padding: "8px 12px", border: "1px solid #e9ecef", borderRadius: 6, cursor: "pointer", background: p === currentPage ? "#4CAF50" : "white", color: p === currentPage ? "white" : "#333", fontWeight: p === currentPage ? 600 : "normal" }}>
-                      {p}
-                    </button>
-                  );
-                })}
-                <button disabled={currentPage >= examsData.pagination.totalPages} onClick={() => setCurrentPage(p => Math.min(examsData.pagination.totalPages, p + 1))} style={pgBtn(currentPage >= examsData.pagination.totalPages)}>Siguiente →</button>
-                <button disabled={currentPage >= examsData.pagination.totalPages} onClick={() => setCurrentPage(examsData.pagination.totalPages)} style={pgBtn(currentPage >= examsData.pagination.totalPages)} title="Última página">⏭️</button>
-              </div>
-            </div>
-          )}
-        </>
-      )}
+                            <td className="sm-td">
+                              <div className="sm-row">
+                                <div className="sm-avatar">📅</div>
+                                <div>
+                                  <div style={{ fontWeight: 600, color: "#2c3e50" }}>{formatDate(exam.fecha_examen)}</div>
+                                  <div className="sm-muted" style={{ fontSize: 14 }}>
+                                    {formatTime(exam.hora_inicio)} - {formatTime(exam.hora_fin)}
+                                  </div>
+                                  <div style={{ fontSize: 13, color: "#6c757d", marginTop: 4 }}>
+                                    Curso: <span style={{ fontWeight: 600, color: "#1f2937" }}>{exam.curso_nombre || "—"}</span>
+                                    {exam.codigo_curso ? <span className="sm-code">{exam.codigo_curso}</span> : null}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
 
-      {/* Modal: crear horario */}
-      {showAddModal && (
-        <div style={modalOverlay()}>
-          <div style={modalCard(500)}>
-            <h2 style={modalTitle()}><span style={{ fontSize: "1.5rem" }}>📅</span> Nuevo Horario de Examen</h2>
-            <form onSubmit={handleSubmit}>
-              <div style={{ marginBottom: 20 }}>
-                <label style={labelLg()}>Curso *</label>
-                <select
-                  value={formData.curso_id ?? ""}
-                  onChange={(e) => handleFormChange("curso_id", e.target.value)} // guardamos como string; convertimos al enviar
-                  style={{ width: "100%", padding: 12, border: formErrors.curso_id ? "2px solid #f44336" : "2px solid #e9ecef", borderRadius: 8, fontSize: 16 }}
-                  required
-                >
-                  <option value="">-- Selecciona un curso --</option>
-                  {courseOptions.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-                </select>
-                {formErrors.curso_id && <div style={errText()}>{formErrors.curso_id}</div>}
-              </div>
+                            <td className="sm-td center">
+                              <div className="sm-col" style={{ alignItems: "center", gap: 4 }}>
+                                <div style={{ fontWeight: 600, color: "#2c3e50" }}>
+                                  {exam.cupos_ocupados || 0} / {exam.cupos_disponibles || 0}
+                                </div>
+                                <div className={`sm-bar ${ratio >= 100 ? "full" : ""}`} style={{ ["--w"]: `${ratio}%` }}>
+                                  <i></i>
+                                </div>
+                              </div>
+                            </td>
 
-              <div style={{ marginBottom: 20 }}>
-                <label style={labelLg()}>Modalidad *</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                  <label style={radioWrap(formData.is_virtual === false)}>
-                    <input type="radio" name="modalidad" checked={formData.is_virtual === false} onChange={() => handleFormChange("is_virtual", false)} style={{ marginRight: 8 }} />
-                    <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16 }}>🏫 <span>Presencial</span></span>
-                  </label>
-                  <label style={radioWrap(formData.is_virtual === true, true)}>
-                    <input type="radio" name="modalidad" checked={formData.is_virtual === true} onChange={() => handleFormChange("is_virtual", true)} style={{ marginRight: 8 }} />
-                    <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16 }}>💻 <span>Virtual</span></span>
-                  </label>
-                </div>
-                {formErrors.is_virtual && <div style={errText()}>{formErrors.is_virtual}</div>}
-              </div>
+                            <td className="sm-td center">
+                              <div className="sm-mini-actions">
+                                <button onClick={() => handleViewStudents(exam)} className="sm-btn-chip blue">
+                                  👥 Ver ({exam.cupos_ocupados || 0})
+                                </button>
+                                <button onClick={() => openManageExams(exam)} className="sm-btn-chip green">
+                                  🧪 Exámenes
+                                </button>
+                              </div>
+                            </td>
 
-              <div style={{ marginBottom: 20 }}>
-                <label style={labelLg()}>Fecha del Examen *</label>
-                <input type="date" value={formData.fecha_examen} onChange={(e) => handleFormChange("fecha_examen", e.target.value)} min={new Date().toISOString().split("T")[0]} style={inputFull(formErrors.fecha_examen)} required />
-                {formErrors.fecha_examen && <div style={errText()}>{formErrors.fecha_examen}</div>}
-              </div>
+                            <td className="sm-td center">
+                              <button
+                                onClick={() => handleToggleStatus(exam.id, exam.activo)}
+                                className={`sm-state ${exam.activo ? "on" : "off"}`}
+                                title="Cambiar estado"
+                              >
+                                {exam.activo ? "Activo" : "Inactivo"}
+                              </button>
+                            </td>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
-                <div>
-                  <label style={labelLg()}>Hora de Inicio *</label>
-                  <input type="time" value={formData.hora_inicio} onChange={(e) => handleFormChange("hora_inicio", e.target.value)} style={inputFull(formErrors.hora_inicio)} required />
-                  {formErrors.hora_inicio && <div style={errText()}>{formErrors.hora_inicio}</div>}
-                </div>
-                <div>
-                  <label style={labelLg()}>Hora de Fin *</label>
-                  <input type="time" value={formData.hora_fin} onChange={(e) => handleFormChange("hora_fin", e.target.value)} style={inputFull(formErrors.hora_fin)} required />
-                  {formErrors.hora_fin && <div style={errText()}>{formErrors.hora_fin}</div>}
+                            <td className="sm-td center">
+                              <button
+                                onClick={() => handleDelete(exam.id)}
+                                className="sm-btn-outline"
+                                onMouseOver={(e) => { e.currentTarget.style.background = "#f4433620"; }}
+                                onMouseOut={(e) => { e.currentTarget.style.background = "#fff"; }}
+                                style={{ borderColor: "var(--sm-red)", color: "var(--sm-red)" }}
+                              >
+                                🗑️ Eliminar
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
 
-              <div style={{ marginBottom: 20 }}>
-                <label style={labelLg()}>Cupos Disponibles *</label>
-                <input type="number" value={formData.cupos_disponibles} onChange={(e) => handleFormChange("cupos_disponibles", parseInt(e.target.value || "0", 10))} min="1" max="100" style={inputFull(formErrors.cupos_disponibles)} placeholder="20" required />
-                {formErrors.cupos_disponibles && <div style={errText()}>{formErrors.cupos_disponibles}</div>}
-              </div>
-
-              <div style={{ background: "#e3f2fd", border: "1px solid #2196f3", borderRadius: 8, padding: 16, marginBottom: 24 }}>
-                <div style={{ color: "#1976d2", fontSize: 14, lineHeight: 1.4 }}>
-                  <strong>💡 Info:</strong>
-                  <ul style={{ margin: "8px 0 0 0", paddingLeft: 20 }}>
-                    <li>La fecha debe ser futura</li>
-                    <li>La hora de fin debe ser posterior a la de inicio</li>
-                    <li>Los cupos se pueden ajustar luego</li>
-                    <li>Selecciona el curso al que pertenece este horario</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAddModal(false);
-                    setFormData({
-                      curso_id: "",
-                      is_virtual: false,
-                      fecha_examen: "",
-                      hora_inicio: "",
-                      hora_fin: "",
-                      cupos_disponibles: 20
-                    });
-                    setFormErrors({});
-                  }}
-                  style={btnGhost()}
-                >
-                  Cancelar
-                </button>
-                <button type="submit" disabled={submitting} style={btnPrimary(submitting)}>
-                  {submitting ? "Creando..." : "Crear Horario"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Estudiantes */}
-      {showStudentsModal && selectedExam && (
-        <div style={modalOverlay()}>
-          <div style={modalCard(900)}>
-            <h2 style={modalTitle()}><span style={{ fontSize: "1.5rem" }}>👥</span> Estudiantes — {formatDate(selectedExam.fecha_examen)}</h2>
-
-            <div style={{ background: "#f8f9fa", padding: 16, borderRadius: 12, marginBottom: 16, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}>
-              <div>
-                <div style={{ fontWeight: 600, color: "#2c3e50" }}>{formatTime(selectedExam.hora_inicio)} - {formatTime(selectedExam.hora_fin)}</div>
-                <div style={{ fontSize: 14, color: "#6c757d" }}>Cupos: {selectedExam.cupos_ocupados || 0} / {selectedExam.cupos_disponibles || 0}</div>
-              </div>
-
-              {/* buscador */}
-              <StudentsSearch
-                loading={studentsLoading}
-                students={examStudents}
-                onShowAdd={handleShowAddStudent}
-                disabledAdd={(selectedExam.cupos_ocupados >= selectedExam.cupos_disponibles)}
-              />
-
-            </div>
-
-            {/* tabla */}
-            {studentsLoading ? (
-              <div style={{ textAlign: "center", padding: 40, color: "#6c757d" }}>
-                <div style={{ fontSize: "2rem", marginBottom: 16 }}>⏳</div>Cargando estudiantes...
-              </div>
-            ) : examStudents.length === 0 ? (
-              <div style={{ textAlign: "center", padding: 40, color: "#6c757d" }}>
-                <div style={{ fontSize: "3rem", marginBottom: 16 }}>👥</div>
-                <h3>No hay estudiantes agendados</h3>
-                <p>Este horario aún no tiene estudiantes</p>
-              </div>
-            ) : (
-              <StudentsTable
-                students={examStudents}
-                loading={studentsLoading}
-                onRemove={handleRemoveStudent}
-                onToggleEnable={handleToggleEnable}
-              />
-            )}
-
-            <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", marginTop: 24 }}>
-              <button onClick={() => { setShowStudentsModal(false); setSelectedExam(null); setExamStudents([]); }} style={btnGhost()}>
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Agregar estudiante */}
-      {showAddStudentModal && selectedExam && (
-        <div style={modalOverlay(1001)}>
-          <div style={modalCard(500)}>
-            <h2 style={modalTitle()}><span style={{ fontSize: "1.5rem" }}>➕</span> Agregar Estudiante al Examen</h2>
-
-            <div style={{ background: "#f8f9fa", padding: 16, borderRadius: 12, marginBottom: 24 }}>
-              <div style={{ fontWeight: 600, color: "#2c3e50", marginBottom: 4 }}>{formatDateLong(selectedExam.fecha_examen)}</div>
-              <div style={{ fontSize: 14, color: "#6c757d" }}>{formatTimeShort(selectedExam.hora_inicio)} - {formatTimeShort(selectedExam.hora_fin)}</div>
-            </div>
-
-            {studentsLoading ? (
-              <div style={{ textAlign: "center", padding: 40, color: "#6c757d" }}>
-                <div style={{ fontSize: "2rem", marginBottom: 16 }}>⏳</div>Cargando estudiantes disponibles...
-              </div>
-            ) : (
-              <>
-                <div style={{ marginBottom: 20 }}>
-                  <label style={labelLg()}>Seleccionar Estudiante *</label>
-                  <select value={selectedStudentId} onChange={(e) => setSelectedStudentId(e.target.value)}
-                    style={{ width: "100%", padding: 12, border: "2px solid #e9ecef", borderRadius: 8, fontSize: 16, boxSizing: "border-box", cursor: "pointer" }} required>
-                    <option value="">-- Seleccionar estudiante --</option>
-                    {availableStudents.map((s) => (
-                      <option key={s.id} value={s.id}>{s.nombres} {s.apellidos} - {s.email}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {availableStudents.length === 0 && (
-                  <div style={{ background: "#fff3e0", border: "1px solid #ff9800", borderRadius: 8, padding: 12, marginBottom: 20, color: "#e65100", fontSize: 14 }}>
-                    <strong>⚠️ No hay estudiantes disponibles</strong>
-                    <p style={{ margin: "4px 0 0 0" }}>Todos los estudiantes elegibles ya están agendados o no cumplen requisitos.</p>
+              {/* Paginación */}
+              {examsData.pagination.totalPages > 1 && (
+                <div className="sm-pagination">
+                  <div className="sm-pageinfo">
+                    Mostrando {examsData.exams.length} de {examsData.pagination.total} horarios
+                    <br />Página {currentPage} de {examsData.pagination.totalPages}
                   </div>
-                )}
-
-                <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
-                  <button onClick={() => { setShowAddStudentModal(false); setSelectedStudentId(""); setAvailableStudents([]); }} style={btnGhost()}>
-                    Cancelar
-                  </button>
-                  <button onClick={handleAddStudent} disabled={!selectedStudentId || studentsLoading} style={btnPrimary(!selectedStudentId || studentsLoading)}>
-                    {studentsLoading ? "Agregando..." : "Agregar Estudiante"}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Gestionar exámenes dentro del horario */}
-      {showManageExams && scheduleForExams && (
-        <div style={modalOverlay()}>
-          <div style={modalCard(980)}>
-            <h2 style={modalTitle()}>
-              <span style={{ fontSize: "1.4rem" }}>🧪</span> Exámenes del Horario — {formatDateLong(scheduleForExams.fecha_examen)} ({formatTime(scheduleForExams.hora_inicio)}–{formatTime(scheduleForExams.hora_fin)})
-            </h2>
-
-            {/* Form de examen */}
-            <form onSubmit={submitExam} style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 12, padding: 16, marginBottom: 16 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                <div>
-                  <label style={labelSmBold()}>Nombre *</label>
-                  <input type="text" value={examForm.nombre} onChange={(e) => setExamForm(v => ({ ...v, nombre: e.target.value }))} style={inputBase(!!examFormErrors.nombre)} placeholder="Nombre del examen" />
-                  {examFormErrors.nombre && <div style={errText()}>{examFormErrors.nombre}</div>}
-                </div>
-                <div>
-                  <label style={labelSmBold()}>Tiempo (min) *</label>
-                  <input type="number" min="1" value={examForm.tiempo_limite_minutos} onChange={(e) => setExamForm(v => ({ ...v, tiempo_limite_minutos: Number(e.target.value) }))} style={inputBase(!!examFormErrors.tiempo_limite_minutos)} />
-                  {examFormErrors.tiempo_limite_minutos && <div style={errText()}>{examFormErrors.tiempo_limite_minutos}</div>}
-                </div>
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginTop: 8 }}>
-                <div>
-                  <label style={labelSmBold()}># Preguntas *</label>
-                  <input type="number" min="1" value={examForm.numero_preguntas} onChange={(e) => setExamForm(v => ({ ...v, numero_preguntas: Number(e.target.value) }))} style={inputBase(!!examFormErrors.numero_preguntas)} />
-                  {examFormErrors.numero_preguntas && <div style={errText()}>{examFormErrors.numero_preguntas}</div>}
-                </div>
-                <div>
-                  <label style={labelSmBold()}>Aprobación % *</label>
-                  <input type="number" min="1" max="100" value={examForm.porcentaje_aprobacion} onChange={(e) => setExamForm(v => ({ ...v, porcentaje_aprobacion: Number(e.target.value) }))} style={inputBase(!!examFormErrors.porcentaje_aprobacion)} />
-                  {examFormErrors.porcentaje_aprobacion && <div style={errText()}>{examFormErrors.porcentaje_aprobacion}</div>}
-                </div>
-                <div style={{ display: "flex", alignItems: "flex-end", gap: 12 }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <input type="checkbox" checked={examForm.activo} onChange={(e) => setExamForm(v => ({ ...v, activo: e.target.checked }))} />
-                    <span style={{ fontSize: 13, color: "#374151" }}>Activo</span>
-                  </label>
-                </div>
-              </div>
-
-              <div style={{ marginTop: 8 }}>
-                <label style={labelSmBold()}>Descripción</label>
-                <textarea value={examForm.descripcion} onChange={(e) => setExamForm(v => ({ ...v, descripcion: e.target.value }))} rows={2} style={{ width: "100%", padding: 10, borderRadius: 8, border: "2px solid #e9ecef", resize: "vertical" }} placeholder="Opcional" />
-              </div>
-
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
-                {editingExamId && (
-                  <button type="button" onClick={() => { setEditingExamId(null); setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true }); setExamFormErrors({}); }} style={btnGhost()}>
-                    Cancelar edición
-                  </button>
-                )}
-                <button type="submit" disabled={examSubmitting} style={btnPrimary(examSubmitting)}>
-                  {editingExamId ? (examSubmitting ? "Guardando..." : "Guardar") : (examSubmitting ? "Creando..." : "Crear examen")}
-                </button>
-              </div>
-            </form>
-
-            {/* Tabla de exámenes del horario */}
-            <div style={{ background: "white", borderRadius: 12, border: "1px solid #e5e7eb", overflow: "hidden" }}>
-              <div style={{ padding: 12, background: "#f8fafc", borderBottom: "1px solid #e5e7eb", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span>Listado de exámenes ({examsInSchedule.length})</span>
-
-                {modalSelectedCount > 0 && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontSize: 12, background: "#eef2ff", border: "1px solid #c7d2fe", color: "#4338ca", padding: "4px 8px", borderRadius: 999, fontWeight: 700 }}>
-                      {modalSelectedCount} seleccionado{modalSelectedCount > 1 ? "s" : ""}
-                    </span>
-                    <button
-                      onClick={handleBulkDeleteModalExams}
-                      disabled={modalBulkBusy}
-                      style={{ border: "1px solid #f44336", color: "#f44336", background: "#FFEBEE", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: modalBulkBusy ? "not-allowed" : "pointer", opacity: modalBulkBusy ? 0.7 : 1 }}
-                    >
-                      {modalBulkBusy ? "Eliminando…" : "Eliminar seleccionados"}
-                    </button>
-                    <button
-                      onClick={clearModalSelection}
-                      disabled={modalBulkBusy}
-                      style={{ border: "1px solid #e5e7eb", color: "#111827", background: "#fff", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: modalBulkBusy ? "not-allowed" : "pointer", opacity: modalBulkBusy ? 0.7 : 1 }}
-                    >
-                      Limpiar
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                  <thead>
-                    <tr style={{ background: "#f8f9fa" }}>
-                      <th style={{ padding: 12, textAlign: "center", width: 44 }}>
-                        <input
-                          ref={modalMasterRef}
-                          type="checkbox"
-                          checked={modalAllSelected}
-                          onChange={toggleAllModalExams}
-                          title={modalAllSelected ? "Deseleccionar todos" : "Seleccionar todos"}
-                          disabled={modalBulkBusy}
-                        />
-                      </th>
-                      <th style={th()}>Examen</th>
-                      <th style={thCenter()}># Preg.</th>
-                      <th style={thCenter()}>Aprobación</th>
-                      <th style={thCenter()}>Tiempo</th>
-                      <th style={thCenter()}>Estado</th>
-                      <th style={thCenter()}>Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {examsInSchedule.length === 0 ? (
-                      <tr><td colSpan={7} style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>No hay exámenes en este horario.</td></tr>
-                    ) : examsInSchedule.map((ex) => {
-                      const isChecked = selectedExamsInModal.has(ex.id);
+                  <div className="sm-row">
+                    <button disabled={currentPage <= 1} onClick={() => setCurrentPage(1)} className="sm-pagebtn" title="Primera página">⏮️</button>
+                    <button disabled={currentPage <= 1} onClick={() => setCurrentPage(p => Math.max(1, p - 1))} className="sm-pagebtn">← Anterior</button>
+                    {Array.from({ length: Math.min(5, examsData.pagination.totalPages) }, (_, i) => {
+                      let p; const tp = examsData.pagination.totalPages;
+                      if (tp <= 5) p = i + 1;
+                      else if (currentPage <= 3) p = i + 1;
+                      else if (currentPage >= tp - 2) p = tp - 4 + i;
+                      else p = currentPage - 2 + i;
                       return (
-                        <tr key={ex.id} style={{ borderBottom: "1px solid #f1f3f4" }}>
-                          <td style={{ padding: 12, textAlign: "center" }}>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() => toggleOneModalExam(ex.id)}
-                              disabled={modalBulkBusy}
-                              title={isChecked ? "Quitar de la selección" : "Seleccionar"}
-                            />
-                          </td>
-                          <td style={{ padding: 12 }}>
-                            <div style={{ fontWeight: 700, color: "#1f2937" }}>{ex.nombre}</div>
-                            <div style={{ fontSize: 12, color: "#6b7280", marginTop: 2 }}>{ex.descripcion || ""}</div>
-                          </td>
-                          <td style={{ padding: 12, textAlign: "center" }}>{ex.numero_preguntas}</td>
-                          <td style={{ padding: 12, textAlign: "center" }}>{Number(ex.porcentaje_aprobacion)}%</td>
-                          <td style={{ padding: 12, textAlign: "center" }}>{ex.tiempo_limite_minutos} min</td>
-                          <td style={{ padding: 12, textAlign: "center" }}>
-                            <span style={{ background: ex.activo ? "#4CAF5020" : "#f4433620", color: ex.activo ? "#4CAF50" : "#f44336", borderRadius: 20, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}>
-                              {ex.activo ? "Activo" : "Inactivo"}
-                            </span>
-                          </td>
-                          <td style={{ padding: 12, textAlign: "center" }}>
-                            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                              <button onClick={() => { setExamForQuestions(ex); setShowQuestions(true); }}
-                                style={{ border: "1px solid #2196F3", color: "#2196F3", background: "#E3F2FD", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-                                Preguntas
-                              </button>
-                              <button onClick={() => editExam(ex)}
-                                style={{ border: "1px solid #9C27B0", color: "#9C27B0", background: "#F3E5F5", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-                                Editar
-                              </button>
-                              <button onClick={() => removeExam(ex.id)}
-                                style={{ border: "1px solid #f44336", color: "#f44336", background: "#FFEBEE", padding: "6px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-                                Eliminar
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                        <button key={p} onClick={() => setCurrentPage(p)}
+                          className={`sm-pagebtn ${p === currentPage ? "active" : ""}`}>
+                          {p}
+                        </button>
                       );
                     })}
-                  </tbody>
-                </table>
+                    <button disabled={currentPage >= examsData.pagination.totalPages} onClick={() => setCurrentPage(p => Math.min(examsData.pagination.totalPages, p + 1))} className="sm-pagebtn">Siguiente →</button>
+                    <button disabled={currentPage >= examsData.pagination.totalPages} onClick={() => setCurrentPage(examsData.pagination.totalPages)} className="sm-pagebtn" title="Última página">⏭️</button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Modal: crear horario */}
+          {showAddModal && (
+            <div className="sm-overlay">
+              <div className="sm-modal w500">
+                <h2 className="sm-modal-title"><span style={{ fontSize: "1.5rem" }}>📅</span> Nuevo Horario de Examen</h2>
+                <form onSubmit={handleSubmit}>
+                  <div style={{ marginBottom: 20 }}>
+                    <label className="sm-label-lg">Curso *</label>
+                    <select
+                      value={formData.curso_id ?? ""}
+                      onChange={(e) => handleFormChange("curso_id", e.target.value)}
+                      className={`sm-select ${formErrors.curso_id ? "is-error" : ""}`}
+                      required
+                    >
+                      <option value="">-- Selecciona un curso --</option>
+                      {courseOptions.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    </select>
+                    {formErrors.curso_id && <div className="sm-error">{formErrors.curso_id}</div>}
+                  </div>
+
+                  <div style={{ marginBottom: 20 }}>
+                    <label className="sm-label-lg">Modalidad *</label>
+                    <div className="sm-grid-2">
+                      <label className={`sm-radio ${formData.is_virtual === false ? "active" : ""}`}>
+                        <input type="radio" name="modalidad" checked={formData.is_virtual === false} onChange={() => handleFormChange("is_virtual", false)} style={{ marginRight: 8 }} />
+                        <span className="sm-row"><span>🏫</span> <span>Presencial</span></span>
+                      </label>
+                      <label className={`sm-radio blue ${formData.is_virtual === true ? "active" : ""}`}>
+                        <input type="radio" name="modalidad" checked={formData.is_virtual === true} onChange={() => handleFormChange("is_virtual", true)} style={{ marginRight: 8 }} />
+                        <span className="sm-row"><span>💻</span> <span>Virtual</span></span>
+                      </label>
+                    </div>
+                    {formErrors.is_virtual && <div className="sm-error">{formErrors.is_virtual}</div>}
+                  </div>
+
+                  <div style={{ marginBottom: 20 }}>
+                    <label className="sm-label-lg">Fecha del Examen *</label>
+                    <input type="date" value={formData.fecha_examen} onChange={(e) => handleFormChange("fecha_examen", e.target.value)} min={new Date().toISOString().split("T")[0]} className={`sm-input ${formErrors.fecha_examen ? "is-error" : ""}`} required />
+                    {formErrors.fecha_examen && <div className="sm-error">{formErrors.fecha_examen}</div>}
+                  </div>
+
+                  <div className="sm-grid-2" style={{ marginBottom: 20 }}>
+                    <div>
+                      <label className="sm-label-lg">Hora de Inicio *</label>
+                      <input type="time" value={formData.hora_inicio} onChange={(e) => handleFormChange("hora_inicio", e.target.value)} className={`sm-input ${formErrors.hora_inicio ? "is-error" : ""}`} required />
+                      {formErrors.hora_inicio && <div className="sm-error">{formErrors.hora_inicio}</div>}
+                    </div>
+                    <div>
+                      <label className="sm-label-lg">Hora de Fin *</label>
+                      <input type="time" value={formData.hora_fin} onChange={(e) => handleFormChange("hora_fin", e.target.value)} className={`sm-input ${formErrors.hora_fin ? "is-error" : ""}`} required />
+                      {formErrors.hora_fin && <div className="sm-error">{formErrors.hora_fin}</div>}
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: 20 }}>
+                    <label className="sm-label-lg">Cupos Disponibles *</label>
+                    <input type="number" value={formData.cupos_disponibles} onChange={(e) => handleFormChange("cupos_disponibles", parseInt(e.target.value || "0", 10))} min="1" max="100" className={`sm-input ${formErrors.cupos_disponibles ? "is-error" : ""}`} placeholder="20" required />
+                    {formErrors.cupos_disponibles && <div className="sm-error">{formErrors.cupos_disponibles}</div>}
+                  </div>
+
+                  <div className="sm-note">
+                    <strong>💡 Info:</strong>
+                    <ul style={{ margin: "8px 0 0 0", paddingLeft: 20 }}>
+                      <li>La fecha debe ser futura</li>
+                      <li>La hora de fin debe ser posterior a la de inicio</li>
+                      <li>Los cupos se pueden ajustar luego</li>
+                      <li>Selecciona el curso al que pertenece este horario</li>
+                    </ul>
+                  </div>
+
+                  <div className="sm-row right">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAddModal(false);
+                        setFormData({ curso_id: "", is_virtual: false, fecha_examen: "", hora_inicio: "", hora_fin: "", cupos_disponibles: 20 });
+                        setFormErrors({});
+                      }}
+                      className="sm-btn-ghost"
+                    >
+                      Cancelar
+                    </button>
+                    <button type="submit" disabled={submitting} className="sm-btn-primary">
+                      {submitting ? "Creando..." : "Crear Horario"}
+                    </button>
+                  </div>
+                </form>
               </div>
             </div>
+          )}
 
-            <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", marginTop: 16 }}>
-              <button onClick={() => { setShowManageExams(false); setScheduleForExams(null); setExamsInSchedule([]); setSelectedExamsInModal(new Set()); }} style={btnGhost()}>
-                Cerrar
-              </button>
+          {/* Modal: Estudiantes */}
+          {showStudentsModal && selectedExam && (
+            <div className="sm-overlay">
+              <div className="sm-modal w900">
+                <h2 className="sm-modal-title"><span style={{ fontSize: "1.5rem" }}>👥</span> Estudiantes — {formatDate(selectedExam.fecha_examen)}</h2>
+
+                <div className="sm-card" style={{ background: "#f8f9fa" }}>
+                  <div className="sm-row" style={{ justifyContent: "space-between" }}>
+                    <div>
+                      <div style={{ fontWeight: 600, color: "#2c3e50" }}>{formatTime(selectedExam.hora_inicio)} - {formatTime(selectedExam.hora_fin)}</div>
+                      <div className="sm-muted" style={{ fontSize: 14 }}>Cupos: {selectedExam.cupos_ocupados || 0} / {selectedExam.cupos_disponibles || 0}</div>
+                    </div>
+
+                    {/* buscador */}
+                    <StudentsSearch
+                      loading={studentsLoading}
+                      students={examStudents}
+                      onShowAdd={handleShowAddStudent}
+                      disabledAdd={(selectedExam.cupos_ocupados >= selectedExam.cupos_disponibles)}
+                    />
+                  </div>
+                </div>
+
+                {/* tabla */}
+                {studentsLoading ? (
+                  <div style={{ textAlign: "center", padding: 40, color: "#6c757d" }}>
+                    <div style={{ fontSize: "2rem", marginBottom: 16 }}>⏳</div>Cargando estudiantes...
+                  </div>
+                ) : examStudents.length === 0 ? (
+                  <div style={{ textAlign: "center", padding: 40, color: "#6c757d" }}>
+                    <div style={{ fontSize: "3rem", marginBottom: 16 }}>👥</div>
+                    <h3>No hay estudiantes agendados</h3>
+                    <p>Este horario aún no tiene estudiantes</p>
+                  </div>
+                ) : (
+                  <StudentsTable
+                    students={examStudents}
+                    loading={studentsLoading}
+                    onRemove={handleRemoveStudent}
+                    onToggleEnable={handleToggleEnable}
+                  />
+                )}
+
+                <div className="sm-row right" style={{ marginTop: 24 }}>
+                  <button onClick={() => { setShowStudentsModal(false); setSelectedExam(null); setExamStudents([]); }} className="sm-btn-ghost">
+                    Cerrar
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          )}
 
-      {/* Modal: preguntas del examen (importado) */}
-      {showQuestions && examForQuestions && (
-        <ManageQuestionsModal
-          exam={examForQuestions}
-          onClose={() => { setShowQuestions(false); setExamForQuestions(null); }}
-        />
-      )}
+          {/* Modal: Agregar estudiante */}
+          {showAddStudentModal && selectedExam && (
+            <div className="sm-overlay" style={{ zIndex: 1001 }}>
+              <div className="sm-modal w500">
+                <h2 className="sm-modal-title"><span style={{ fontSize: "1.5rem" }}>➕</span> Agregar Estudiante al Examen</h2>
+
+                <div className="sm-card" style={{ background: "#f8f9fa", marginBottom: 24 }}>
+                  <div style={{ fontWeight: 600, color: "#2c3e50", marginBottom: 4 }}>{formatDateLong(selectedExam.fecha_examen)}</div>
+                  <div className="sm-muted" style={{ fontSize: 14 }}>{formatTimeShort(selectedExam.hora_inicio)} - {formatTimeShort(selectedExam.hora_fin)}</div>
+                </div>
+
+                {studentsLoading ? (
+                  <div style={{ textAlign: "center", padding: 40, color: "#6c757d" }}>
+                    <div style={{ fontSize: "2rem", marginBottom: 16 }}>⏳</div>Cargando estudiantes disponibles...
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ marginBottom: 20 }}>
+                      <label className="sm-label-lg">Seleccionar Estudiante *</label>
+                      <select
+                        value={selectedStudentId}
+                        onChange={(e) => setSelectedStudentId(e.target.value)}
+                        className="sm-select"
+                        required
+                      >
+                        <option value="">-- Seleccionar estudiante --</option>
+                        {availableStudents.map((s) => (
+                          <option key={s.id} value={s.id}>{s.nombres} {s.apellidos} - {s.email}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {availableStudents.length === 0 && (
+                      <div className="sm-warning">
+                        <strong>⚠️ No hay estudiantes disponibles</strong>
+                        <p style={{ margin: "4px 0 0 0" }}>Todos los estudiantes elegibles ya están agendados o no cumplen requisitos.</p>
+                      </div>
+                    )}
+
+                    <div className="sm-row right">
+                      <button onClick={() => { setShowAddStudentModal(false); setSelectedStudentId(""); setAvailableStudents([]); }} className="sm-btn-ghost">
+                        Cancelar
+                      </button>
+                      <button onClick={handleAddStudent} disabled={!selectedStudentId || studentsLoading} className="sm-btn-primary">
+                        {studentsLoading ? "Agregando..." : "Agregar Estudiante"}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Modal: Gestionar exámenes dentro del horario */}
+          {showManageExams && scheduleForExams && (
+            <div className="sm-overlay">
+              <div className="sm-modal w980">
+                <h2 className="sm-modal-title">
+                  <span style={{ fontSize: "1.4rem" }}>🧪</span> Exámenes del Horario — {formatDateLong(scheduleForExams.fecha_examen)} ({formatTime(scheduleForExams.hora_inicio)}–{formatTime(scheduleForExams.hora_fin)})
+                </h2>
+
+                {/* Form de examen */}
+                <form onSubmit={submitExam} className="sm-card" style={{ background: "#f9fafb", borderColor: "var(--sm-border)" }}>
+                  <div className="sm-grid-2">
+                    <div>
+                      <label className="sm-label-sm bold">Nombre *</label>
+                      <input type="text" value={examForm.nombre} onChange={(e) => setExamForm(v => ({ ...v, nombre: e.target.value }))} className={`sm-input small ${examFormErrors.nombre ? "is-error" : ""}`} placeholder="Nombre del examen" />
+                      {examFormErrors.nombre && <div className="sm-error">{examFormErrors.nombre}</div>}
+                    </div>
+                    <div>
+                      <label className="sm-label-sm bold">Tiempo (min) *</label>
+                      <input type="number" min="1" value={examForm.tiempo_limite_minutos} onChange={(e) => setExamForm(v => ({ ...v, tiempo_limite_minutos: Number(e.target.value) }))} className={`sm-input small ${examFormErrors.tiempo_limite_minutos ? "is-error" : ""}`} />
+                      {examFormErrors.tiempo_limite_minutos && <div className="sm-error">{examFormErrors.tiempo_limite_minutos}</div>}
+                    </div>
+                  </div>
+
+                  <div className="sm-grid-3" style={{ marginTop: 8 }}>
+                    <div>
+                      <label className="sm-label-sm bold"># Preguntas *</label>
+                      <input type="number" min="1" value={examForm.numero_preguntas} onChange={(e) => setExamForm(v => ({ ...v, numero_preguntas: Number(e.target.value) }))} className={`sm-input small ${examFormErrors.numero_preguntas ? "is-error" : ""}`} />
+                      {examFormErrors.numero_preguntas && <div className="sm-error">{examFormErrors.numero_preguntas}</div>}
+                    </div>
+                    <div>
+                      <label className="sm-label-sm bold">Aprobación % *</label>
+                      <input type="number" min="1" max="100" value={examForm.porcentaje_aprobacion} onChange={(e) => setExamForm(v => ({ ...v, porcentaje_aprobacion: Number(e.target.value) }))} className={`sm-input small ${examFormErrors.porcentaje_aprobacion ? "is-error" : ""}`} />
+                      {examFormErrors.porcentaje_aprobacion && <div className="sm-error">{examFormErrors.porcentaje_aprobacion}</div>}
+                    </div>
+                    <div className="sm-row" style={{ alignItems: "flex-end" }}>
+                      <label className="sm-row" style={{ gap: 8 }}>
+                        <input type="checkbox" checked={examForm.activo} onChange={(e) => setExamForm(v => ({ ...v, activo: e.target.checked }))} />
+                        <span style={{ fontSize: 13, color: "#374151" }}>Activo</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div style={{ marginTop: 8 }}>
+                    <label className="sm-label-sm bold">Descripción</label>
+                    <textarea value={examForm.descripcion} onChange={(e) => setExamForm(v => ({ ...v, descripcion: e.target.value }))} rows={2} className="sm-textarea" placeholder="Opcional" />
+                  </div>
+
+                  <div className="sm-row right" style={{ marginTop: 12 }}>
+                    {editingExamId && (
+                      <button type="button" onClick={() => { setEditingExamId(null); setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true }); setExamFormErrors({}); }} className="sm-btn-ghost">
+                        Cancelar edición
+                      </button>
+                    )}
+                    <button type="submit" disabled={examSubmitting} className="sm-btn-primary">
+                      {editingExamId ? (examSubmitting ? "Guardando..." : "Guardar") : (examSubmitting ? "Creando..." : "Crear examen")}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Tabla de exámenes del horario */}
+                <div className="sm-card" style={{ overflow: "hidden" }}>
+                  <div style={{ padding: 12, background: "#f8fafc", borderBottom: "1px solid var(--sm-border)", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <span>Listado de exámenes ({examsInSchedule.length})</span>
+                    {modalSelectedCount > 0 && (
+                      <div className="sm-row">
+                        <span className="sm-pill-blue">
+                          {modalSelectedCount} seleccionado{modalSelectedCount > 1 ? "s" : ""}
+                        </span>
+                        <button onClick={handleBulkDeleteModalExams} disabled={modalBulkBusy} className="sm-btn-danger">
+                          {modalBulkBusy ? "Eliminando…" : "Eliminar seleccionados"}
+                        </button>
+                        <button onClick={clearModalSelection} disabled={modalBulkBusy} className="sm-btn-outline">
+                          Limpiar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="sm-table-wrap">
+                    <table className="sm-table">
+                      <thead>
+                        <tr>
+                          <th className="sm-th center" style={{ width: 44 }}>
+                            <input
+                              ref={modalMasterRef}
+                              type="checkbox"
+                              checked={modalAllSelected}
+                              onChange={toggleAllModalExams}
+                              title={modalAllSelected ? "Deseleccionar todos" : "Seleccionar todos"}
+                              disabled={modalBulkBusy}
+                            />
+                          </th>
+                          <th className="sm-th">Examen</th>
+                          <th className="sm-th center"># Preg.</th>
+                          <th className="sm-th center">Aprobación</th>
+                          <th className="sm-th center">Tiempo</th>
+                          <th className="sm-th center">Estado</th>
+                          <th className="sm-th center">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {examsInSchedule.length === 0 ? (
+                          <tr><td colSpan={7} className="sm-td center sm-muted" style={{ padding: 24 }}>No hay exámenes en este horario.</td></tr>
+                        ) : examsInSchedule.map((ex) => {
+                          const isChecked = selectedExamsInModal.has(ex.id);
+                          return (
+                            <tr key={ex.id} className="sm-tr">
+                              <td className="sm-td center">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleOneModalExam(ex.id)}
+                                  disabled={modalBulkBusy}
+                                  title={isChecked ? "Quitar de la selección" : "Seleccionar"}
+                                />
+                              </td>
+                              <td className="sm-td">
+                                <div style={{ fontWeight: 700, color: "#1f2937" }}>{ex.nombre}</div>
+                                <div className="sm-muted" style={{ fontSize: 12, marginTop: 2 }}>{ex.descripcion || ""}</div>
+                              </td>
+                              <td className="sm-td center">{ex.numero_preguntas}</td>
+                              <td className="sm-td center">{Number(ex.porcentaje_aprobacion)}%</td>
+                              <td className="sm-td center">{ex.tiempo_limite_minutos} min</td>
+                              <td className="sm-td center">
+                                <span className={`sm-state ${ex.activo ? "on" : "off"}`}>{ex.activo ? "Activo" : "Inactivo"}</span>
+                              </td>
+                              <td className="sm-td center">
+                                <div className="sm-mini-actions">
+                                  <button onClick={() => { setExamForQuestions(ex); setShowQuestions(true); }}
+                                    className="sm-btn-outline"
+                                    style={{ borderColor: "var(--sm-blue)", color: "var(--sm-blue)", background: "#E3F2FD" }}>
+                                    Preguntas
+                                  </button>
+                                  <button onClick={() => editExam(ex)}
+                                    className="sm-btn-outline"
+                                    style={{ borderColor: "var(--sm-violet)", color: "var(--sm-violet)", background: "#F3E5F5" }}>
+                                    Editar
+                                  </button>
+                                  <button onClick={() => removeExam(ex.id)}
+                                    className="sm-btn-outline"
+                                    style={{ borderColor: "var(--sm-red)", color: "var(--sm-red)", background: "#FFEBEE" }}>
+                                    Eliminar
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="sm-row right" style={{ margin: 16 }}>
+                    <button onClick={() => { setShowManageExams(false); setScheduleForExams(null); setExamsInSchedule([]); setSelectedExamsInModal(new Set()); }} className="sm-btn-ghost">
+                      Cerrar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal: preguntas del examen (importado) */}
+          {showQuestions && examForQuestions && (
+            <ManageQuestionsModal
+              exam={examForQuestions}
+              onClose={() => { setShowQuestions(false); setExamForQuestions(null); }}
+            />
+          )}
+        </div>
+      </div>
     </>
   );
 }
 
-/* ===== Estilos utilitarios (no crean componentes) ===== */
-const pillStyle = () => ({
-  display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 10px",
-  borderRadius: 999, background: "#f3f4f6", color: "#374151", border: "1px solid #e5e7eb",
-  fontSize: 12, fontWeight: 600
-});
-const iconBtn = () => ({ background: "none", border: "none", cursor: "pointer", color: "#6b7280", fontSize: 14, lineHeight: 1 });
-const th = () => ({ padding: 16, textAlign: "left", fontWeight: 600, color: "#2c3e50" });
-const thCenter = () => ({ padding: 16, textAlign: "center", fontWeight: 600, color: "#2c3e50" });
-const pgBtn = (disabled) => ({ padding: "8px 16px", border: "1px solid #e9ecef", borderRadius: 6, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? .5 : 1, background: disabled ? "#f8f9fa" : "white" });
-const labelSm = () => ({ fontSize: 12, color: "#6b7280", marginBottom: 6 });
-const labelSmBold = () => ({ fontSize: 12, color: "#374151", fontWeight: 700, marginBottom: 6 });
-const labelLg = () => ({ display: "block", marginBottom: 8, fontWeight: 600 });
-const selectBase = () => ({ padding: "10px 12px", border: "2px solid #e9ecef", borderRadius: 10, fontSize: 14, outline: "none", cursor: "pointer", background: "white" });
-const inputBase = (error) => ({ padding: "10px 12px", border: `2px solid ${error ? "#f44336" : "#e9ecef"}`, borderRadius: 10, fontSize: 14, outline: "none", cursor: "pointer" });
-const inputFull = (error) => ({ width: "100%", padding: 12, border: `2px solid ${error ? "#f44336" : "#e9ecef"}`, borderRadius: 8, fontSize: 16 });
-const errText = () => ({ color: "#f44336", fontSize: 14, marginTop: 4 });
-const radioWrap = (active, blue) => ({ display: "flex", alignItems: "center", padding: 12, border: active ? `2px solid ${blue ? "#2196F3" : "#4CAF50"}` : "2px solid #e9ecef", borderRadius: 8, cursor: "pointer", transition: "all 0.2s", background: active ? (blue ? "#e3f2fd" : "#f1f8e9") : "white" });
-const btnGhost = () => ({ padding: "12px 24px", border: "2px solid #e9ecef", borderRadius: 8, background: "white", color: "#6c757d", cursor: "pointer", fontSize: 16, fontWeight: 600 });
-const btnPrimary = (disabled) => ({ padding: "12px 24px", border: "none", borderRadius: 8, background: disabled ? "#ccc" : "linear-gradient(135deg, #4CAF50, #2E7D32)", color: "white", cursor: disabled ? "not-allowed" : "pointer", fontSize: 16, fontWeight: 600 });
-const modalOverlay = (z = 1000) => ({ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: z, padding: 20 });
-const modalCard = (maxWidth) => ({ background: "white", borderRadius: 16, padding: 24, maxWidth, width: "100%", maxHeight: "90vh", overflowY: "auto" });
-const modalTitle = () => ({ marginBottom: 16, color: "#2c3e50", display: "flex", alignItems: "center", gap: 12 });
-
-/* ===== Sub-secciones internas no-componentes (solo JSX helpers) ===== */
+/* ===== Sub-secciones internas ===== */
 function StudentsSearch({ loading, students, onShowAdd, disabledAdd }) {
   const [q, setQ] = useState("");
   const [count, setCount] = useState(students?.length || 0);
 
   useEffect(() => {
+    const normalize = (s = "") => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const len = (students || []).filter(s => {
       if (!q) return true;
-      const n = normalizeStr(`${s.nombres || ""} ${s.apellidos || ""}`);
-      return n.includes(normalizeStr(q)) || normalizeStr(s.email || "").includes(normalizeStr(q));
+      const n = normalize(`${s.nombres || ""} ${s.apellidos || ""}`);
+      return n.includes(normalize(q)) || normalize(s.email || "").includes(normalize(q));
     }).length;
     setCount(len);
   }, [students, q]);
 
   return (
     <>
-      <div style={{ flex: 1, minWidth: 260, maxWidth: 420, position: "relative", marginLeft: "auto" }}>
+      <div className="sm-searchbox">
         <input
           type="text"
           placeholder="🔎 Buscar por nombre o correo..."
           value={q}
           onChange={(e) => setQ(e.target.value)}
           disabled={loading || !students?.length}
-          style={{ width: "94%", padding: "10px 14px", paddingRight: q ? 36 : 14, border: "2px solid #e9ecef", borderRadius: 10, fontSize: 14, outline: "none", background: loading ? "#f3f4f6" : "white" }}
+          className="sm-input small"
+          style={{ width: "94%" }}
         />
         {q && (
-          <button onClick={() => setQ("")} title="Limpiar búsqueda" style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#6b7280", fontSize: 16 }}>
+          <button onClick={() => setQ("")} title="Limpiar búsqueda" className="sm-clear-search">
             ✕
           </button>
         )}
-        <div style={{ position: "absolute", right: q ? 30 : 6, top: "50%", transform: "translateY(-50%)", fontSize: 11, color: "#9ca3af" }}>
+        <div className={`sm-count ${q ? "with-clear" : ""}`}>
           {count}/{students?.length || 0}
         </div>
       </div>
       <button
         onClick={onShowAdd}
         disabled={loading || disabledAdd}
-        style={{ background: loading || disabledAdd ? "#ccc" : "linear-gradient(135deg, #4CAF50, #2E7D32)", color: "#fff", border: "none", padding: "10px 16px", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: loading || disabledAdd ? "not-allowed" : "pointer", whiteSpace: "nowrap" }}
+        className="sm-btn-primary"
+        style={{ whiteSpace: "nowrap" }}
       >
         + Agregar Estudiante
       </button>
@@ -1361,37 +1451,46 @@ function StudentsSearch({ loading, students, onShowAdd, disabledAdd }) {
 
 function StudentsTable({ students, loading, onRemove, onToggleEnable }) {
   return (
-    <div style={{ overflowX: "auto" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+    <div className="sm-table-wrap">
+      <table className="sm-table">
         <thead>
-          <tr style={{ background: "#f8f9fa" }}>
-            <th style={th()}>Estudiante</th>
-            <th style={thCenter()}>Fecha Agendamiento</th>
-            <th style={thCenter()}>Habilitar</th>
-            <th style={thCenter()}>Acciones</th>
+          <tr>
+            <th className="sm-th">Estudiante</th>
+            <th className="sm-th center">Fecha Agendamiento</th>
+            <th className="sm-th center">Habilitar</th>
+            <th className="sm-th center">Acciones</th>
           </tr>
         </thead>
         <tbody>
           {students.map((s, i) => (
-            <tr key={i} style={{ borderBottom: "1px solid #f1f3f4" }}>
-              <td style={{ padding: 12 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg,#2196F3,#1976D2)", display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontWeight: 700, fontSize: 14 }}>
-                    {(s.nombres?.[0] || s.email?.[0] || "?").toUpperCase()}
-                  </div>
+            <tr key={i} className="sm-tr">
+              <td className="sm-td">
+                <div className="sm-row">
+                  <div className="sm-avatar">{(s.nombres?.[0] || s.email?.[0] || "?").toUpperCase()}</div>
                   <div>
                     <div style={{ fontWeight: 600, color: "#2c3e50" }}>{s.nombres} {s.apellidos}</div>
-                    <div style={{ fontSize: 12, color: "#6c757d" }}>{s.email}</div>
+                    <div className="sm-muted" style={{ fontSize: 12 }}>{s.email}</div>
                   </div>
                 </div>
               </td>
-              <td style={{ padding: 12, textAlign: "center", color: "#6c757d", fontSize: 14 }}>
+              <td className="sm-td center sm-muted" style={{ fontSize: 14 }}>
                 {s.fecha_agendamiento ? new Date(s.fecha_agendamiento).toLocaleDateString() : "—"}
               </td>
-              <td style={{ padding: 12, textAlign: "center" }}>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: loading ? "not-allowed" : "pointer" }}>
-                  <input type="checkbox" checked={!!s.habilitado} onChange={(e) => onToggleEnable?.(s.id, e.target.checked)} disabled={loading} style={{ width: 16, height: 16 }} title={s.habilitado ? "Deshabilitar" : "Habilitar"} />
-                  <span style={{ fontSize: 12, fontWeight: 700, padding: "2px 8px", borderRadius: 999, border: "1px solid", borderColor: s.habilitado ? "#10b981" : "#d1d5db", color: s.habilitado ? "#065f46" : "#6b7280", background: s.habilitado ? "#d1fae5" : "#f9fafb" }}>
+              <td className="sm-td center">
+                <label className="sm-row" style={{ cursor: loading ? "not-allowed" : "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={!!s.habilitado}
+                    onChange={(e) => onToggleEnable?.(s.id, e.target.checked)}
+                    disabled={loading}
+                    style={{ width: 16, height: 16 }}
+                    title={s.habilitado ? "Deshabilitar" : "Habilitar"}
+                  />
+                  <span style={{
+                    fontSize: 12, fontWeight: 700, padding: "2px 8px", borderRadius: 999,
+                    border: "1px solid", borderColor: s.habilitado ? "#10b981" : "#d1d5db",
+                    color: s.habilitado ? "#065f46" : "#6b7280", background: s.habilitado ? "#d1fae5" : "#f9fafb"
+                  }}>
                     {s.habilitado ? "Habilitado" : "No habilitado"}
                   </span>
                 </label>
@@ -1401,10 +1500,15 @@ function StudentsTable({ students, loading, onRemove, onToggleEnable }) {
                   </div>
                 )}
               </td>
-              <td style={{ padding: 12, textAlign: "center" }}>
-                <button onClick={() => onRemove(s.id)} disabled={loading} style={{ background: "none", border: "1px solid #f44336", color: "#f44336", padding: "4px 8px", borderRadius: 4, cursor: loading ? "not-allowed" : "pointer", fontSize: 11 }}
-                  onMouseOver={(e) => { if (!loading) e.target.style.background = "#f4433620"; }}
-                  onMouseOut={(e) => { e.target.style.background = "none"; }}>
+              <td className="sm-td center">
+                <button
+                  onClick={() => onRemove(s.id)}
+                  disabled={loading}
+                  className="sm-btn-outline"
+                  style={{ borderColor: "var(--sm-red)", color: "var(--sm-red)", padding: "4px 8px", borderRadius: 4, fontSize: 11 }}
+                  onMouseOver={(e) => { if (!loading) e.currentTarget.style.background = "#f4433620"; }}
+                  onMouseOut={(e) => { e.currentTarget.style.background = "#fff"; }}
+                >
                   Remover
                 </button>
               </td>
@@ -1415,6 +1519,3 @@ function StudentsTable({ students, loading, onRemove, onToggleEnable }) {
     </div>
   );
 }
-
-/* ===== utils ===== */
-const normalizeStr = (s = "") => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
