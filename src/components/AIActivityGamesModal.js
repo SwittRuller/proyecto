@@ -567,19 +567,6 @@ export default function AIActivityGamesModal({
                   onChange={e => setPuntuacionMax(Number(e.target.value))}
                 />
               </div>
-              <div className="config-item">
-                <label>
-                  <Timer size={14} />
-                  Tiempo límite (opcional)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={tiempoLimite}
-                  onChange={e => setTiempoLimite(e.target.value)}
-                  placeholder="Segundos"
-                />
-              </div>
             </div>
           </div>
 
