@@ -716,3 +716,116 @@
   outline-offset: 2px;
   background: #eef6ff;
 }
+
+
+/* ====== Header en móvil: oculta hc-left, muestra título compacto ====== */
+.mobile-title{ display:none; }
+
+@media (max-width: 640px){
+  .hc-left{ display:none !important; }               /* lo que pediste */
+  .mobile-title{ display:block; }                    /* título compacto */
+  .header-combo{ align-items:stretch; gap: 12px; }
+  .hc-right{ flex: 1 1 100%; width:100%; }
+
+  /* Buscador full width sin desbordes */
+  .search-wrapper{ min-width: 0; width: 100%; }
+  .search-input{ width: 100%; }
+
+  /* Oculta estadísticas para dejar aire visual */
+  .stats-bar{ display:none !important; }
+
+  /* Toggle de vista más compacto: oculta la etiqueta "Vista:" */
+  .view-toggle h3{ display:none; }
+  .view-toggle{ justify-content: flex-end; }
+}
+
+/* ====== Popover de Examen: que no se recorte en móvil ====== */
+@media (max-width: 680px){
+  .exam-holder{ position: static; }
+  .exam-pop{
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    top: auto;
+    width: auto;
+    max-width: none;
+    z-index: 50;
+  }
+}
+
+/* ====== LISTA compacta con “stack” inteligente en móvil ======
+   Usamos grid-areas para reordenar sin tocar tu JSX.
+   Solo aplica en estudiantes; para admin agrego un stack básico.
+*/
+@media (max-width: 680px){
+  /* Mapea las áreas por clase */
+  .courses-list.list-rows .course-row.compact-row.student{
+    display: grid !important;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "name    actions"
+      "code    actions"
+      "desc    desc"
+      "progress status"
+      "date    date";
+    row-gap: 6px;
+    align-items: start;
+  }
+
+  .courses-list.list-rows .course-row.compact-row.student .compact-col--name{ grid-area: name; }
+  .courses-list.list-rows .course-row.compact-row.student .compact-col--code{ grid-area: code; }
+  .courses-list.list-rows .course-row.compact-row.student .compact-col--desc{ grid-area: desc; }
+  .courses-list.list-rows .course-row.compact-row.student .compact-col--progress{ grid-area: progress; }
+  .courses-list.list-rows .course-row.compact-row.student .compact-col--status{ grid-area: status; }
+  .courses-list.list-rows .course-row.compact-row.student .compact-col--date{ grid-area: date; }
+  .courses-list.list-rows .course-row.compact-row.student .compact-col--actions{
+    grid-area: actions;
+    justify-self: end;
+    display:flex; gap:6px; flex-direction:column;
+  }
+
+  /* Texto más legible en stack */
+  .courses-list.list-rows .course-row.compact-row.student .compact-col--progress{
+    text-align:left; font-weight:800;
+  }
+  .compact-progress .progress-number{ font-size:12.5px; }
+  .progress-bar.xs{ width:180px; }
+
+  /* Para pantallas muy angostas, acciones abajo full width */
+  @media (max-width: 420px){
+    .courses-list.list-rows .course-row.compact-row.student{
+      grid-template-columns: 1fr;
+      grid-template-areas:
+        "name"
+        "code"
+        "desc"
+        "progress"
+        "status"
+        "actions"
+        "date";
+    }
+    .courses-list.list-rows .course-row.compact-row.student .compact-col--actions{
+      justify-self: stretch;
+      flex-direction: row;
+      gap: 8px;
+    }
+    .btn-sm{ width:100%; }
+  }
+
+  /* ADMIN: stack sencillo para que no se rompa */
+  .courses-list.list-rows .course-row.compact-row.admin{
+    display:grid !important;
+    grid-template-columns: 1fr;
+    row-gap:6px;
+  }
+  .courses-list.list-rows .course-row.compact-row.admin .compact-col--actions{
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}
+
+/* ====== Fix extra: evita que el buscador “empuje” en tablets ====== */
+@media (max-width: 900px){
+  .search-wrapper{ min-width: 0; width: 100%; }
+}

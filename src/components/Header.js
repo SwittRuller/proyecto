@@ -5,10 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import LogoProvincial from '../multimedia/Logo_Provicional.png'
 import '../CSS/Header.css';
 
-
-const API_BASE =
-  (process.env.REACT_APP_API_URL)
-    .replace(/\/+$/, "");
+const API_BASE = (process.env.REACT_APP_API_URL || "").replace(/\/+$/, "");
 
 
 // 👇 Evita navegar si ya estás en la misma URL
@@ -247,6 +244,7 @@ const Header = () => {
             <span className="pill-underline" />
           </SafeNavLink>
 
+
           {user && (
             <SafeNavLink
               to={inCourse ? `/curso/${currentCodigoCurso}/store` : "/store"}
@@ -257,6 +255,17 @@ const Header = () => {
               <span className="pill-underline" />
             </SafeNavLink>
           )}
+
+          {/* 🔓 Ayuda / Preguntas: SIEMPRE visible (público) */}
+          <SafeNavLink
+            to={helpHref || "/ayuda"}
+            onClick={handleLinkClick}
+            className="pill-link"
+          >
+            <span className="pill-label">Preguntas</span>
+            <span className="pill-underline" />
+          </SafeNavLink>
+
 
           {user && (
             <>
@@ -281,16 +290,6 @@ const Header = () => {
                   <span className="pill-underline" />
                 </SafeNavLink>
               )}
-
-              {/* Preguntas (parcial: también activo en subrutas) */}
-              <SafeNavLink
-                to={helpHref}
-                onClick={handleLinkClick}
-                className="pill-link"
-              >
-                <span className="pill-label">Preguntas</span>
-                <span className="pill-underline" />
-              </SafeNavLink>
 
               {isAdmin() && (
                 <div className="admin-nav-dropdown" ref={adminDropdownRef}>

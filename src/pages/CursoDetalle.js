@@ -736,6 +736,27 @@ const CursoDetalle = () => {
 
 
         }
+
+        /* === RING del HERO: tamaño fluido por breakpoint sin tocar props === */
+.hero-right .pr-wrap{
+  width: var(--ring, 140px) !important;
+  height: var(--ring, 140px) !important;
+}
+@media (max-width: 768px){ .hero-right .pr-wrap{ --ring:110px; } }
+@media (max-width: 480px){ .hero-right .pr-wrap{ --ring:90px; } }
+
+/* === RING en COMPONENTES CIRCULARES: que el ring ocupe el contenedor === */
+/* Tu contenedor ya cambia de 156 → 130 → 110 → 100px con media queries; 
+   solo obligamos al ring a usar esos tamaños exactos. */
+.component-circle .pr-wrap{
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Texto del centro más proporcionado en los anillos de los componentes */
+.component-circle .pr-center .pr-value{ font-size: clamp(.85rem, 4.8vw, 1.1rem); }
+.component-circle .pr-center .pr-title{ font-size: clamp(.62rem, 2.8vw, .8rem); }
+
       `}</style>
 
       <div className="course-detail">
