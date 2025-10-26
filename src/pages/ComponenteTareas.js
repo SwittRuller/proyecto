@@ -2,6 +2,9 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
+import ProgressRing from "../components/ui/ProgressRing";
+import GamificationStats from "../components/gamification/GamificationStats";
+import { getEcuadorYMD } from "../utils/ecuadorTime";
 import {
   ArrowLeft,
   Package,
@@ -11,123 +14,13 @@ import {
   HelpCircle,
   Gamepad2,
   Info,
-  ChevronRight,
-  Coins,
-  Zap,
+  ChevronRight
 } from "lucide-react";
 import TareasModal, { StartActivityButton } from "../components/tareas/tareasmodal";
 import StreakModal from "../components/gamification/StreakModal";
 
 /* ===== Utils / Animación ===== */
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
-
-const AnimatedNumber = ({ value = 0, duration = 700 }) => {
-  const [display, setDisplay] = useState(0);
-  const prev = useRef(0);
-  useEffect(() => {
-    const start = prev.current;
-    const end = Number(value) || 0;
-    const t0 = performance.now();
-    let raf;
-    const step = (now) => {
-      const p = Math.min(1, (now - t0) / duration);
-      setDisplay(Math.round(start + (end - start) * easeOutCubic(p)));
-      if (p < 1) raf = requestAnimationFrame(step);
-    };
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(step);
-    prev.current = end;
-    return () => cancelAnimationFrame(raf);
-  }, [value, duration]);
-  return <>{display}</>;
-};
-
-const getProgressColor = (p) =>
-  p >= 80 ? "#24a148" : p >= 50 ? "#ff8a00" : p >= 20 ? "#f1c21b" : "#c6c6c6";
-
-const Ring = ({ size = 140, stroke = 12, value = 0, track = "#e9ecef", color }) => {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <svg width={size} height={size} role="img" aria-label={`Progreso ${value}%`}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth={stroke}
-        strokeDasharray={c}
-        strokeDashoffset={c * (1 - value / 100)}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: "stroke-dashoffset .6s cubic-bezier(.22,.61,.36,1)" }}
-      />
-    </svg>
-  );
-};
-
-/* ===== Hora EC para la racha ===== */
-const ECUADOR_TZ = "America/Guayaquil";
-const getEcuadorYMD = () => {
-  const dtf = new Intl.DateTimeFormat("es-EC", {
-    timeZone: ECUADOR_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const parts = Object.fromEntries(dtf.formatToParts(new Date()).map((p) => [p.type, p.value]));
-  return `${parts.year}-${parts.month}-${parts.day}`;
-};
-
-/* ===== Header stats (coincide con CursoDetalle) ===== */
-function GamificationStats({ coins = 0, streak = 0, onCoinsClick, onStreakClick, streakAttention = false }) {
-  const coinsNum = typeof coins === "object" ? (coins?.cantidad_actual ?? 0) : (Number(coins) || 0);
-  const streakNum = typeof streak === "number" ? streak : Number(streak) || 0;
-
-  const onKey = (cb) => (e) => {
-    if (!cb) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      cb();
-    }
-  };
-
-  return (
-    <div className="gamification-stats">
-      <button
-        type="button"
-        className="stat-card stat-btn"
-        onClick={onCoinsClick}
-        onKeyDown={onKey(onCoinsClick)}
-        aria-label="Ir a Store"
-        title="Ir a Store"
-      >
-        <div className="stat-icon"><Coins className="w-5 h-5" /></div>
-        <div className="stat-info">
-          <span className="stat-value">{coinsNum}</span>
-          <span className="stat-label">UTMCoins</span>
-        </div>
-      </button>
-
-      <button
-        type="button"
-        className={`stat-card stat-btn ${streakAttention ? "streak-attention" : ""}`}
-        onClick={onStreakClick}
-        onKeyDown={onKey(onStreakClick)}
-        aria-label="Abrir racha diaria"
-        title="Racha diaria"
-      >
-        <div className="stat-icon"><Zap className="w-5 h-5" /></div>
-        <div className="stat-info">
-          <span className="stat-value">{streakNum}</span>
-          <span className="stat-label">Racha (días)</span>
-        </div>
-        {streakAttention && <span className="streak-badge">¡Reclama!</span>}
-      </button>
-    </div>
-  );
-}
 
 const ComponenteTareas = () => {
   const { codigoCurso, structureId } = useParams();
@@ -330,38 +223,6 @@ const ComponenteTareas = () => {
 
   const isCompletedItem = (item) => (curso && item ? isElementCompleted(curso.id, item.id) : false);
 
-  const ProgressBar = ({ progress, size = "small" }) => {
-    const height = size === "small" ? "6px" : "8px";
-    const radius = size === "small" ? "3px" : "4px";
-    const color = getProgressColor(progress);
-    const animated = progress < 100;
-    return (
-      <div style={{ background: "#edf2f7", height, borderRadius: radius, overflow: "hidden" }}>
-        <div
-          className={`pb-inner ${animated ? "striped" : ""}`}
-          style={{ height: "100%", width: `${progress}%`, backgroundColor: color }}
-        />
-      </div>
-    );
-  };
-
-  const ActivityProgress = ({ completed, total, done = false }) => {
-    const totalSafe = done ? (total || 1) : total;
-    const completedSafe = done ? totalSafe : completed;
-    const percentage = totalSafe > 0 ? (completedSafe / totalSafe) * 100 : done ? 100 : 0;
-
-    return (
-      <div className="activity-progress compact">
-        <div className="ap-head">
-          <span className="ap-percent"><AnimatedNumber value={Math.round(percentage)} />%</span>
-          <span className="ap-divider" />
-          <span className="ap-counts">{completedSafe}/{totalSafe}</span>
-        </div>
-        <ProgressBar progress={percentage} size="small" />
-      </div>
-    );
-  };
-
   /* ===== Siguiente componente ===== */
   const componentsFlat = useMemo(() => {
     return estructura
@@ -517,22 +378,16 @@ const ComponenteTareas = () => {
         </div>
 
         <div className="hero-right">
-          <div className="course-ring glow">
-            <Ring size={120} stroke={10} value={ringValue} color={getProgressColor(ringValue)} />
-            <div className="course-ring-center">
-              <span className="cr-title">Progreso</span>
-              <span className="cr-value" style={{ color: getProgressColor(ringValue) }}>
-                <AnimatedNumber value={ringValue} />%
-              </span>
-            </div>
-          </div>
-
+          <ProgressRing
+            size={120}
+            stroke={10}
+            value={ringValue}
+            label="Progreso"
+            glow
+          />
           <GamificationStats
-            coins={{ cantidad_actual: coinsDisplay }}
-            streak={streakDays}
             onCoinsClick={handleGoStore}
             onStreakClick={() => setOpenStreak(true)}
-            streakAttention={canClaimToday}
           />
         </div>
       </div>
@@ -645,23 +500,10 @@ const ComponenteTareas = () => {
         actividades={taskModal.actividades}
         onStart={() => handleStartTask(taskModal.tarea)}
       />
-
       <StreakModal
         open={openStreak}
         onClose={() => setOpenStreak(false)}
-        streakDays={streakDays}
-        claimedMap={claimedMap}
-        lastClaimYMD={lastClaimYMD}
         totalDays={100}
-        onClaim={async (day) => {
-          const todayIndex = streakDays + 1;
-          if (day !== todayIndex || !canClaimToday) return { ok: false };
-          setClaimedMap((prev) => ({ ...prev, [day]: true }));
-          setStreakDays((s) => s + 1);
-          setCoinsDelta((c) => c + 5);
-          setLastClaimYMD(getEcuadorYMD());
-          return { ok: true };
-        }}
       />
 
       {/* ===== Styles ===== */}
@@ -706,8 +548,6 @@ const ComponenteTareas = () => {
 .hero-left{ flex:1; min-width:0; }
 .component-title{ margin:0; font-size:1.25rem; color:#0f5fb8; line-height:1.15; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .hero-right{ display:flex; align-items:center; gap:14px; }
-.course-ring{ position:relative; width:120px; height:120px; }
-.course-ring.glow::after{ content:""; position:absolute; inset:-6px; border-radius:9999px; box-shadow: 0 0 0 3px rgba(165,180,252,.35), 0 0 35px var(--ring-glow); pointer-events:none; opacity:.6; animation: pulseGlow 2.2s ease-in-out infinite; }
 @keyframes pulseGlow{ 0%,100%{ opacity:.55 } 50%{ opacity:.85 } }
 .course-ring-center{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
 .cr-title{ font-size:.8rem; color:#94a3b8; margin-bottom:1px; }
@@ -761,15 +601,39 @@ const ComponenteTareas = () => {
 .task-icon.done{ background:linear-gradient(135deg,#ecfdf5 0%, #dcfce7 100%); color:#16a34a; border-color:#bbf7d0; }
 .task-main{ flex:1; min-width:0; }
 
-.task-title-line{ display:flex; align-items:center; justify-content:space-between; gap: 8px; }
-.task-title{ margin:0; font-size:1rem; font-weight:700; color:#0f172a; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-.task-chips{ display:flex; gap:6px; flex-wrap:wrap; }
+.task-title-line {
+  display: flex; /* Usar flexbox */
+  align-items: flex-start; /* Alinear arriba si hay varias líneas */
+  justify-content: space-between; /* Empujar el título y los chips a los extremos */
+  gap: 8px; /* Espacio entre el título y los chips */
+  flex-wrap: wrap; /* Permitir que el contenido (título) se envuelva debajo si es muy largo */
+}
+
+.task-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0f172a;
+  min-width: 0;
+  flex: 1 1 auto; /* Permite que crezca y encoja, pero evita que ocupe todo el ancho si hay chips */
+  word-wrap: break-word; /* Permite el salto de línea dentro de palabras largas */
+}
+
+.task-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap; /* Mantener los chips en una sola fila */
+  flex-shrink: 0; /* Evitar que los chips se encojan */
+  order: 1; /* Asegura que los chips estén a la derecha (si el título envuelve, los chips permanecen en la parte superior derecha) */
+}
+
+
 .chip{ display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:9999px; font-size:12px; border:1px solid; transition: transform .12s ease; }
 .chip:hover{ transform: translateY(-1px); }
 .chip-q{ background:#fff7ed; color:#c2410c; border-color:#fed7aa; }
 .chip-g{ background:#f5f3ff; color:#6d28d9; border-color:#ddd6fe; }
 
-.task-desc{ margin:4px 0 6px; color:#55627a; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.task-desc{ margin-top: 5px margin:4px 0 6px; color:#55627a; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 
 .activity-progress.compact{ background:#f8fafc; padding:8px; border-radius:10px; border:1px solid #eef2f7; margin:6px 0 8px; }
 .ap-head{ display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:.9rem; }

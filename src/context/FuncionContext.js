@@ -1,6 +1,7 @@
 // src/context/FuncionContext.jsx
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { funcionService } from '../services/FuncionService';
+import { syncEcuadorTimeWith } from "../utils/ecuadorTime";
 import { useAuth } from './AuthContext';
 
 
@@ -1142,9 +1143,18 @@ export const FuncionProvider = ({ children }) => {
 
   // ===========================================================
 
+  const getTimeNow = useCallback(() => {
+    // no hace falta async/await aquí, puedes devolver la promesa
+    return funcionService.getTimeNow();
+  }, []); // 👈 se mantiene estable entre renders
+
+  useEffect(() => {
+    syncEcuadorTimeWith(getTimeNow).catch(() => { });
+  }, [getTimeNow]);
 
   return (
     <FuncionContext.Provider value={{
+      getTimeNow,
       // ===== TIENDA (admin) =====
       claimStudentStreak,
       adminListStoreItems,

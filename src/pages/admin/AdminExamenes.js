@@ -1,15 +1,13 @@
 // src/pages/admin/AdminExamenes.jsx
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import ExamsPanel from "../../components/examenes/ExamsPanel";
-import ScheduleManager from "../../components/examenes/ScheduleManager";
+import ScheduleManager from "../../components/examenes/ScheduleManager"; // 👈 ahora incluye exámenes embebidos
 import LevelTestsPanel from "../../components/examenes/LevelTestsPanel";
 
-const TAB = { EXAMS: "exams", SCHEDULES: "schedules", LEVEL_TESTS: "level_tests" };
-
+const TAB = { UNIFIED: "unified", LEVEL_TESTS: "level_tests" };
 
 export default function AdminExamenes() {
-  const [tab, setTab] = useState(TAB.EXAMS);// o TAB.EXAMS si quieres arrancar en exámenes
+  const [tab, setTab] = useState(TAB.UNIFIED);
 
   return (
     <div style={{ padding: "40px 20px", maxWidth: 1400, margin: "0 auto", minHeight: "100vh", background: "#f8f9fa" }}>
@@ -23,23 +21,18 @@ export default function AdminExamenes() {
             <div style={{ fontSize: "2.4rem" }}>📝</div>
             <div>
               <h1 style={{ fontSize: "1.9rem", color: "#111827", margin: 0, fontWeight: 800 }}>Gestión de Exámenes</h1>
-              <p style={{ color: "#6b7280", margin: "6px 0 0" }}>Define exámenes y administra sus horarios</p>
+              <p style={{ color: "#6b7280", margin: "6px 0 0" }}>Crea horarios y, dentro de cada uno, define sus exámenes.</p>
             </div>
           </div>
 
           <div style={{ marginTop: 16, display: "flex", gap: 8 }}>
-            <button onClick={() => setTab(TAB.SCHEDULES)} style={tabBtnStyle(tab === TAB.SCHEDULES)}>Horarios de examen</button>
-            <button onClick={() => setTab(TAB.EXAMS)} style={tabBtnStyle(tab === TAB.EXAMS)}>Exámenes</button>
+            <button onClick={() => setTab(TAB.UNIFIED)} style={tabBtnStyle(tab === TAB.UNIFIED)}>Horarios y Exámenes</button>
             <button onClick={() => setTab(TAB.LEVEL_TESTS)} style={tabBtnStyle(tab === TAB.LEVEL_TESTS)}>Tests de nivel</button>
           </div>
         </div>
       </div>
 
-      {tab === TAB.SCHEDULES
-        ? <ScheduleManager />
-        : tab === TAB.EXAMS
-          ? <ExamsPanel />
-          : <LevelTestsPanel />}
+      {tab === TAB.UNIFIED ? <ScheduleManager /> : <LevelTestsPanel />}
     </div>
   );
 }

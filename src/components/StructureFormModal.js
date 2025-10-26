@@ -1,13 +1,177 @@
 import { useState, useEffect } from "react"
 import { X, Save } from "lucide-react"
 
-const StructureFormModal = ({ 
-  isOpen, 
-  onClose, 
-  onSubmit, 
-  selectedItem, 
-  itemType, 
-  selectedParent 
+/* ========= CSS embebido (inyectado una sola vez) ========= */
+const MODAL_CSS = `
+:root{
+  --brand:#0f5fb8;
+  --text:#111827;
+  --muted:#6b7280;
+  --border:#e5e7eb;
+  --bg:#ffffff;
+}
+
+/* Utilidades si no usas Tailwind */
+.w-4{ width:1rem; } .h-4{ height:1rem; }
+.w-5{ width:1.25rem; } .h-5{ height:1.25rem; }
+
+.modal-overlay{
+  position:fixed; inset:0; z-index:1000;
+  background:rgba(17,24,39,.55);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  display:flex; align-items:center; justify-content:center;
+  padding:16px;
+  animation:overlayIn .16s ease-out;
+}
+@keyframes overlayIn{ from{opacity:0} to{opacity:1} }
+
+.modal-content{
+  background:var(--bg);
+  color:var(--text);
+  width:min(720px, 100%);
+  max-height:85vh;
+  overflow:auto;
+  border:1px solid var(--border);
+  border-radius:16px;
+  box-shadow:0 20px 60px rgba(0,0,0,.18);
+  animation:scaleIn .16s ease-out;
+}
+@keyframes scaleIn{
+  from{ transform:translateY(6px) scale(.98); opacity:.85 }
+  to{ transform:none; opacity:1 }
+}
+
+/* Sheet en móvil */
+@media (max-width:640px){
+  .modal-overlay{ align-items:flex-end; }
+  .modal-content{
+    width:100%; max-height:92vh;
+    border-radius:16px 16px 0 0;
+    margin:0; position:fixed; left:0; right:0; bottom:0;
+  }
+}
+
+/* Header */
+.modal-header{
+  position:sticky; top:0; z-index:1;
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:14px 16px;
+  background:#fff; border-bottom:1px solid var(--border);
+  border-radius:16px 16px 0 0;
+}
+.modal-header h2{
+  margin:0;
+  font-size:clamp(18px,2vw,20px);
+  font-weight:800; color:var(--brand);
+}
+.modal-close{
+  appearance:none; border:none; background:transparent;
+  padding:8px; border-radius:10px; cursor:pointer;
+  transition:background .15s ease, transform .1s ease;
+}
+.modal-close:hover{ background:#f3f4f6; }
+.modal-close:active{ transform:scale(.98); }
+
+/* Formulario */
+.structure-form{
+  display:grid; gap:14px;
+  padding:16px;
+}
+.form-group{ display:flex; flex-direction:column; gap:6px; }
+.form-group label{
+  font-weight:700; font-size:.95rem; color:#374151;
+}
+.form-group input[type="text"],
+.form-group textarea{
+  width:100%; box-sizing:border-box;
+  border:2px solid var(--border);
+  border-radius:10px;
+  padding:10px 12px;
+  font-size:.95rem; color:var(--text);
+  transition:border-color .15s, box-shadow .15s, background .15s;
+  background:#fff;
+}
+.form-group textarea{ resize:vertical; min-height:90px; }
+.form-group input[type="text"]:focus,
+.form-group textarea:focus{
+  outline:none;
+  border-color:var(--brand);
+  box-shadow:0 0 0 3px rgba(15,95,184,.12);
+}
+.input-error{
+  border-color:#ef4444 !important;
+  box-shadow:0 0 0 3px rgba(239,68,68,.12) !important;
+}
+.error-text{
+  color:#b91c1c; font-weight:700; font-size:.825rem;
+}
+
+/* Checkbox */
+.checkbox-group{ margin-top:4px; }
+.checkbox-label{ display:flex; align-items:center; gap:10px; user-select:none; }
+.checkbox-label input{
+  width:18px; height:18px; accent-color:var(--brand);
+}
+.checkbox-text{ font-weight:700; color:var(--text); }
+
+/* Actions sticky */
+.form-actions{
+  position:sticky; bottom:0; z-index:1;
+  display:flex; justify-content:flex-end; gap:10px;
+  padding:12px 16px; margin-top:4px;
+  background:#fff; border-top:1px solid #f3f4f6;
+  border-radius:0 0 16px 16px;
+}
+.btn-cancel, .btn-submit{
+  appearance:none; border:0; border-radius:10px;
+  padding:10px 14px; font-weight:800; font-size:.95rem;
+  cursor:pointer; display:inline-flex; align-items:center; gap:8px;
+  transition:transform .1s ease, box-shadow .15s ease, background .15s ease, opacity .15s ease;
+}
+.btn-cancel{ background:#f3f4f6; color:var(--text); }
+.btn-cancel:hover{ background:#e5e7eb; }
+.btn-submit{ background:var(--brand); color:#fff; }
+.btn-submit:hover{ background:#0d4a8f; box-shadow:0 10px 20px rgba(15,95,184,.25); transform:translateY(-1px); }
+.btn-submit:disabled, .btn-cancel:disabled{ opacity:.6; cursor:not-allowed; box-shadow:none; transform:none; }
+
+/* Spinner */
+.spinner{
+  width:16px; height:16px;
+  border:2px solid #fff; border-right-color:transparent;
+  border-radius:999px; animation:spin .8s linear infinite;
+}
+@keyframes spin{ to{ transform:rotate(360deg) } }
+
+/* Scrollbar (opc) */
+.modal-content::-webkit-scrollbar{ width:10px; }
+.modal-content::-webkit-scrollbar-thumb{ background:#d1d5db; border-radius:999px; }
+.modal-content::-webkit-scrollbar-thumb:hover{ background:#9ca3af; }
+
+/* Reduce motion */
+@media (prefers-reduced-motion:reduce){
+  .modal-overlay, .modal-content{ animation:none !important; }
+  .btn-submit:hover{ transform:none; box-shadow:none; }
+}
+`
+
+function injectModalStylesOnce(){
+  if (typeof document === "undefined") return
+  if (document.getElementById("structure-form-modal-styles")) return
+  const s = document.createElement("style")
+  s.id = "structure-form-modal-styles"
+  s.textContent = MODAL_CSS
+  document.head.appendChild(s)
+}
+/* ========================================================= */
+
+const StructureFormModal = ({
+  isOpen,
+  onClose,
+  onSubmit,
+  selectedItem,
+  itemType,
+  selectedParent
 }) => {
   const [formData, setFormData] = useState({
     nombre: "",
@@ -19,7 +183,9 @@ const StructureFormModal = ({
   const [formErrors, setFormErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
 
-  // useEffect para actualizar el formulario cuando cambian selectedItem o isOpen
+  useEffect(() => { injectModalStylesOnce() }, [])
+
+  // Actualiza al abrir
   useEffect(() => {
     if (isOpen) {
       setFormData({
@@ -29,31 +195,19 @@ const StructureFormModal = ({
         duracion_estimada: selectedItem?.duracion_estimada || "",
         objetivos: selectedItem?.objetivos || "",
       })
-      setFormErrors({}) // Limpiar errores al abrir modal
+      setFormErrors({})
     }
   }, [isOpen, selectedItem])
 
   const handleFormChange = (field, value) => {
-    setFormData((prev) => ({
-      ...prev,
-      [field]: value,
-    }))
-    if (formErrors[field]) {
-      setFormErrors((prev) => ({
-        ...prev,
-        [field]: null,
-      }))
-    }
+    setFormData((prev) => ({ ...prev, [field]: value }))
+    if (formErrors[field]) setFormErrors((prev) => ({ ...prev, [field]: null }))
   }
 
   const validateForm = () => {
     const errors = {}
-    if (!formData.nombre.trim()) {
-      errors.nombre = "El nombre es requerido"
-    }
-    if (!formData.descripcion.trim()) {
-      errors.descripcion = "La descripción es requerida"
-    }
+    if (!formData.nombre.trim()) errors.nombre = "El nombre es requerido"
+    if (!formData.descripcion.trim()) errors.descripcion = "La descripción es requerida"
     setFormErrors(errors)
     return Object.keys(errors).length === 0
   }
@@ -61,7 +215,6 @@ const StructureFormModal = ({
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!validateForm()) return
-
     setSubmitting(true)
     try {
       await onSubmit(formData)
@@ -74,17 +227,24 @@ const StructureFormModal = ({
 
   if (!isOpen) return null
 
+  const title = `${selectedItem ? "Editar" : "Agregar"} ${itemType.charAt(0).toUpperCase() + itemType.slice(1)}`
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={onClose} aria-hidden>
+      <div
+        className="modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sfm-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h2>
-            {selectedItem ? "Editar" : "Agregar"} {itemType.charAt(0).toUpperCase() + itemType.slice(1)}
-          </h2>
-          <button className="modal-close" onClick={onClose}>
+          <h2 id="sfm-title">{title}</h2>
+          <button className="modal-close" onClick={onClose} aria-label="Cerrar">
             <X className="w-5 h-5" />
           </button>
         </div>
+
         <form onSubmit={handleSubmit} className="structure-form">
           <div className="form-group">
             <label htmlFor="nombre">Nombre *</label>
@@ -95,6 +255,7 @@ const StructureFormModal = ({
               onChange={(e) => handleFormChange("nombre", e.target.value)}
               placeholder={`Nombre del ${itemType}`}
               className={formErrors.nombre ? "input-error" : ""}
+              autoFocus
             />
             {formErrors.nombre && <div className="error-text">{formErrors.nombre}</div>}
           </div>
@@ -106,7 +267,7 @@ const StructureFormModal = ({
               value={formData.descripcion}
               onChange={(e) => handleFormChange("descripcion", e.target.value)}
               placeholder={`Descripción del ${itemType}`}
-              rows="3"
+              rows={3}
               className={formErrors.descripcion ? "input-error" : ""}
             />
             {formErrors.descripcion && <div className="error-text">{formErrors.descripcion}</div>}
@@ -130,7 +291,7 @@ const StructureFormModal = ({
               value={formData.objetivos}
               onChange={(e) => handleFormChange("objetivos", e.target.value)}
               placeholder="Objetivos de aprendizaje"
-              rows="3"
+              rows={3}
             />
           </div>
 
@@ -175,4 +336,3 @@ const StructureFormModal = ({
 }
 
 export default StructureFormModal
-

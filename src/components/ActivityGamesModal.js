@@ -1086,20 +1086,6 @@ const actualizarRespuestaSopa = (index, valor) => {
                 onChange={e => setPuntuacionMax(Number(e.target.value))}
               />
             </div>
-
-            <div className="form-group">
-              <label>
-                <Timer size={16} className="inline-icon" />
-                Tiempo límite (s)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={tiempoLimite}
-                onChange={e => setTiempoLimite(e.target.value)}
-                placeholder="Opcional"
-              />
-            </div>
           </div>
         </div>
 

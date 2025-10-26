@@ -9,7 +9,8 @@ const StructureItem = ({
   draggedItem, dragOverItem, isDragging,
   onDragStart, onDragEnd, onDragOver,
   onDragEnter, onDragLeave, onDrop, canDropOn,
-  onSelect, selectedId
+  onSelect, selectedId,
+  isMobile = false // 👈 nuevo
 }) => {
   const hasChildren = Array.isArray(item.children) && item.children.length > 0
   const isExpanded = expandedItems.has(item.id)
@@ -70,13 +71,13 @@ const StructureItem = ({
           marginLeft: level > 0 ? "12px" : "0",
         }}
         data-node-id={item.id}
-        draggable // seguimos permitiendo DnD
-        onDragStart={(e) => { stop(e); onDragStart(e, item) }}
-        onDragEnd={(e) => { stop(e); onDragEnd(e) }}
-        onDragOver={(e) => { onDragOver(e) }}
-        onDragEnter={(e) => { onDragEnter(e, item) }}
-        onDragLeave={onDragLeave}
-        onDrop={(e) => onDrop(e, item)}
+        draggable={!isMobile}           // 👈 aquí
+        onDragStart={(e) => { if (!isMobile) { e.stopPropagation(); onDragStart(e, item); } }}
+        onDragEnd={(e) => { if (!isMobile) { e.stopPropagation(); onDragEnd(e); } }}
+        onDragOver={(e) => { if (!isMobile) onDragOver(e) }}
+        onDragEnter={(e) => { if (!isMobile) onDragEnter(e, item) }}
+        onDragLeave={isMobile ? undefined : onDragLeave}
+        onDrop={(e) => { if (!isMobile) onDrop(e, item) }}
         onClick={() => onSelect?.(item)}
       >
         {isDropTarget && (
@@ -159,46 +160,61 @@ const StructureItem = ({
       )}
 
       <style>{`
-        .item-row { transition: all .2s ease; border-radius:8px; margin:2px 0; border:1px solid transparent; position:relative; }
-        .item-row:hover { border-color:#e5e7eb; background:#fafafa; }
-        .item-row.selected { border-color:#2563eb; box-shadow:0 0 0 3px rgba(37,99,235,0.15); background:#f8fbff; }
+  .item-row { transition: all .15s ease; border-radius:10px; margin:2px 0; border:1px solid transparent; position:relative; }
+  .item-row:hover { border-color:#e5e7eb; background:#fafafa; }
+  .item-row.selected { border-color:#2563eb; box-shadow:0 0 0 3px rgba(37,99,235,0.15); background:#f8fbff; }
 
-        .item-content { padding: .75rem; }
-        .item-header { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
-        .item-info { display:flex; align-items:flex-start; gap:.75rem; flex:1; }
+  .item-content { padding: .7rem .75rem; }
+  .item-header { display:flex; align-items:flex-start; justify-content:space-between; gap:.8rem; }
+  .item-info { display:flex; align-items:flex-start; gap:.6rem; flex:1; min-width:0; }
 
-        .drag-handle { color:#9ca3af; cursor:grab; margin-top:2px; }
-        .drag-handle:active { cursor:grabbing; }
+  .drag-handle { color:#9ca3af; cursor:grab; margin-top:2px; flex-shrink:0; }
+  .drag-handle:active { cursor:grabbing; }
 
-        .expand-button { background:none; border:none; cursor:pointer; padding:0; color:#6b7280; margin-top:2px; }
-        .expand-button:hover { color:#374151; }
+  .expand-button { background:none; border:none; cursor:pointer; padding:2px; color:#6b7280; margin-top:0; border-radius:8px; }
+  .expand-button:hover { background:#f3f4f6; color:#374151; }
+  .expand-spacer{ width:24px; height:24px; }
 
-        .item-icon { margin-top:2px; }
-        .item-details { flex:1; min-width:0; cursor:pointer; }
-        .item-name { margin:0 0 .25rem 0; font-size:1rem; font-weight:600; color:#1f2937; line-height:1.3; }
-        .item-description { margin:0 0 .5rem 0; font-size:.875rem; color:#6b7280; line-height:1.4; }
+  .item-icon { margin-top:1px; flex-shrink:0; }
+  .item-details { flex:1; min-width:0; cursor:pointer; }
+  .item-name { margin:0 0 .2rem 0; font-size:clamp(.95rem, 2.8vw, 1rem); font-weight:800; color:#111827; line-height:1.28; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .item-description { margin:0 0 .45rem 0; font-size:clamp(.82rem, 2.5vw, .875rem); color:#6b7280; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .item-meta { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
+  .item-type { font-size:.72rem; font-weight:800; padding:.12rem .5rem; border-radius:999px; border:1px solid currentColor; }
+  .item-duration { font-size:.72rem; color:#6b7280; }
+  .item-status { font-size:.72rem; font-weight:700; padding:.12rem .5rem; border-radius:999px; }
+  .item-status.active { background:#dcfce7; color:#166534; }
+  .item-status.inactive { background:#fef2f2; color:#dc2626; }
 
-        .item-meta { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-        .item-type { font-size:.75rem; font-weight:600; padding:.125rem .5rem; border-radius:4px; border:1px solid currentColor; }
-        .item-duration { font-size:.75rem; color:#6b7280; }
-        .item-status { font-size:.75rem; font-weight:500; padding:.125rem .375rem; border-radius:12px; }
-        .item-status.active { background:#dcfce7; color:#166534; }
-        .item-status.inactive { background:#fef2f2; color:#dc2626; }
+  .item-actions { display:flex; align-items:center; gap:.5rem; flex-shrink:0; }
 
-        .item-actions { display:flex; align-items:center; gap:.5rem; flex-shrink:0; }
+  .drop-indicator { position:absolute; top:0; left:0; right:0; background:#3b82f6; color:white; padding:.45rem; display:flex; align-items:center; justify-content:center; gap:.5rem; font-size:.85rem; font-weight:800; z-index:5; border-radius:8px 8px 0 0; }
+  .drop-target { position:relative; }
+  .valid-drop-zone { border: 2px dashed #3b82f6; background: rgba(59,130,246,.06); }
+  .dragging { opacity:.55; transform: rotate(1.2deg); }
 
-        .drop-indicator { position:absolute; top:0; left:0; right:0; background:#3b82f6; color:white; padding:.5rem; display:flex; align-items:center; justify-content:center; gap:.5rem; font-size:.875rem; font-weight:500; z-index:5; }
-        .drop-target { position:relative; }
-        .valid-drop-zone { border: 2px dashed #3b82f6; background: rgba(59,130,246,.05); }
-        .dragging { opacity:.5; transform: rotate(2deg); }
+  .item-children { margin-top:.4rem; }
+  .structure-item:last-child .item-row { margin-bottom:0; }
 
-        .item-children { margin-top:.5rem; }
-        .structure-item:last-child .item-row { margin-bottom:0; }
+  @media (max-width: 900px){
+    /* Oculta el drag en móvil para no interferir con el scroll */
+    .drag-handle{ display:none; }
+    /* Evita gestos accidentales: no “grabbable” en móvil */
+    [draggable="true"]{ -webkit-user-drag: none; }
+  }
 
-        @media (max-width: 768px) {
-          .item-meta { gap:.25rem; }
-        }
-      `}</style>
+  @media (max-width: 768px) {
+    .item-content{ padding: .65rem .7rem; }
+    .item-header{ gap:.6rem; }
+    .item-meta { gap:.3rem; }
+    .item-description{ -webkit-line-clamp: 2; }
+    .expand-button{ width:28px; height:28px; display:grid; place-items:center; }
+  }
+
+  @media (max-width: 480px) {
+    .item-name{ max-width: 82vw; }
+  }
+`}</style>
     </div>
   )
 }

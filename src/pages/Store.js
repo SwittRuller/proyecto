@@ -5,8 +5,8 @@ import {
 import { useFuncion } from "../context/FuncionContext";
 
 /* === Gamificación (igual que en CursoDetalle/ComponenteTareas) === */
-import StreakModal, { getNextStreakPhrase } from "../components/gamification/StreakModal";
-import StreakToast from "../components/gamification/StreakToast";
+import StreakModal from "../components/gamification/StreakModal";
+import GamificationStats from "../components/gamification/GamificationStats";
 
 /* ===== Utils ===== */
 const toNumber = (v, d = 0) => {
@@ -14,16 +14,6 @@ const toNumber = (v, d = 0) => {
   return Number.isFinite(n) ? n : d;
 };
 const pretty = (n) => new Intl.NumberFormat().format(toNumber(n, 0));
-
-/* ===== Zona horaria de Ecuador + helpers de racha ===== */
-const ECUADOR_TZ = "America/Guayaquil";
-const getEcuadorYMD = () => {
-  const dtf = new Intl.DateTimeFormat("es-EC", {
-    timeZone: ECUADOR_TZ, year: "numeric", month: "2-digit", day: "2-digit",
-  });
-  const parts = Object.fromEntries(dtf.formatToParts(new Date()).map(p => [p.type, p.value]));
-  return `${parts.year}-${parts.month}-${parts.day}`; // yyyy-mm-dd
-};
 
 /* ===== Catálogo ===== */
 const ICONS = {
@@ -92,21 +82,7 @@ const Store = () => {
   } = useFuncion();
 
   /* == Estado de racha local (como en CursoDetalle/ComponenteTareas) == */
-  const [streakDays, setStreakDays] = useState(0);
-  const [claimedMap, setClaimedMap] = useState({});
-  const [lastClaimYMD, setLastClaimYMD] = useState(null);
   const [openStreak, setOpenStreak] = useState(false);
-
-  // +5 monedas visuales (no persistentes) tras claim
-  const [coinsDelta, setCoinsDelta] = useState(0);
-
-  const todayYMD = getEcuadorYMD();
-  const canClaimToday = lastClaimYMD !== todayYMD;
-
-  /* == Toast (+5) idéntico al de CursoDetalle/ComponenteTareas == */
-  const [toastOpen, setToastOpen] = useState(false);
-  const [toastMsg, setToastMsg] = useState("");
-  const [toastKey, setToastKey] = useState(0); // para reiniciar animación
 
   // === Datos generales ===
   useEffect(() => {
@@ -122,7 +98,6 @@ const Store = () => {
   const [busyId, setBusyId] = useState(0);
 
   const coinsBase = toNumber(utmCoins?.cantidad_actual, 0);
-  const coinsShown = coinsBase + coinsDelta; // refleja el +5 tras claim
 
   const filtered = useMemo(() => {
     if (filter === "all") return items;
@@ -161,18 +136,6 @@ const Store = () => {
       setBusyId(0);
     }
   };
-
-  /* == Tarjeta stat (clonada del estilo de CursoDetalle) == */
-  const StatButton = ({ icon, value, label, onClick, showBadge }) => (
-    <button type="button" className="stat-card stat-btn" onClick={onClick}>
-      <div className="stat-icon">{icon}</div>
-      <div className="stat-info">
-        <span className="stat-value">{value}</span>
-        <span className="stat-label">{label}</span>
-      </div>
-      {showBadge && <span className="streak-badge">¡Reclama!</span>}
-    </button>
-  );
 
   /* == Render de ítem == */
   const Tag = ({ children }) => <span className="pill">{children}</span>;
@@ -225,26 +188,6 @@ const Store = () => {
 
   /* == Handlers de racha == */
   const openRacha = useCallback(() => setOpenStreak(true), []);
-  const onClaimDay = useCallback(async (day) => {
-    const expected = streakDays + 1;
-    if (!canClaimToday || day !== expected) return { ok: false };
-
-    // Marca reclamado y suma racha local
-    setClaimedMap((m) => ({ ...m, [day]: true }));
-    setStreakDays((d) => d + 1);
-    setLastClaimYMD(getEcuadorYMD());
-
-    // Sube visualmente +5
-    setCoinsDelta((c) => c + 5);
-
-    // Muestra 1 solo toast encima (no cierra el modal)
-const phrase = getNextStreakPhrase?.() || "¡Sigue así, crack del código!";
-    setToastMsg(phrase);
-    setToastKey((k) => k + 1);
-    setToastOpen(true);
-
-    return { ok: true };
-  }, [streakDays, canClaimToday]);
 
   return (
     <div className="store-wrap" aria-live="polite" role="region" aria-label="Tienda UTMCoins">
@@ -265,19 +208,9 @@ const phrase = getNextStreakPhrase?.() || "¡Sigue así, crack del código!";
 
           {/* === Stats con el MISMO estilo que CursoDetalle/ComponenteTareas === */}
           <div className="stats-row">
-            <StatButton
-              icon={<Coins className="w-5 h-5" />}
-              value={pretty(coinsShown)}
-              label="TUS UTMCOINS"
-              onClick={() => {}}
-              showBadge={false}
-            />
-            <StatButton
-              icon={<Zap className="w-5 h-5" />}
-              value={streakDays}
-              label="RACHA (DÍAS)"
-              onClick={openRacha}
-              showBadge={canClaimToday}
+            <GamificationStats
+              onCoinsClick={() => { }}
+              onStreakClick={openRacha}
             />
           </div>
         </div>
@@ -294,7 +227,7 @@ const phrase = getNextStreakPhrase?.() || "¡Sigue así, crack del código!";
         </div>
         <div className="right">
           <Filter size={16} className="muted" />
-          {["all","comodin","boost","cosmético","skin","pase","proteccion"].map(opt => (
+          {["all", "comodin", "boost", "cosmético", "skin", "pase", "proteccion"].map(opt => (
             <button
               key={opt}
               className={`chip ${filter === opt ? "active" : ""}`}
@@ -392,25 +325,8 @@ const phrase = getNextStreakPhrase?.() || "¡Sigue así, crack del código!";
       <StreakModal
         open={openStreak}
         onClose={() => setOpenStreak(false)}
-        streakDays={streakDays}
-        claimedMap={claimedMap}
-        lastClaimYMD={lastClaimYMD}
         totalDays={100}
-        onClaim={onClaimDay}
       />
-
-      {/* ÚNICO toast de +5 UTMCoins (sobre el modal) */}
-      <StreakToast
-        key={toastKey}
-        open={toastOpen}
-        onClose={() => setToastOpen(false)}
-        coins={5}
-        message={toastMsg}
-        // aparece por encima de todo
-        zIndex={9999}
-        duration={6000}
-      />
-
       <style>{`
         :root{
           --ex-bg-2:#0e162a; --ex-bg-3:#111827; --ex-emerald:#22c55e; --ex-emerald-dark:#16a34a;
