@@ -726,6 +726,9 @@ export const FuncionProvider = ({ children }) => {
     }
   }, [getStudentUTMCoins]);
 
+  // Alias con nombre "usual" en camelCase para los componentes:
+  const refreshUtmCoins = refreshUTMCoins;
+
   // Obtener historial de UTMCoins
   const getUTMCoinsHistory = async (page = 1, limit = 10) => {
     return await funcionService.getUTMCoinsHistory(page, limit);
@@ -857,9 +860,13 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.getCourseExamsWithQuestions(cursoId, params);
   };
 
-
   const reportTaskCompletion = async (payload) => {
-    return await funcionService.reportTaskCompletion(payload);
+    const result = await funcionService.reportTaskCompletion(payload);
+    // Si el backend otorgó monedas por 1ra vez en esta tarea, refresca saldo
+    if (result?.primera_vez && Number(result?.utmcoins_ganadas) > 0) {
+      try { await refreshUTMCoins(); } catch { }
+    }
+    return result;
   };
 
   const fetchCourseExamSchedules = async (cursoId, opts) => funcionService.fetchCourseExamSchedules(cursoId, opts);
@@ -1122,6 +1129,17 @@ export const FuncionProvider = ({ children }) => {
     await Promise.all([getStudentStreak(), refreshUTMCoins()]);
     return data;
   }, [getStudentStreak, refreshUTMCoins]);
+
+  useEffect(() => {
+    if (user?.id) {
+      // carga saldo, racha y registra conexión diaria (si aplica)
+      initializeStudentData();
+    } else {
+      // al salir, limpia caches locales
+      clearProgressData();
+    }
+  }, [user?.id, initializeStudentData]);
+
   // ===========================================================
 
 
@@ -1308,6 +1326,7 @@ export const FuncionProvider = ({ children }) => {
       // Funciones de gamificación
       getStudentUTMCoins,
       refreshUTMCoins,
+      refreshUtmCoins, // alias para quienes lo consumen así
       getUTMCoinsHistory,
       getStudentStreak,
       registerDailyConnection,

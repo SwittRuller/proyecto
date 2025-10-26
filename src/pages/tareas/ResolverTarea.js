@@ -7,6 +7,102 @@ import PreguntaRenderer from "./renderers/PreguntaRenderer";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import JuegoRenderer from "./renderers/JuegoRenderer";
 
+// NUEVO: Componente de recompensa con animación
+function RewardAnimation({ coins, onComplete }) {
+  const [visible, setVisible] = React.useState(true);
+  const [particles, setParticles] = React.useState([]);
+
+  React.useEffect(() => {
+    // Generar partículas
+    const parts = Array.from({ length: 20 }, (_, i) => ({
+      id: i,
+      x: Math.random() * 100 - 50,
+      y: Math.random() * -100 - 50,
+      delay: Math.random() * 0.3,
+      duration: 0.8 + Math.random() * 0.4,
+    }));
+    setParticles(parts);
+
+    // Auto-cerrar después de 3.5s
+    const timer = setTimeout(() => {
+      setVisible(false);
+      setTimeout(onComplete, 300);
+    }, 3500);
+
+    return () => clearTimeout(timer);
+  }, [onComplete]);
+
+  if (!visible) return null;
+
+  return (
+    <div className="reward-overlay">
+      <div className="reward-container">
+        {/* Partículas de fondo */}
+        <div className="reward-particles">
+          {particles.map(p => (
+            <div
+              key={p.id}
+              className="reward-particle"
+              style={{
+                '--x': `${p.x}px`,
+                '--y': `${p.y}px`,
+                animationDelay: `${p.delay}s`,
+                animationDuration: `${p.duration}s`
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Contenido principal */}
+        <div className="reward-content">
+          {/* Icono de moneda animado */}
+          <div className="reward-coin-wrapper">
+            <svg className="reward-coin" viewBox="0 0 100 100" width="120" height="120">
+              <defs>
+                <linearGradient id="coinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#ffd700" />
+                  <stop offset="50%" stopColor="#ffed4e" />
+                  <stop offset="100%" stopColor="#ffa500" />
+                </linearGradient>
+                <filter id="coinGlow">
+                  <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+                  <feMerge>
+                    <feMergeNode in="coloredBlur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                  </feMerge>
+                </filter>
+              </defs>
+              <circle cx="50" cy="50" r="45" fill="url(#coinGrad)" filter="url(#coinGlow)"/>
+              <circle cx="50" cy="50" r="38" fill="none" stroke="#ffa500" strokeWidth="2" opacity="0.6"/>
+              <text x="50" y="50" textAnchor="middle" dominantBaseline="central" 
+                    fontSize="32" fontWeight="bold" fill="#8b4513">
+                ₡
+              </text>
+            </svg>
+            <div className="reward-coin-shine" />
+          </div>
+
+          {/* Texto de recompensa */}
+          <h2 className="reward-title">¡Tarea Completada!</h2>
+          <div className="reward-amount">
+            <span className="reward-plus">+</span>
+            <span className="reward-value">{coins}</span>
+            <span className="reward-label">UTMCoins</span>
+          </div>
+          <p className="reward-message">¡Sigue así, lo estás haciendo genial! 🎉</p>
+        </div>
+
+        {/* Anillos de expansión */}
+        <div className="reward-rings">
+          <div className="reward-ring" style={{ animationDelay: '0s' }} />
+          <div className="reward-ring" style={{ animationDelay: '0.3s' }} />
+          <div className="reward-ring" style={{ animationDelay: '0.6s' }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ResolverTarea() {
   const { codigoCurso, tareaId } = useParams();
   const navigate = useNavigate();
@@ -38,6 +134,9 @@ export default function ResolverTarea() {
   const sentCompletionRef = useRef(false);
   const [startedAt] = useState(() => new Date());
   const [sending, setSending] = useState(false);
+  // Estado para la animación de recompensa
+const [showReward, setShowReward] = useState(false);
+const [coinsEarned, setCoinsEarned] = useState(0);
 
   // Modo navegación
   const navMode = location.state?.mode; // "start" | "review"
@@ -328,20 +427,28 @@ export default function ResolverTarea() {
     return String(value ?? "—");
   };
 
+ 
   // Envía al completar todo (modo start)
-  useEffect(() => {
-    if (!done || isReview) return;
-    if (sentCompletionRef.current) return;
-    if (!curso || !tarea) return;
-    (async () => {
-      try {
-        setSending(true);
-        await sendTaskCompletion();
-      } finally {
-        setSending(false);
+useEffect(() => {
+  if (!done || isReview) return;
+  if (sentCompletionRef.current) return;
+  if (!curso || !tarea) return;
+  
+  (async () => {
+    try {
+      setSending(true);
+      const result = await sendTaskCompletion();
+      
+      // 🎉 Capturar UTMCoins ganadas
+      if (result?.utmcoins_ganadas > 0 && result?.primera_vez) {
+        setCoinsEarned(result.utmcoins_ganadas);
+        setShowReward(true);
       }
-    })();
-  }, [done, curso, tarea, sendTaskCompletion, isReview]);
+    } finally {
+      setSending(false);
+    }
+  })();
+}, [done, curso, tarea, sendTaskCompletion, isReview]);
 
   /* ============================ carga inicial ============================ */
   useEffect(() => {
@@ -725,6 +832,13 @@ export default function ResolverTarea() {
           )}
         </main>
       </div>
+      {/* 🎊 Animación de recompensa */}
+      {showReward && (
+        <RewardAnimation 
+          coins={coinsEarned} 
+          onComplete={() => setShowReward(false)} 
+        />
+      )}
     </div>
   );
 }
@@ -958,5 +1072,249 @@ const RT_STYLES = (
     min-height: 100%;
     background: transparent; /* que no tape el gradiente del body */
   }
+
+  /* ===== ANIMACIÓN DE RECOMPENSA ===== */
+.reward-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at center, rgba(16, 185, 129, 0.15), transparent 70%),
+              rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(8px);
+  animation: rewardFadeIn 0.3s ease;
+}
+
+.reward-container {
+  position: relative;
+  width: min(90vw, 400px);
+  padding: 3rem 2rem;
+  background: linear-gradient(135deg, #0a1f0d 0%, #1a3a1f 100%);
+  border: 2px solid rgba(16, 185, 129, 0.3);
+  border-radius: 24px;
+  box-shadow: 
+    0 25px 50px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 60px rgba(16, 185, 129, 0.3);
+  animation: rewardBounceIn 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+.reward-content {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+}
+
+/* Moneda animada */
+.reward-coin-wrapper {
+  position: relative;
+  display: inline-block;
+  margin-bottom: 1.5rem;
+  animation: rewardCoinFloat 1.5s ease-in-out infinite;
+}
+
+.reward-coin {
+  display: block;
+  filter: drop-shadow(0 10px 30px rgba(255, 215, 0, 0.4));
+  animation: rewardCoinRotate 3s linear infinite;
+}
+
+.reward-coin-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(255, 255, 255, 0.6) 50%, 
+    transparent 100%);
+  border-radius: 50%;
+  animation: rewardShine 2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Textos */
+.reward-title {
+  margin: 0 0 1rem 0;
+  font-size: 2rem;
+  font-weight: 900;
+  background: linear-gradient(135deg, #10b981, #34d399);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: rewardTitlePulse 1.5s ease-in-out infinite;
+}
+
+.reward-amount {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  font-size: 3rem;
+  font-weight: 900;
+  color: #ffd700;
+  text-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+  animation: rewardNumberPop 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55) 0.3s backwards;
+}
+
+.reward-plus {
+  font-size: 2rem;
+  opacity: 0.8;
+}
+
+.reward-value {
+  font-size: 4rem;
+  letter-spacing: -0.02em;
+}
+
+.reward-label {
+  font-size: 1.2rem;
+  color: #34d399;
+  font-weight: 700;
+  margin-left: 0.25rem;
+}
+
+.reward-message {
+  margin: 0;
+  color: #9ca3af;
+  font-size: 1rem;
+  animation: rewardMessageSlide 0.6s ease 0.6s backwards;
+}
+
+/* Partículas flotantes */
+.reward-particles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 24px;
+  pointer-events: none;
+}
+
+.reward-particle {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  background: radial-gradient(circle, #ffd700, #ffa500);
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
+  animation: rewardParticleRise forwards;
+  transform: translateX(var(--x)) translateY(var(--y));
+  opacity: 0;
+}
+
+/* Anillos de expansión */
+.reward-rings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.reward-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100px;
+  height: 100px;
+  margin: -50px 0 0 -50px;
+  border: 3px solid rgba(16, 185, 129, 0.6);
+  border-radius: 50%;
+  animation: rewardRingExpand 2s ease-out infinite;
+}
+
+/* ===== ANIMACIONES ===== */
+@keyframes rewardFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes rewardBounceIn {
+  0% { 
+    opacity: 0; 
+    transform: scale(0.3) rotate(-10deg); 
+  }
+  50% { 
+    transform: scale(1.05) rotate(2deg); 
+  }
+  70% { 
+    transform: scale(0.95) rotate(-1deg); 
+  }
+  100% { 
+    opacity: 1; 
+    transform: scale(1) rotate(0deg); 
+  }
+}
+
+@keyframes rewardCoinFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-15px); }
+}
+
+@keyframes rewardCoinRotate {
+  0% { transform: rotateY(0deg); }
+  100% { transform: rotateY(360deg); }
+}
+
+@keyframes rewardShine {
+  0% { transform: translateX(-200%) rotate(45deg); opacity: 0; }
+  50% { opacity: 1; }
+  100% { transform: translateX(200%) rotate(45deg); opacity: 0; }
+}
+
+@keyframes rewardTitlePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.8; }
+}
+
+@keyframes rewardNumberPop {
+  0% { 
+    transform: scale(0); 
+    opacity: 0; 
+  }
+  50% { 
+    transform: scale(1.2); 
+  }
+  100% { 
+    transform: scale(1); 
+    opacity: 1; 
+  }
+}
+
+@keyframes rewardMessageSlide {
+  from { 
+    opacity: 0; 
+    transform: translateY(20px); 
+  }
+  to { 
+    opacity: 1; 
+    transform: translateY(0); 
+  }
+}
+
+@keyframes rewardParticleRise {
+  0% { 
+    opacity: 0; 
+    transform: translateX(var(--x)) translateY(0) scale(0); 
+  }
+  10% { 
+    opacity: 1; 
+  }
+  100% { 
+    opacity: 0; 
+    transform: translateX(var(--x)) translateY(var(--y)) scale(1.5); 
+  }
+}
+
+@keyframes rewardRingExpand {
+  0% { 
+    transform: scale(1); 
+    opacity: 1; 
+  }
+  100% { 
+    transform: scale(3); 
+    opacity: 0; 
+  }
+}
   `}</style>
 );

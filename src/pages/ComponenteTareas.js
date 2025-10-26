@@ -153,7 +153,7 @@ const ComponenteTareas = () => {
   const [loading, setLoading] = useState(true);
   const [firstComponentId, setFirstComponentId] = useState(null);
 
-  // Modal de tareas
+  // Modal de tareas (Detalles)
   const [taskModal, setTaskModal] = useState({ open: false, tarea: null, actividades: [] });
 
   /* ===== Racha local ===== */
@@ -396,7 +396,7 @@ const ComponenteTareas = () => {
   const handleStartTask = useCallback(
     async (tarea, mode = "start") => {
       if (!tarea) return;
-      try { await initComodinIfAbsent?.(tarea.id); } catch {}
+      try { await initComodinIfAbsent?.(tarea.id); } catch { }
       const actividadesVM = buildActividadesVM(tarea);
       navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
         state: { cursoId: curso?.id, componentId: selectedComponent?.id, tarea, actividades: actividadesVM, mode },
@@ -474,8 +474,14 @@ const ComponenteTareas = () => {
     card.style.setProperty("--ry", `0deg`);
   };
   const handleCardClick = (tarea) => (e) => {
-    if (e.target.closest(".btn")) return; // evitar conflicto con botones
+    // ⛔️ No abrir Detalles si el click vino desde un botón o desde un área marcada
+    if (e.target.closest(".btn") || e.target.closest("[data-stop-card-click]")) return;
     openTaskModal(tarea);
+  };
+
+  // Helper para frenar bubbling desde "Iniciar actividad"
+  const stopCardClick = (e) => {
+    e.stopPropagation();
   };
 
   return (
@@ -549,7 +555,8 @@ const ComponenteTareas = () => {
                 style={{ animationDelay: `${idx * 40}ms` }}
                 onMouseMove={handleCardMouseMove}
                 onMouseLeave={handleCardLeave}
-                onClick={handleCardClick(tarea)}
+                // 👇 Si está done, al clic abre revisión; si no, abre Detalles
+                onClick={done ? (() => handleReviewTask(tarea)) : handleCardClick(tarea)}
               >
                 {done && <div className="ribbon-done">Completada</div>}
 
@@ -580,8 +587,6 @@ const ComponenteTareas = () => {
 
                     {tarea.descripcion && <p className="task-desc">{tarea.descripcion}</p>}
 
-                    {/* <ActivityProgress completed={completed} total={total} done={done} /> */}
-
                     {tareaProgress?.fecha_completado && (
                       <div className="completion-info">
                         <Clock className="w-3 h-3" />
@@ -593,19 +598,35 @@ const ComponenteTareas = () => {
 
                     <div className="task-actions">
                       {done ? (
-                        <button className="btn btn-dark" onClick={() => handleReviewTask(tarea)} title="Revisar tarea">
+                        <button
+                          className="btn btn-dark"
+                          onClick={(e) => { e.stopPropagation(); handleReviewTask(tarea); }}
+                          title="Revisar tarea"
+                        >
                           <Info className="w-4 h-4" /> Revisar
                         </button>
                       ) : (
-                        <StartActivityButton onStart={() => handleStartTask(tarea)} label="Iniciar actividades" />
+                        <StartActivityButton
+                          onStart={() => handleStartTask(tarea)}
+                          label="Iniciar actividad"
+                        />
                       )}
-                      <button className="btn btn-ghost" onClick={() => openTaskModal(tarea)} title="Ver detalles">
-                        <Info className="w-4 h-4" /> Detalles
-                      </button>
+
+                      {/* 👇 Ocultar “Detalles” cuando está completada */}
+                      {!done && (
+                        <button
+                          className="btn btn-ghost"
+                          onClick={(e) => { e.stopPropagation(); openTaskModal(tarea); }}
+                          title="Ver detalles"
+                        >
+                          <Info className="w-4 h-4" /> Detalles
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
               </article>
+
             );
           })}
         </div>
