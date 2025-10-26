@@ -796,6 +796,71 @@ export const funcionService = {
     }
   },
 
+  // Crear juego dentro de una estructura (admin)
+async adminCreateStructureGame(estructuraId, payload) {
+  const hasFile = payload && payload.media_file;
+  if (hasFile) {
+    const fd = new FormData();
+    fd.append("tipo_juego", payload.tipo_juego);
+    fd.append("instrucciones", payload.instrucciones || "");
+    fd.append("puntuacion_maxima", payload.puntuacion_maxima ?? 100);
+    if (payload.tiempo_limite_segundos != null) fd.append("tiempo_limite_segundos", payload.tiempo_limite_segundos);
+    fd.append("activo", String(payload.activo ?? true));
+    fd.append("ia", String(payload.ia ?? false));
+    fd.append("configuracion", JSON.stringify(payload.configuracion || {}));
+
+    if (payload.media_type) fd.append("media_type", payload.media_type);
+    if (payload.media_alt) fd.append("media_alt", payload.media_alt);
+    if (payload.media_caption) fd.append("media_caption", payload.media_caption);
+    fd.append("media_file", payload.media_file);
+    if (payload.remove_media) fd.append("remove_media", String(payload.remove_media));
+
+    return authenticatedRequest(`/api/admin/structure/${encodeURIComponent(estructuraId)}/games`, {
+      method: "POST",
+      body: fd
+    });
+  }
+  // JSON normal
+  return authenticatedRequest(`/api/admin/structure/${encodeURIComponent(estructuraId)}/games`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+},
+
+// Actualizar juego (admin)
+async adminUpdateGame(gameId, payload) {
+  const hasFile = payload && payload.media_file;
+  if (hasFile) {
+    const fd = new FormData();
+    fd.append("tipo_juego", payload.tipo_juego);
+    fd.append("instrucciones", payload.instrucciones || "");
+    if (payload.puntuacion_maxima != null) fd.append("puntuacion_maxima", payload.puntuacion_maxima);
+    if (payload.tiempo_limite_segundos != null) fd.append("tiempo_limite_segundos", payload.tiempo_limite_segundos);
+    if (payload.activo != null) fd.append("activo", String(payload.activo));
+    if (payload.ia != null) fd.append("ia", String(payload.ia));
+    fd.append("configuracion", JSON.stringify(payload.configuracion || {}));
+
+    if (payload.media_type) fd.append("media_type", payload.media_type);
+    if (payload.media_alt) fd.append("media_alt", payload.media_alt);
+    if (payload.media_caption) fd.append("media_caption", payload.media_caption);
+    fd.append("media_file", payload.media_file);
+    if (payload.remove_media) fd.append("remove_media", String(payload.remove_media));
+
+    return authenticatedRequest(`/api/admin/games/${encodeURIComponent(gameId)}`, {
+      method: "PUT",
+      body: fd
+    });
+  }
+  // JSON normal
+  return authenticatedRequest(`/api/admin/games/${encodeURIComponent(gameId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+},
+
+
   // === TESTS DE NIVEL ===
 
   async getEnabledTests(courseId) {
@@ -1049,7 +1114,11 @@ export const funcionService = {
     if (!tarea_id) throw new Error("Falta tarea_id");
 
     const toAnswer = (a = {}) => {
-      const actividad_id = Number(a.actividad_id ?? a.id ?? a.actividadId);
+       const rawId = a.actividad_id ?? a.id ?? a.actividadId;
+ const actividad_id =
+  rawId === '' || rawId == null
+     ? null
+     : (Number.isFinite(Number(rawId)) ? Number(rawId) : String(rawId));
       const tipo = String(a.tipo_pregunta ?? a.tipo ?? 'respuesta_corta').toLowerCase();
       const pick = (...xs) => xs.find(v => v !== undefined && v !== null);
 
@@ -1114,26 +1183,72 @@ export const funcionService = {
     };
 
     const answers =
-      Array.isArray(data.answers) ? data.answers.map(toAnswer).filter(x => !!x.actividad_id) :
-        Array.isArray(data.respuestas) ? data.respuestas.map(toAnswer).filter(x => !!x.actividad_id) :
+      Array.isArray(data.answers) ? data.answers.map(toAnswer).filter(x => x.actividad_id !== null && x.actividad_id !== '') :
+        Array.isArray(data.respuestas) ? data.respuestas.map(toAnswer).filter(x => x.actividad_id !== null && x.actividad_id !== '') :
           [];
 
-    if (!answers.length) throw new Error('No hay respuestas válidas para enviar');
+    // Endpoint y base de payload
+ const url = `/api/activities/courses/${Number(curso_id)}/tasks/${Number(tarea_id)}/complete`;
+ const baseMeta = data.meta ?? undefined;
+ const started_at = data.started_at ?? new Date().toISOString();
+ const finished_at = data.finished_at ?? new Date().toISOString();
 
-    const total = answers.length;
-    const payload = {
-      answers,
-      completada: true,
-      correctas: total,
-      total_actividades: total,
-      meta: data.meta ?? undefined
-    };
+   if (answers.length > 0) {
+   // Flujo cuestionario (igual que antes)
+   const total = answers.length;
+   const payload = {
+   answers,
+   started_at: data.started_at ?? null,
+   finished_at: data.finished_at ?? null,
+   meta: data.meta ?? undefined
+ };
+   const res = await authService.authenticatedRequest(url, {
+     method: 'POST',
+     body: JSON.stringify(payload)
+   });
+   return handleResponse(res);
+ }
 
-    const res = await authService.authenticatedRequest(
-      `/api/activities/courses/${Number(curso_id)}/tasks/${Number(tarea_id)}/complete`,
-      { method: 'POST', body: JSON.stringify(payload) }
-    );
-    return handleResponse(res);
+ // Fallback JUEGOS: sin 'answers'
+ const completada = data.completada ?? data.ok ?? true; // si te pasan ok=false (rendirse/timeout), cae en false
+ const correctas = completada ? 1 : 0;
+ const payloadJuego = {
+   completada: !!completada,
+   correctas,
+   total_actividades: 1,
+   // opcionales si los tienes
+   puntuacion: Number.isFinite(data.puntuacion) ? Number(data.puntuacion) : undefined,
+   tiempo_empleado_segundos: Number.isFinite(data.tiempo_empleado_segundos) ? Number(data.tiempo_empleado_segundos) : undefined,
+   // si tu renderer de juego manda un detalle, lo guardamos en meta
+   meta: baseMeta ?? (data.detalles || data.details ? { juego: data.detalles || data.details } : undefined),
+   started_at,
+   finished_at
+ };
+
+ if (!answers.length && Array.isArray(data.actividades) && data.actividades.length) {
+  const acts = data.actividades.map(a => ({
+    id: a.id ?? a.actividad_id ?? a.id_actividad ?? a.key,
+    tipo: a.tipo ?? 'juego',
+    correct: !!a.correct,
+    attempts: Number(a.attempts ?? 1),
+  }));
+  const payload = {
+    completada: acts.every(x => x.correct),
+    total_actividades: acts.length,
+    correctas: acts.filter(x => x.correct).length,
+    actividades: acts,
+    started_at: data.started_at ?? null,
+    finished_at: data.finished_at ?? null,
+    meta: data.meta ?? undefined,
+  };
+  const res = await authService.authenticatedRequest(
+    `/api/activities/courses/${Number(curso_id)}/tasks/${Number(tarea_id)}/complete`,
+    { method: 'POST', body: JSON.stringify(payload) }
+  );
+  return handleResponse(res);
+}
+
+
   },
 
   // === EXÁMENES (alumno/docente) ===

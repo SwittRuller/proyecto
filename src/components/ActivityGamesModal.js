@@ -8,7 +8,8 @@ export default function ActivityGamesModal({
   onSubmit,
   parentId,
   selectedGame, // ← Agregamos la prop para edición
-  onSwitchToAI
+  onSwitchToAI,
+  toAbsoluteUrlA
 }) {
   const [tipoJuego, setTipoJuego] = useState("memorama");
   const [configuracion, setConfiguracion] = useState({});
@@ -19,8 +20,51 @@ export default function ActivityGamesModal({
   const SOPA_MAX = 100;        // tu max visual actual
   const [sopaWarning, setSopaWarning] = useState("");
 
+  // === NUEVO: Adjuntos (solo imagen) para Rompecabezas ===
+const [mediaType, setMediaType] = useState("image");   // fijo a 'image' para rompecabezas
+const [mediaFile, setMediaFile] = useState(null);      // File | null
+const [mediaPreview, setMediaPreview] = useState("");  // objectURL/URL
+const [mediaAlt, setMediaAlt] = useState("");          // alt/descripcion
+const [mediaCaption, setMediaCaption] = useState("");  // pie (opcional)
+const [mediaRemoved, setMediaRemoved] = useState(false);
+
+const absUrl = (u) => (typeof toAbsoluteUrlA === "function" ? toAbsoluteUrlA(u) : u);
+
+const clearMedia = () => {
+  if (mediaPreview && mediaPreview.startsWith("blob:")) {
+    URL.revokeObjectURL(mediaPreview);
+  }
+  setMediaType("image");
+  setMediaFile(null);
+  setMediaPreview("");
+  setMediaAlt("");
+  setMediaCaption("");
+};
+
+const handleRemoveMediaClick = (e) => {
+  e?.preventDefault?.();
+  setMediaRemoved(true);
+  clearMedia();
+};
+
+const handlePickMedia = (file) => {
+  if (!file) { clearMedia(); return; }
+  const mime = (file.type || "").toLowerCase();
+  const isImg = mime.startsWith("image/");
+  if (!isImg) {
+    console.warn("[Games] Solo se admite imagen para rompecabezas.");
+    return;
+  }
+  setMediaType("image");
+  setMediaFile(file);
+  if (mediaPreview && mediaPreview.startsWith("blob:")) URL.revokeObjectURL(mediaPreview);
+  setMediaPreview(URL.createObjectURL(file));
+  setMediaRemoved(false);
+};
+
+
   const longestSopaLen = (arr = []) =>
-  Math.max(0, ...arr.filter(Boolean).map(s => String(s).replace(/\s+/g, "").length));
+    Math.max(0, ...arr.filter(Boolean).map(s => String(s).replace(/\s+/g, "").length));
   // Estados específicos para cada tipo de juego
   const [configMemorama, setConfigMemorama] = useState({
     pares: [
@@ -32,11 +76,10 @@ export default function ActivityGamesModal({
   });
 
   const [configCrucigrama, setConfigCrucigrama] = useState({
-    palabras: [
-      { id: 1, palabra: "", pista: "", direccion: "horizontal", fila: 1, columna: 1 }
+    entradas: [
+      { id: 1, pista: "", respuesta: "" }
     ],
-    tamaño_tablero: { filas: 10, columnas: 10 },
-    mostrar_pistas: true
+    permitirDiagonal: false, // opcional para el renderer, si quieres
   });
 
   const [configSopaLetras, setConfigSopaLetras] = useState({
@@ -47,13 +90,7 @@ export default function ActivityGamesModal({
     mostrar_lista_palabras: true
   });
 
-  const [configTrivia, setConfigTrivia] = useState({
-    preguntas: [
-      { id: 1, pregunta: "", opciones: ["", "", "", ""], respuesta_correcta: 0 }
-    ],
-    tiempo_por_pregunta: 30,
-    orden_aleatorio: true
-  });
+
 
   const [configRompecabezas, setConfigRompecabezas] = useState({
     imagen_url: "",
@@ -108,21 +145,60 @@ export default function ActivityGamesModal({
   };
 
   useEffect(() => {
-  const longest = longestSopaLen(configSopaLetras.palabras);
-  const required = Math.max(SOPA_BASE_MIN, longest);
+    const longest = longestSopaLen(configSopaLetras.palabras);
+    const required = Math.max(SOPA_BASE_MIN, longest);
 
-  const { filas, columnas } = configSopaLetras.tamaño_tablero || { filas: SOPA_BASE_MIN, columnas: SOPA_BASE_MIN };
-  if (filas < required || columnas < required) {
-    setConfigSopaLetras(prev => ({
-      ...prev,
-      tamaño_tablero: { filas: Math.max(required, filas), columnas: Math.max(required, columnas) }
-    }));
-    setSopaWarning(`El tablero se ajustó automáticamente a ${required} × ${required} para acomodar la palabra más larga (${longest} letras).`);
-  } else {
-    // si no hay ajuste, limpiamos aviso
-    setSopaWarning("");
-  }
-}, [configSopaLetras.palabras]);
+    const { filas, columnas } = configSopaLetras.tamaño_tablero || { filas: SOPA_BASE_MIN, columnas: SOPA_BASE_MIN };
+    if (filas < required || columnas < required) {
+      setConfigSopaLetras(prev => ({
+        ...prev,
+        tamaño_tablero: { filas: Math.max(required, filas), columnas: Math.max(required, columnas) }
+      }));
+      setSopaWarning(`El tablero se ajustó automáticamente a ${required} × ${required} para acomodar la palabra más larga (${longest} letras).`);
+    } else {
+      // si no hay ajuste, limpiamos aviso
+      setSopaWarning("");
+    }
+  }, [configSopaLetras.palabras]);
+
+  // Normaliza: MAYÚSCULAS, sin tildes, sin símbolos. (No quita espacios internos)
+  const normalizeAnswer = (raw, { removeSpaces = false } = {}) => {
+    if (!raw) return "";
+    let s = String(raw).normalize("NFD").replace(/[\u0300-\u036f]/g, ""); // sin tildes
+    s = s.toUpperCase().replace(/[^A-Z0-9 ]/g, ""); // mantiene letras, números y espacios
+    if (removeSpaces) s = s.replace(/\s+/g, "");
+    return s.trim();
+  };
+
+  const normalizeCrucigramaConfig = (cfg = {}) => {
+    // Si ya viene en el **formato nuevo**
+    if (Array.isArray(cfg.entradas)) {
+      const entradasConIds = cfg.entradas.map((e, idx) => ({
+        id: e.id || idx + 1,
+        pista: String(e.pista || "").trim(),
+        respuesta: normalizeAnswer(e.respuesta || "", { removeSpaces: false })
+      }));
+      return {
+        entradas: entradasConIds.length ? entradasConIds : [{ id: 1, pista: "", respuesta: "" }],
+        permitirDiagonal: !!cfg.permitirDiagonal
+      };
+    }
+
+    // Compat: si todavía hay registros **antiguos** con { palabras: [{ palabra, pista, ... }] }
+    const fuente = Array.isArray(cfg.palabras) ? cfg.palabras : [];
+    const entradasLegacy = fuente.map((x, idx) => ({
+      id: x.id || idx + 1,
+      pista: String(x.pista || x.concepto || x.clue || "").trim(),
+      respuesta: normalizeAnswer(x.palabra || x.respuesta || x.answer || "", { removeSpaces: false })
+    })).filter(e => e.pista || e.respuesta);
+
+    return {
+      entradas: entradasLegacy.length ? entradasLegacy : [{ id: 1, pista: "", respuesta: "" }],
+      permitirDiagonal: !!cfg.permitirDiagonal
+    };
+  };
+
+
 
   const loadGameSpecificData = (tipoDetectado, game) => {
     console.log("🎯 Cargando configuración específica para tipo:", tipoDetectado);
@@ -158,79 +234,60 @@ export default function ActivityGamesModal({
         }
         break;
 
-      case "crucigrama":
-        if (config.palabras && Array.isArray(config.palabras)) {
-          const palabrasConIds = config.palabras.map((palabra, index) => ({
-            id: palabra.id || index + 1,
-            palabra: palabra.palabra || "",
-            pista: palabra.pista || "",
-            direccion: palabra.direccion || "horizontal",
-            fila: palabra.fila || 1,
-            columna: palabra.columna || 1
-          }));
-
-          setConfigCrucigrama({
-            palabras: palabrasConIds.length > 0 ? palabrasConIds : [
-              { id: 1, palabra: "", pista: "", direccion: "horizontal", fila: 1, columna: 1 }
-            ],
-            tamaño_tablero: config.tamaño_tablero || { filas: 10, columnas: 10 },
-            mostrar_pistas: config.mostrar_pistas !== false
-          });
-          console.log("✅ Crucigrama cargado:", palabrasConIds);
-        }
+      case "crucigrama": {
+        const norm = normalizeCrucigramaConfig(config);
+        setConfigCrucigrama(norm);
+        console.log("✅ Crucigrama cargado (nuevo shape):", norm);
         break;
+      };
 
       case "sopa_letras": {
-  const cfg = config || {};
-  const palabras = Array.isArray(cfg.palabras) && cfg.palabras.length ? cfg.palabras : [""];
-  let preguntas = Array.isArray(cfg.preguntas) ? cfg.preguntas.slice(0) : [];
-  // sincronizar longitudes (si no hay preguntas, rellenar)
-  if (preguntas.length < palabras.length) {
-    preguntas = [...preguntas, ...Array(palabras.length - preguntas.length).fill("")];
-  }
-  setConfigSopaLetras({
-    palabras,
-    preguntas: preguntas.length ? preguntas : Array(palabras.length).fill(""),
-    tamaño_tablero: cfg.tamaño_tablero || { filas: 15, columnas: 15 },
-    direcciones: cfg.direcciones || ["horizontal", "vertical", "diagonal"],
-    // aunque venga true desde contenido antiguo, por nueva regla lo dejamos false
-    mostrar_lista_palabras: cfg.mostrar_lista_palabras === true ? false : false
-  });
-  console.log("✅ Sopa de letras cargada (preguntas + palabras):", { preguntas, palabras });
-  break;
-}
-
-      case "trivia":
-        if (config.preguntas && Array.isArray(config.preguntas)) {
-          const preguntasConIds = config.preguntas.map((pregunta, index) => ({
-            id: pregunta.id || index + 1,
-            pregunta: pregunta.pregunta || "",
-            opciones: Array.isArray(pregunta.opciones) && pregunta.opciones.length === 4
-              ? pregunta.opciones
-              : ["", "", "", ""],
-            respuesta_correcta: pregunta.respuesta_correcta || 0
-          }));
-
-          setConfigTrivia({
-            preguntas: preguntasConIds.length > 0 ? preguntasConIds : [
-              { id: 1, pregunta: "", opciones: ["", "", "", ""], respuesta_correcta: 0 }
-            ],
-            tiempo_por_pregunta: config.tiempo_por_pregunta || 30,
-            orden_aleatorio: config.orden_aleatorio !== false
-          });
-          console.log("✅ Trivia cargada:", preguntasConIds);
+        const cfg = config || {};
+        const palabras = Array.isArray(cfg.palabras) && cfg.palabras.length ? cfg.palabras : [""];
+        let preguntas = Array.isArray(cfg.preguntas) ? cfg.preguntas.slice(0) : [];
+        // sincronizar longitudes (si no hay preguntas, rellenar)
+        if (preguntas.length < palabras.length) {
+          preguntas = [...preguntas, ...Array(palabras.length - preguntas.length).fill("")];
         }
+        setConfigSopaLetras({
+          palabras,
+          preguntas: preguntas.length ? preguntas : Array(palabras.length).fill(""),
+          tamaño_tablero: cfg.tamaño_tablero || { filas: 15, columnas: 15 },
+          direcciones: cfg.direcciones || ["horizontal", "vertical", "diagonal"],
+          // aunque venga true desde contenido antiguo, por nueva regla lo dejamos false
+          mostrar_lista_palabras: cfg.mostrar_lista_palabras === true ? false : false
+        });
+        console.log("✅ Sopa de letras cargada (preguntas + palabras):", { preguntas, palabras });
         break;
+      }
 
-      case "rompecabezas":
+
+
+      case "rompecabezas": {
+        const m = config.media; // { type, alt, caption, url } (nuevo) o undefined
+        const url = m?.url || config.imagen_url || "";
+
         setConfigRompecabezas({
-          imagen_url: config.imagen_url || "",
+          imagen_url: url || "",
           piezas: config.piezas || 16,
           mostrar_imagen_referencia: config.mostrar_imagen_referencia !== false,
           tipo_corte: config.tipo_corte || "cuadrado"
         });
+
+        if (url) {
+          setMediaType("image");
+          setMediaAlt(m?.alt || "");
+          setMediaCaption(m?.caption || "");
+          setMediaPreview(absUrl(url));
+          setMediaFile(null);
+          setMediaRemoved(false);
+        } else {
+          clearMedia();
+          setMediaRemoved(false);
+        }
         console.log("✅ Rompecabezas cargado:", config);
         break;
+      }
 
       case "ahorcado":
         if (config.palabras_con_pistas && Array.isArray(config.palabras_con_pistas)) {
@@ -272,6 +329,8 @@ export default function ActivityGamesModal({
     setPuntuacionMax(100);
     setTiempoLimite("");
     resetGameSpecificFields();
+    clearMedia();
+    setMediaRemoved(false);
   };
 
   const resetGameSpecificFields = () => {
@@ -285,11 +344,8 @@ export default function ActivityGamesModal({
     });
 
     setConfigCrucigrama({
-      palabras: [
-        { id: 1, palabra: "", pista: "", direccion: "horizontal", fila: 1, columna: 1 }
-      ],
-      tamaño_tablero: { filas: 10, columnas: 10 },
-      mostrar_pistas: true
+      entradas: [{ id: 1, pista: "", respuesta: "" }],
+      permitirDiagonal: false
     });
 
     setConfigSopaLetras({
@@ -300,13 +356,7 @@ export default function ActivityGamesModal({
       mostrar_lista_palabras: true
     });
 
-    setConfigTrivia({
-      preguntas: [
-        { id: 1, pregunta: "", opciones: ["", "", "", ""], respuesta_correcta: 0 }
-      ],
-      tiempo_por_pregunta: 30,
-      orden_aleatorio: true
-    });
+
 
     setConfigRompecabezas({
       imagen_url: "",
@@ -314,6 +364,8 @@ export default function ActivityGamesModal({
       mostrar_imagen_referencia: true,
       tipo_corte: "cuadrado"
     });
+    clearMedia();
+    setMediaRemoved(false);
 
     setConfigAhorcado({
       palabras_con_pistas: [
@@ -329,7 +381,6 @@ export default function ActivityGamesModal({
       memorama: "Encuentra todos los pares de cartas relacionadas. Haz clic en dos cartas para voltearlas y buscar coincidencias.",
       crucigrama: "Completa el crucigrama usando las pistas proporcionadas. Las palabras se cruzan en algunas letras.",
       sopa_letras: "Lee las preguntas y encuentra sus respuestas ocultas en la sopa de letras. Pueden estar en cualquier dirección.",
-      trivia: "Responde correctamente todas las preguntas de trivia. Solo hay una respuesta correcta por pregunta.",
       rompecabezas: "Arrastra las piezas para completar la imagen. Puedes usar la imagen de referencia como guía.",
       ahorcado: "Adivina la palabra letra por letra. Tienes un número limitado de intentos fallidos."
     };
@@ -365,109 +416,106 @@ export default function ActivityGamesModal({
   };
 
   // Funciones para Crucigrama
+  // Antes: trabajaban con "palabras" y propiedades de orientación/tamaño
+  // Ahora: solo manejamos "entradas" con { id, pista, respuesta }
+
   const agregarPalabraCrucigrama = () => {
-    const nuevaId = Math.max(...configCrucigrama.palabras.map(p => p.id)) + 1;
-    setConfigCrucigrama({
-      ...configCrucigrama,
-      palabras: [...configCrucigrama.palabras, {
-        id: nuevaId, palabra: "", pista: "", direccion: "horizontal", fila: 1, columna: 1
-      }]
-    });
+    const nextId = Math.max(0, ...configCrucigrama.entradas.map(e => e.id)) + 1;
+    setConfigCrucigrama(prev => ({
+      ...prev,
+      entradas: [...prev.entradas, { id: nextId, pista: "", respuesta: "" }]
+    }));
   };
 
   const eliminarPalabraCrucigrama = (id) => {
-    if (configCrucigrama.palabras.length > 1) {
-      setConfigCrucigrama({
-        ...configCrucigrama,
-        palabras: configCrucigrama.palabras.filter(p => p.id !== id)
-      });
+    if (configCrucigrama.entradas.length > 1) {
+      setConfigCrucigrama(prev => ({
+        ...prev,
+        entradas: prev.entradas.filter(e => e.id !== id)
+      }));
     }
   };
 
   const actualizarPalabraCrucigrama = (id, campo, valor) => {
-    setConfigCrucigrama({
-      ...configCrucigrama,
-      palabras: configCrucigrama.palabras.map(p =>
-        p.id === id ? { ...p, [campo]: valor } : p
+    setConfigCrucigrama(prev => ({
+      ...prev,
+      entradas: prev.entradas.map(e =>
+        e.id === id
+          ? {
+            ...e,
+            [campo]: campo === "respuesta"
+              ? normalizeAnswer(valor, { removeSpaces: false })
+              : valor
+          }
+          : e
       )
-    });
+    }));
   };
+
+  const validateCrucigrama = (cfg) => {
+    const entradas = Array.isArray(cfg?.entradas) ? cfg.entradas : [];
+    const clean = entradas
+      .map(e => ({
+        pista: String(e?.pista || "").trim(),
+        respuesta: normalizeAnswer(e?.respuesta || "", { removeSpaces: false })
+      }))
+      .filter(e => e.pista.length >= 3 && e.respuesta.length >= 2);
+
+    // evita duplicados exactos de respuesta (PARIS/PARIS)
+    const seen = new Set();
+    for (const e of clean) {
+      if (seen.has(e.respuesta)) {
+        return { ok: false, error: `Respuesta duplicada: ${e.respuesta}` };
+      }
+      seen.add(e.respuesta);
+    }
+
+    if (clean.length < 3) {
+      return { ok: false, error: "Agrega al menos 3 entradas válidas (pista + respuesta)." };
+    }
+    // Devuelve el mismo shape con entradas 'limpias'
+    const withIds = clean.map((e, i) => ({ id: i + 1, ...e }));
+    return { ok: true, value: { ...cfg, entradas: withIds } };
+  };
+
+
 
   // Funciones para Sopa de Letras
-const agregarParSopa = () => {
-  setConfigSopaLetras((prev) => ({
-    ...prev,
-    preguntas: [...prev.preguntas, ""],
-    palabras:   [...prev.palabras,   ""]
-  }));
-};
-
-const eliminarParSopa = (index) => {
-  if (configSopaLetras.palabras.length > 1) {
+  const agregarParSopa = () => {
     setConfigSopaLetras((prev) => ({
       ...prev,
-      preguntas: prev.preguntas.filter((_, i) => i !== index),
-      palabras:   prev.palabras.filter((_, i) => i !== index)
+      preguntas: [...prev.preguntas, ""],
+      palabras: [...prev.palabras, ""]
     }));
-  }
-};
-
-const actualizarPreguntaSopa = (index, valor) => {
-  setConfigSopaLetras((prev) => ({
-    ...prev,
-    preguntas: prev.preguntas.map((q, i) => (i === index ? valor : q))
-  }));
-};
-
-const actualizarRespuestaSopa = (index, valor) => {
-  // Normaliza: sin espacios internos y en mayúsculas (ajústalo si no quieres forzar mayúsculas)
-  const limpio = String(valor).toUpperCase().replace(/\s+/g, "");
-  setConfigSopaLetras(prev => ({
-    ...prev,
-    palabras: prev.palabras.map((p, i) => (i === index ? limpio : p))
-  }));
-
-};
-  // Funciones para Trivia
-  const agregarPreguntaTrivia = () => {
-    const nuevaId = Math.max(...configTrivia.preguntas.map(p => p.id)) + 1;
-    setConfigTrivia({
-      ...configTrivia,
-      preguntas: [...configTrivia.preguntas, {
-        id: nuevaId, pregunta: "", opciones: ["", "", "", ""], respuesta_correcta: 0
-      }]
-    });
   };
 
-  const eliminarPreguntaTrivia = (id) => {
-    if (configTrivia.preguntas.length > 1) {
-      setConfigTrivia({
-        ...configTrivia,
-        preguntas: configTrivia.preguntas.filter(p => p.id !== id)
-      });
+  const eliminarParSopa = (index) => {
+    if (configSopaLetras.palabras.length > 1) {
+      setConfigSopaLetras((prev) => ({
+        ...prev,
+        preguntas: prev.preguntas.filter((_, i) => i !== index),
+        palabras: prev.palabras.filter((_, i) => i !== index)
+      }));
     }
   };
 
-  const actualizarPreguntaTrivia = (id, campo, valor) => {
-    setConfigTrivia({
-      ...configTrivia,
-      preguntas: configTrivia.preguntas.map(p =>
-        p.id === id ? { ...p, [campo]: valor } : p
-      )
-    });
+  const actualizarPreguntaSopa = (index, valor) => {
+    setConfigSopaLetras((prev) => ({
+      ...prev,
+      preguntas: prev.preguntas.map((q, i) => (i === index ? valor : q))
+    }));
   };
 
-  const actualizarOpcionTrivia = (preguntaId, opcionIndex, valor) => {
-    setConfigTrivia({
-      ...configTrivia,
-      preguntas: configTrivia.preguntas.map(p =>
-        p.id === preguntaId ? {
-          ...p,
-          opciones: p.opciones.map((op, i) => i === opcionIndex ? valor : op)
-        } : p
-      )
-    });
+  const actualizarRespuestaSopa = (index, valor) => {
+    // Normaliza: sin espacios internos y en mayúsculas (ajústalo si no quieres forzar mayúsculas)
+    const limpio = String(valor).toUpperCase().replace(/\s+/g, "");
+    setConfigSopaLetras(prev => ({
+      ...prev,
+      palabras: prev.palabras.map((p, i) => (i === index ? limpio : p))
+    }));
+
   };
+
 
   // Funciones para Ahorcado
   const agregarPalabraAhorcado = () => {
@@ -503,14 +551,17 @@ const actualizarRespuestaSopa = (index, valor) => {
       case "memorama":
         configuracionFinal = configMemorama;
         break;
-      case "crucigrama":
-        configuracionFinal = configCrucigrama;
+      case "crucigrama": {
+        const { ok, error, value } = validateCrucigrama(configCrucigrama);
+        if (!ok) {
+          alert(error); // reemplaza por tu toast si tienes
+          return;
+        }
+        configuracionFinal = value; // <<--- entradas normalizadas
         break;
+      }
       case "sopa_letras":
         configuracionFinal = configSopaLetras;
-        break;
-      case "trivia":
-        configuracionFinal = configTrivia;
         break;
       case "rompecabezas":
         configuracionFinal = configRompecabezas;
@@ -520,6 +571,22 @@ const actualizarRespuestaSopa = (index, valor) => {
         break;
       default:
         configuracionFinal = {};
+    }
+
+     if (
+      tipoJuego === "rompecabezas" &&
+      !mediaFile && mediaType === "image" && mediaPreview && !mediaRemoved
+    ) {
+      configuracionFinal = {
+        ...configuracionFinal,
+        media: {
+          type: "image",
+          alt: mediaAlt || null,
+          caption: mediaCaption || null,
+          url: mediaPreview
+        },
+        imagen_url: mediaPreview // compat con renderizadores antiguos
+      };
     }
 
     // Construir el payload, incluyendo el ID si estamos en modo edición
@@ -532,7 +599,14 @@ const actualizarRespuestaSopa = (index, valor) => {
       tiempo_limite_segundos: tiempoLimite ? Number(tiempoLimite) : null,
       instrucciones,
       activo: true,
-    };
+
+      // === Igual que en ActivityQuestionsModal: campos para multipart ===
+   media_type:  tipoJuego === "rompecabezas" ? (mediaType || null) : null,
+   media_alt:   tipoJuego === "rompecabezas" ? (mediaAlt || "") : "",
+   media_caption: tipoJuego === "rompecabezas" ? (mediaCaption || "") : "",
+   media_file:  tipoJuego === "rompecabezas" ? (mediaFile || null) : null,
+   remove_media: tipoJuego === "rompecabezas" ? (mediaRemoved && !mediaFile) : false
+   };
 
     console.log("🎮 Guardando juego:", payload);
     onSubmit(payload);
@@ -609,38 +683,34 @@ const actualizarRespuestaSopa = (index, valor) => {
         return (
           <div className="game-config">
             <h4>Configuración del Crucigrama</h4>
+
             <div className="form-group">
-              <label>Palabras y pistas</label>
+              <label>Pares Pista / Respuesta</label>
               <div className="palabras-container">
-                {configCrucigrama.palabras.map((palabra, index) => (
-                  <div key={palabra.id} className="palabra-item">
+                {configCrucigrama.entradas.map((item, index) => (
+                  <div key={item.id} className="palabra-item">
                     <div className="palabra-numero">{index + 1}</div>
+
                     <input
                       type="text"
-                      placeholder="Palabra"
-                      value={palabra.palabra}
-                      onChange={(e) => actualizarPalabraCrucigrama(palabra.id, 'palabra', e.target.value)}
-                      className="palabra-input"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Pista"
-                      value={palabra.pista}
-                      onChange={(e) => actualizarPalabraCrucigrama(palabra.id, 'pista', e.target.value)}
+                      placeholder="Pista / Concepto (ej: Capital de Francia)"
+                      value={item.pista}
+                      onChange={(e) => actualizarPalabraCrucigrama(item.id, "pista", e.target.value)}
                       className="pista-input"
                     />
-                    <select
-                      value={palabra.direccion}
-                      onChange={(e) => actualizarPalabraCrucigrama(palabra.id, 'direccion', e.target.value)}
-                      className="direccion-select"
-                    >
-                      <option value="horizontal">Horizontal</option>
-                      <option value="vertical">Vertical</option>
-                    </select>
-                    {configCrucigrama.palabras.length > 1 && (
+
+                    <input
+                      type="text"
+                      placeholder="Respuesta (ej: PARIS)"
+                      value={item.respuesta}
+                      onChange={(e) => actualizarPalabraCrucigrama(item.id, "respuesta", e.target.value)}
+                      className="palabra-input"
+                    />
+
+                    {configCrucigrama.entradas.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => eliminarPalabraCrucigrama(palabra.id)}
+                        onClick={() => eliminarPalabraCrucigrama(item.id)}
                         className="btn-eliminar"
                       >
                         <Trash2 size={16} />
@@ -649,239 +719,147 @@ const actualizarRespuestaSopa = (index, valor) => {
                   </div>
                 ))}
                 <button type="button" onClick={agregarPalabraCrucigrama} className="btn-agregar">
-                  <Plus size={16} /> Agregar palabra
+                  <Plus size={16} /> Añadir entrada
                 </button>
               </div>
             </div>
+
+            {/* Opcional: bandera para tu renderer */}
+            <div className="form-row">
+              <div className="form-group">
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={!!configCrucigrama.permitirDiagonal}
+                    onChange={(e) =>
+                      setConfigCrucigrama(prev => ({ ...prev, permitirDiagonal: e.target.checked }))
+                    }
+                  />
+                  <span>Permitir diagonales (opcional)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        );
+
+
+      case "sopa_letras":
+        return (
+          <div className="game-config">
+            <h4>Configuración de Sopa de Letras</h4>
+
+            <div className="form-group">
+              <label>Pares Pregunta / Respuesta (la respuesta es la palabra oculta)</label>
+              <div className="palabras-sopa-container">
+                {configSopaLetras.palabras.map((palabra, index) => (
+                  <div key={index} className="palabra-sopa-item">
+                    <div className="palabra-numero">{index + 1}</div>
+
+                    <input
+                      type="text"
+                      placeholder="Pregunta (ej: ¿Qué componente procesa los gráficos?)"
+                      value={configSopaLetras.preguntas[index] || ""}
+                      onChange={(e) => actualizarPreguntaSopa(index, e.target.value)}
+                      className="palabra-sopa-input"
+                    />
+
+                    <input
+                      type="text"
+                      placeholder="Respuesta (ej: GPU)"
+                      value={palabra}
+                      onChange={(e) => actualizarRespuestaSopa(index, e.target.value)}
+                      className="palabra-sopa-input"
+                    />
+
+                    {configSopaLetras.palabras.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => eliminarParSopa(index)}
+                        className="btn-eliminar"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+
+                <button type="button" onClick={agregarParSopa} className="btn-agregar">
+                  <Plus size={16} /> Agregar pregunta
+                </button>
+              </div>
+            </div>
+
             <div className="form-row">
               <div className="form-group">
                 <label>Tamaño del tablero</label>
                 <div className="size-inputs">
                   <input
                     type="number"
-                    min={5}
-                    max={20}
-                    placeholder="Filas"
-                    value={configCrucigrama.tamaño_tablero.filas}
-                    onChange={(e) => setConfigCrucigrama({
-                      ...configCrucigrama,
-                      tamaño_tablero: { ...configCrucigrama.tamaño_tablero, filas: Number(e.target.value) }
-                    })}
+                    min={Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras))}
+                    max={SOPA_MAX}
+                    value={configSopaLetras.tamaño_tablero.filas}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) || 0;
+                      const required = Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras));
+                      const clamped = Math.max(required, Math.min(SOPA_MAX, val));
+                      if (clamped !== val) {
+                        setSopaWarning(`No puedes bajar de ${required} porque existe una palabra de ${required} letras.`);
+                      } else {
+                        setSopaWarning("");
+                      }
+                      setConfigSopaLetras(prev => ({
+                        ...prev,
+                        tamaño_tablero: { ...prev.tamaño_tablero, filas: clamped }
+                      }));
+                    }}
                   />
                   <span>×</span>
                   <input
                     type="number"
-                    min={5}
-                    max={20}
-                    placeholder="Columnas"
-                    value={configCrucigrama.tamaño_tablero.columnas}
-                    onChange={(e) => setConfigCrucigrama({
-                      ...configCrucigrama,
-                      tamaño_tablero: { ...configCrucigrama.tamaño_tablero, columnas: Number(e.target.value) }
-                    })}
+                    min={Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras))}
+                    max={SOPA_MAX}
+                    value={configSopaLetras.tamaño_tablero.columnas}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) || 0;
+                      const required = Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras));
+                      const clamped = Math.max(required, Math.min(SOPA_MAX, val));
+                      if (clamped !== val) {
+                        setSopaWarning(`No puedes bajar de ${required} porque existe una palabra de ${required} letras.`);
+                      } else {
+                        setSopaWarning("");
+                      }
+                      setConfigSopaLetras(prev => ({
+                        ...prev,
+                        tamaño_tablero: { ...prev.tamaño_tablero, columnas: clamped }
+                      }));
+                    }}
                   />
+                  {sopaWarning && (
+                    <div style={{
+                      marginTop: 8,
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      border: '1px solid #facc15',
+                      background: '#fef9c3',
+                      color: '#854d0e',
+                      fontSize: 12
+                    }}>
+                      {sopaWarning}
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
-          </div>
-        );
 
-      case "sopa_letras":
-  return (
-    <div className="game-config">
-      <h4>Configuración de Sopa de Letras</h4>
-
-      <div className="form-group">
-        <label>Pares Pregunta / Respuesta (la respuesta es la palabra oculta)</label>
-        <div className="palabras-sopa-container">
-          {configSopaLetras.palabras.map((palabra, index) => (
-            <div key={index} className="palabra-sopa-item">
-              <div className="palabra-numero">{index + 1}</div>
-
-              <input
-                type="text"
-                placeholder="Pregunta (ej: ¿Qué componente procesa los gráficos?)"
-                value={configSopaLetras.preguntas[index] || ""}
-                onChange={(e) => actualizarPreguntaSopa(index, e.target.value)}
-                className="palabra-sopa-input"
-              />
-
-              <input
-                type="text"
-                placeholder="Respuesta (ej: GPU)"
-                value={palabra}
-                onChange={(e) => actualizarRespuestaSopa(index, e.target.value)}
-                className="palabra-sopa-input"
-              />
-
-              {configSopaLetras.palabras.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => eliminarParSopa(index)}
-                  className="btn-eliminar"
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </div>
-          ))}
-
-          <button type="button" onClick={agregarParSopa} className="btn-agregar">
-            <Plus size={16} /> Agregar pregunta
-          </button>
-        </div>
-      </div>
-
-      <div className="form-row">
-        <div className="form-group">
-          <label>Tamaño del tablero</label>
-          <div className="size-inputs">
-            <input
-  type="number"
-  min={Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras))}
-  max={SOPA_MAX}
-  value={configSopaLetras.tamaño_tablero.filas}
-  onChange={(e) => {
-    const val = Number(e.target.value) || 0;
-    const required = Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras));
-    const clamped = Math.max(required, Math.min(SOPA_MAX, val));
-    if (clamped !== val) {
-      setSopaWarning(`No puedes bajar de ${required} porque existe una palabra de ${required} letras.`);
-    } else {
-      setSopaWarning("");
-    }
-    setConfigSopaLetras(prev => ({
-      ...prev,
-      tamaño_tablero: { ...prev.tamaño_tablero, filas: clamped }
-    }));
-  }}
-/>
-<span>×</span>
-<input
-  type="number"
-  min={Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras))}
-  max={SOPA_MAX}
-  value={configSopaLetras.tamaño_tablero.columnas}
-  onChange={(e) => {
-    const val = Number(e.target.value) || 0;
-    const required = Math.max(SOPA_BASE_MIN, longestSopaLen(configSopaLetras.palabras));
-    const clamped = Math.max(required, Math.min(SOPA_MAX, val));
-    if (clamped !== val) {
-      setSopaWarning(`No puedes bajar de ${required} porque existe una palabra de ${required} letras.`);
-    } else {
-      setSopaWarning("");
-    }
-    setConfigSopaLetras(prev => ({
-      ...prev,
-      tamaño_tablero: { ...prev.tamaño_tablero, columnas: clamped }
-    }));
-  }}
-/>
-{sopaWarning && (
-  <div style={{
-    marginTop: 8,
-    padding: '8px 12px',
-    borderRadius: 8,
-    border: '1px solid #facc15',
-    background: '#fef9c3',
-    color: '#854d0e',
-    fontSize: 12
-  }}>
-    {sopaWarning}
-  </div>
-)}
-          </div>
-        </div>
-
-        {/* Mantengo el flag por compatibilidad, pero lo dejamos desactivado */}
-        <div className="form-group">
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={false}
-              onChange={() => {}}
-              disabled
-            />
-            <span>Mostrar lista de palabras (deshabilitado)</span>
-          </label>
-        </div>
-      </div>
-    </div>
-  );
-
-
-      case "trivia":
-        return (
-          <div className="game-config">
-            <h4>Configuración de Trivia</h4>
-            <div className="form-group">
-              <label>Preguntas</label>
-              <div className="preguntas-container">
-                {configTrivia.preguntas.map((pregunta, index) => (
-                  <div key={pregunta.id} className="pregunta-item">
-                    <div className="pregunta-header">
-                      <div className="pregunta-numero">Pregunta {index + 1}</div>
-                      {configTrivia.preguntas.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => eliminarPreguntaTrivia(pregunta.id)}
-                          className="btn-eliminar"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Pregunta"
-                      value={pregunta.pregunta}
-                      onChange={(e) => actualizarPreguntaTrivia(pregunta.id, 'pregunta', e.target.value)}
-                      className="pregunta-input"
-                    />
-                    <div className="opciones-trivia">
-                      {pregunta.opciones.map((opcion, opcionIndex) => (
-                        <div key={opcionIndex} className="opcion-trivia">
-                          <input
-                            type="radio"
-                            name={`correcta_${pregunta.id}`}
-                            checked={pregunta.respuesta_correcta === opcionIndex}
-                            onChange={() => actualizarPreguntaTrivia(pregunta.id, 'respuesta_correcta', opcionIndex)}
-                          />
-                          <input
-                            type="text"
-                            placeholder={`Opción ${opcionIndex + 1}`}
-                            value={opcion}
-                            onChange={(e) => actualizarOpcionTrivia(pregunta.id, opcionIndex, e.target.value)}
-                            className="opcion-input"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <button type="button" onClick={agregarPreguntaTrivia} className="btn-agregar">
-                  <Plus size={16} /> Agregar pregunta
-                </button>
-              </div>
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label>Tiempo por pregunta (s)</label>
-                <input
-                  type="number"
-                  min={10}
-                  value={configTrivia.tiempo_por_pregunta}
-                  onChange={(e) => setConfigTrivia({ ...configTrivia, tiempo_por_pregunta: Number(e.target.value) })}
-                />
-              </div>
+              {/* Mantengo el flag por compatibilidad, pero lo dejamos desactivado */}
               <div className="form-group">
                 <label className="checkbox-label">
                   <input
                     type="checkbox"
-                    checked={configTrivia.orden_aleatorio}
-                    onChange={(e) => setConfigTrivia({ ...configTrivia, orden_aleatorio: e.target.checked })}
+                    checked={false}
+                    onChange={() => { }}
+                    disabled
                   />
-                  <span>Orden aleatorio</span>
+                  <span>Mostrar lista de palabras (deshabilitado)</span>
                 </label>
               </div>
             </div>
@@ -889,54 +867,99 @@ const actualizarRespuestaSopa = (index, valor) => {
         );
 
       case "rompecabezas":
-        return (
-          <div className="game-config">
-            <h4>Configuración del Rompecabezas</h4>
-            <div className="form-group">
-              <label>URL de la imagen</label>
-              <input
-                type="url"
-                placeholder="https://ejemplo.com/imagen.jpg"
-                value={configRompecabezas.imagen_url}
-                onChange={(e) => setConfigRompecabezas({ ...configRompecabezas, imagen_url: e.target.value })}
+  return (
+    <div className="game-config">
+      <h4>Configuración del Rompecabezas</h4>
+
+      <div className="form-group">
+        <label>Imagen del rompecabezas</label>
+
+        <div className="media-card">
+          <div className="media-row">
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => handlePickMedia(e.target.files?.[0])}
+            />
+            <button type="button" className="media-chip ghost" onClick={handleRemoveMediaClick}>
+              Quitar imagen
+            </button>
+          </div>
+
+          {mediaPreview ? (
+            <div className="media-preview">
+              <img
+                src={mediaPreview}
+                alt={mediaAlt || "Vista previa"}
+                style={{ maxWidth: "100%", borderRadius: 8, border: "1px solid #e5e7eb" }}
               />
             </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label>Número de piezas</label>
-                <select
-                  value={configRompecabezas.piezas}
-                  onChange={(e) => setConfigRompecabezas({ ...configRompecabezas, piezas: Number(e.target.value) })}
-                >
-                  <option value={9}>9 piezas (3×3)</option>
-                  <option value={16}>16 piezas (4×4)</option>
-                  <option value={25}>25 piezas (5×5)</option>
-                  <option value={36}>36 piezas (6×6)</option>
-                </select>
-              </div>
-              <div className="form-group">
-                <label>Tipo de corte</label>
-                <select
-                  value={configRompecabezas.tipo_corte}
-                  onChange={(e) => setConfigRompecabezas({ ...configRompecabezas, tipo_corte: e.target.value })}
-                >
-                  <option value="cuadrado">Cuadrado</option>
-                  <option value="irregular">Irregular</option>
-                </select>
-              </div>
-            </div>
-            <div className="form-group">
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={configRompecabezas.mostrar_imagen_referencia}
-                  onChange={(e) => setConfigRompecabezas({ ...configRompecabezas, mostrar_imagen_referencia: e.target.checked })}
-                />
-                <span>Mostrar imagen de referencia</span>
-              </label>
-            </div>
+          ) : null}
+
+          <div className="media-row two">
+            <input
+              type="text"
+              placeholder="Texto alternativo (accesibilidad)"
+              value={mediaAlt}
+              onChange={(e) => setMediaAlt(e.target.value)}
+            />
+            <input
+              type="text"
+              placeholder="Pie de imagen (opcional)"
+              value={mediaCaption}
+              onChange={(e) => setMediaCaption(e.target.value)}
+            />
           </div>
-        );
+        </div>
+
+        <p className="help-text">
+          Si no subes una nueva imagen, se conservará la existente.
+        </p>
+      </div>
+
+      <div className="form-row">
+        <div className="form-group">
+          <label>Número de piezas</label>
+          <input
+            type="number"
+            min={4}
+            step={1}
+            value={configRompecabezas.piezas}
+            onChange={(e) =>
+              setConfigRompecabezas({ ...configRompecabezas, piezas: Number(e.target.value) })
+            }
+          />
+        </div>
+
+        <div className="form-group">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={configRompecabezas.mostrar_imagen_referencia}
+              onChange={(e) =>
+                setConfigRompecabezas({ ...configRompecabezas, mostrar_imagen_referencia: e.target.checked })
+              }
+            />
+            <span>Mostrar imagen de referencia</span>
+          </label>
+        </div>
+
+        <div className="form-group">
+          <label>Tipo de corte</label>
+          <select
+            value={configRompecabezas.tipo_corte}
+            onChange={(e) =>
+              setConfigRompecabezas({ ...configRompecabezas, tipo_corte: e.target.value })
+            }
+          >
+            <option value="cuadrado">Cuadrado</option>
+            <option value="jigsaw">Jigsaw</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  );
+
 
       case "ahorcado":
         return (
@@ -1014,7 +1037,6 @@ const actualizarRespuestaSopa = (index, valor) => {
     { value: "memorama", label: "Memorama", icon: "🧠" },
     { value: "crucigrama", label: "Crucigrama", icon: "📝" },
     { value: "sopa_letras", label: "Sopa de Letras", icon: "🔤" },
-    { value: "trivia", label: "Trivia", icon: "❓" },
     { value: "rompecabezas", label: "Rompecabezas", icon: "🧩" },
     { value: "ahorcado", label: "Ahorcado", icon: "🎯" }
   ];
@@ -1273,38 +1295,15 @@ const actualizarRespuestaSopa = (index, valor) => {
             border: 1px solid #d1d5db; border-radius: 6px;
             font-size: 0.875rem;
           }
-          
-          /* Trivia específico */
-          .pregunta-item {
-            padding: 1rem; border: 1px solid #e5e7eb; border-radius: 8px;
-            background: white;
-          }
-          .pregunta-header {
-            display: flex; justify-content: space-between; align-items: center;
-            margin-bottom: 0.75rem;
-          }
-          .pregunta-numero {
-            background: #10b981; color: white;
-            padding: 0.25rem 0.75rem; border-radius: 12px;
-            font-size: 0.875rem; font-weight: 600;
-          }
-          .pregunta-input {
-            width: 100%; padding: 0.5rem;
-            border: 1px solid #d1d5db; border-radius: 6px;
-            margin-bottom: 0.75rem; font-size: 0.875rem;
-          }
-          .opciones-trivia {
-            display: flex; flex-direction: column; gap: 0.5rem;
-          }
-          .opcion-trivia {
-            display: flex; align-items: center; gap: 0.5rem;
-          }
-          .opcion-input {
-            flex: 1; padding: 0.5rem;
-            border: 1px solid #d1d5db; border-radius: 6px;
-            font-size: 0.875rem;
-          }
-          
+         
+          .media-card{border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:.75rem}
+          .media-row{display:flex;gap:.75rem;align-items:center}
+          .media-row.two{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+          .media-preview{border:1px solid #e5e7eb;border-radius:8px;padding:8px;background:#fff}
+          .media-chip{background:#eef2ff;border:1px solid #c7d2fe;padding:.5rem .75rem;border-radius:999px;font-size:.85rem;cursor:pointer}
+          .media-chip.ghost{background:#fff;border:1px dashed #d1d5db;color:#374151}
+          .help-text{font-size:.75rem;color:#6b7280;margin:0;font-style:italic}
+
           /* Controles especiales */
           .size-inputs {
             display: flex; align-items: center; gap: 0.5rem;
