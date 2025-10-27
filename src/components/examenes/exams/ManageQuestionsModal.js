@@ -3,6 +3,10 @@ import { useEffect, useState, useCallback } from "react";
 import { useFuncion } from "../../../context/FuncionContext";
 import ActivityQuestionsModal from "../../ActivityQuestionsModal";
 import CloneQuestionPicker from "./CloneQuestionPicker";
+// ⬇️ Importa el contexto (ajusta la ruta si es distinta)
+import { useCourseStructure } from "../../../context/CourseStructureContext";
+// ⬇️ Fallback opcional al Service (ajusta la ruta si es distinta)
+import CourseStructureService from "../../../services/CourseStructureService";
 
 export default function ManageQuestionsModal({ exam, onClose }) {
   const {
@@ -12,9 +16,14 @@ export default function ManageQuestionsModal({ exam, onClose }) {
     deleteExamQuestion,
     updateExamQuestion,
     createExamQuestionPool,
-    // 👇 agrega en tu FuncionContext/Service este método (ver nota más abajo)
     deleteExamRef,
   } = useFuncion();
+
+  const {
+    toAbsoluteUrl
+  } = useCourseStructure();
+
+
 
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState(null);
@@ -24,106 +33,157 @@ export default function ManageQuestionsModal({ exam, onClose }) {
 
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
   const [selectedQuestion, setSelectedQuestion] = useState(null);
-
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
+  // ===== Helpers de presentación =====
+  const pluralize = (n, s, p = s + "s") => `${n} ${n === 1 ? s : p}`;
+  const prettyFuente = (f) => {
+    switch (String(f || "").toLowerCase()) {
+      case "estructura_preguntas":
+        return "estructura";
+      case "juego_item":
+        return "juego";
+      case "banco_preguntas":
+        return "banco";
+      default:
+        return String(f || "");
+    }
+  };
+  const prettyTipoNodo = (t) => {
+    switch (String(t || "").toLowerCase()) {
+      case "nivel":
+        return "Nivel";
+      case "modulo":
+        return "Módulo";
+      case "componente":
+        return "Componente";
+      case "tarea":
+        return "Tarea";
+      default:
+        return t || "";
+    }
+  };
+  const prettyTipoPregunta = (t) => {
+    const k = String(t || "").toLowerCase();
+    switch (k) {
+      case "opcion_multiple":
+      case "multiple_choice":
+        return "Opción múltiple";
+      case "seleccion_multiple":
+      case "multiple_select":
+        return "Selección múltiple";
+      case "verdadero_falso":
+      case "vf":
+      case "true_false":
+        return "Verdadero/Falso";
+      case "respuesta_corta":
+      case "short_answer":
+        return "Respuesta corta";
+      case "emparejamiento":
+      case "matching":
+        return "Emparejamiento";
+      default:
+        return t || "—";
+    }
+  };
+
+  // Normalizador: mezcla custom + refs, usando preview ref_* cuando llega
   const normalizeQuestions = (resp) => {
-    // Compat: si el backend aún devuelve array old-style
-    if (Array.isArray(resp)) return resp.map(q => ({ ...q, __kind: 'custom' }));
+    if (Array.isArray(resp)) return resp.map((q) => ({ ...q, __kind: "custom" }));
 
     const out = [];
     const custom = Array.isArray(resp?.custom) ? resp.custom : [];
     const refs = Array.isArray(resp?.refs) ? resp.refs : [];
 
-    // ===== Helpers =====
-    const pluralize = (n, s, p = s + 's') => `${n} ${n === 1 ? s : p}`;
-    const prettyFuente = (f) => {
-      switch (String(f || '').toLowerCase()) {
-        case 'estructura_preguntas': return 'estructura';
-        case 'juego_item': return 'juego';
-        case 'banco_preguntas': return 'banco';
-        default: return String(f || '');
-      }
-    };
-    const prettyTipo = (t) => {
-      switch (String(t || '').toLowerCase()) {
-        case 'nivel': return 'Nivel';
-        case 'modulo': return 'Módulo';   // con tilde
-        case 'componente': return 'Componente';
-        case 'tarea': return 'Tarea';
-        default: return t || '';
-      }
-    };
-
-    // Tag prioritario: "(Tipo Orden)" si hay datos; si no, cae a breadcrumb/nombre/curso
     const primaryScopeTag = (r) => {
-      const t = r?.estructura_tipo ? prettyTipo(r.estructura_tipo) : null;
-      const o = (r?.orden ?? r?.estructura_orden); // acepta cualquiera si cambió el alias
+      const t = r?.estructura_tipo ? prettyTipoNodo(r.estructura_tipo) : null;
+      const o = r?.orden ?? r?.estructura_orden;
       if (t && Number.isFinite(Number(o))) return `(${t} ${o})`;
-
-      const br = r?.estructura_breadcrumb;
       const nm = r?.estructura_nombre;
-      const curso = r?.curso_nombre;
-      const fallback = br || nm || curso || '';
-      return fallback ? `(${fallback})` : '';
+      return nm ? `(${nm})` : "";
     };
 
-    // ===== custom/materializadas =====
-    for (const q of custom) out.push({ ...q, __kind: 'custom' });
+    // Custom/materializadas
+    for (const q of custom) out.push({ ...q, __kind: "custom" });
 
-    // ===== refs =====
+    // Referencias
     for (const r of refs) {
-      const isPool = r.modo === 'pool';
+      const isPool = r.modo === "pool";
+      const hasPreview = r.modo === "single" && r.ref_pregunta;
+
+      if (hasPreview) {
+        // Mostrar como pregunta real pero marcada como referencia
+        out.push({
+          id: `ref-${r.id}`,
+          ref_id: r.id,
+          __kind: "ref",
+          pregunta: r.ref_pregunta,
+          tipo_pregunta: r.ref_tipo_pregunta,
+          nivel_dificultad: r.ref_nivel_dificultad ?? "—",
+          puntos: Number.isFinite(Number(r.ref_puntos)) ? Number(r.ref_puntos) : "—",
+          // importante: dejamos fuente legible para la columna "Origen"
+          fuente: `Referenciada`,
+          orden: r.orden ?? null,
+          __raw: r,
+          __preview: {
+            opciones: r.ref_opciones,
+            respuesta_correcta: r.ref_respuesta_correcta,
+            explicacion: r.ref_explicacion,
+          },
+        });
+        continue;
+      }
+
+      // Sin preview: comportamiento anterior
       const fuenteBonita = prettyFuente(r.fuente);
       const etiquetaScope = primaryScopeTag(r);
       const cant = Number(r.cantidad || 0);
-
-      // Pool: "(Tipo Orden) N preguntas aleatorias"
-      // Single: "REF fuente#id (Tipo Orden)" (si hay)
       const preguntaTxt = isPool
-        ? `${etiquetaScope ? `${etiquetaScope} ` : ''}${pluralize(cant, 'pregunta')} aleatoria${cant === 1 ? '' : 's'}`
-        : `REF ${fuenteBonita}#${r.fuente_id}${etiquetaScope ? ` ${etiquetaScope}` : ''}`;
+        ? `${etiquetaScope ? `${etiquetaScope} ` : ""}${pluralize(cant, "pregunta")} aleatoria${cant === 1 ? "" : "s"}`
+        : `REF ${fuenteBonita}#${r.fuente_id}${etiquetaScope ? ` ${etiquetaScope}` : ""}`;
 
       out.push({
         id: `ref-${r.id}`,
         ref_id: r.id,
-        __kind: 'ref',
+        __kind: "ref",
         pregunta: preguntaTxt,
-        tipo_pregunta: isPool ? 'pool' : 'single',
-        nivel_dificultad: '—',
+        tipo_pregunta: isPool ? "pool" : "single",
+        nivel_dificultad: "—",
         puntos: isPool ? cant : '—',
-        fuente: 'referencia',
-        orden: r.ref_orden ?? r.orden ?? null, // usa ref_orden si lo envías así; si no, r.orden
+        fuente: "Referenciada",
+        orden: r.orden ?? null,
         __raw: r,
+        cantidad: isPool ? cant : null,
       });
     }
 
-    // Ordenar: primero por 'orden' si existe, luego por id
-    out.sort((a, b) => (a.orden ?? 1e9) - (b.orden ?? 1e9) || String(a.id).localeCompare(String(b.id)));
+    out.sort(
+      (a, b) => (a.orden ?? 1e9) - (b.orden ?? 1e9) || String(a.id).localeCompare(String(b.id))
+    );
 
     return out;
   };
-
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
       setErr(null);
       const resp = await fetchExamQuestions(exam.id);
-      // normaliza al array mixto (custom + refs) como antes te pasé
       const normalized = normalizeQuestions(resp);
-      console.log(resp)
       setQuestions(normalized);
-      // construir set de ids ya usados (estructura_preguntas)
+
+      // Evitar duplicados en el picker (estructura_preguntas ya usada)
       const exIds = [];
       if (Array.isArray(resp?.custom)) {
-        resp.custom.forEach(q => {
-          if (q.fuente === 'estructura_preguntas' && q.fuente_id) exIds.push(Number(q.fuente_id));
+        resp.custom.forEach((q) => {
+          if (q.fuente === "estructura_preguntas" && q.fuente_id)
+            exIds.push(Number(q.fuente_id));
         });
       }
       if (Array.isArray(resp?.refs)) {
-        resp.refs.forEach(r => {
-          if (r.modo === 'single' && r.fuente === 'estructura_preguntas' && r.fuente_id) exIds.push(Number(r.fuente_id));
+        resp.refs.forEach((r) => {
+          if (r.modo === "single" && r.fuente === "estructura_preguntas" && r.fuente_id)
+            exIds.push(Number(r.fuente_id));
         });
       }
       setExcludeIds([...new Set(exIds)]);
@@ -136,12 +196,14 @@ export default function ManageQuestionsModal({ exam, onClose }) {
     }
   }, [exam.id, fetchExamQuestions]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   // Crear o actualizar según haya selección
   const handleBuilderSubmit = async (builderPayload) => {
     const payload = {
-      pregunta: builderPayload.pregunta ?? builderPayload.nombre, // fallback por si el builder manda 'nombre'
+      pregunta: builderPayload.pregunta ?? builderPayload.nombre,
       tipo_pregunta: builderPayload.tipo_pregunta,
       opciones: builderPayload.opciones || {},
       respuesta_correcta: builderPayload.respuesta_correcta || {},
@@ -152,10 +214,8 @@ export default function ManageQuestionsModal({ exam, onClose }) {
     };
 
     if (selectedQuestion?.id) {
-      // UPDATE
       await updateExamQuestion(exam.id, selectedQuestion.id, payload);
     } else {
-      // CREATE
       await addCustomExamQuestion(exam.id, payload);
     }
 
@@ -166,40 +226,159 @@ export default function ManageQuestionsModal({ exam, onClose }) {
   };
 
   const remove = async (row) => {
-    if (row.__kind === 'custom') {
+    if (row.__kind === "custom") {
       if (!window.confirm("¿Eliminar esta pregunta del examen?")) return;
       await deleteExamQuestion(exam.id, row.id);
     } else {
       if (!window.confirm("¿Eliminar esta referencia del examen?")) return;
-      // requiere deleteExamRef en tu service/context
       await deleteExamRef(exam.id, row.ref_id);
     }
     await load();
   };
 
-  // Abrir builder en modo edición (precarga la pregunta)
+  // Abrir builder en modo edición (solo custom)
   const onEdit = (q) => {
-    if (q.__kind !== 'custom') return; // no se edita referencias
+    if (q.__kind !== "custom") return;
     setSelectedQuestion({ ...q, nombre: q.pregunta });
     setIsBuilderOpen(true);
   };
 
-  // Clonación por selección múltiple desde el picker
+  const renderOptionPreview = (q) => {
+    const opciones = q.__preview?.opciones ?? q.opciones;
+    const rcRaw = q.__preview?.respuesta_correcta ?? q.respuesta_correcta;
+    const tipo = String(q.tipo_pregunta || "").toLowerCase();
+
+    // Muestra imagen si existe opciones.media.url (y la hace absoluta)
+    const mediaUrlRaw =
+      opciones?.media?.url ||
+      opciones?.media?.URL ||
+      opciones?.media?.src ||
+      null;
+    const mediaSrc = mediaUrlRaw ? toAbsoluteUrl(mediaUrlRaw) : null;
+    const mediaBlock = mediaSrc ? (
+      <div style={{ marginTop: 6 }}>
+        <img
+          src={mediaSrc}
+          alt={opciones?.media?.alt || "media"}
+          style={{ maxWidth: 260, borderRadius: 8, display: "block" }}
+        />
+      </div>
+    ) : null;
+
+    // Normaliza respuesta_correcta a array de posibilidades
+    const normalizeRC = (raw) => {
+      if (raw == null) return [];
+      if (Array.isArray(raw)) return raw;
+      if (typeof raw === "object") {
+        // variantes comunes
+        if (Array.isArray(raw.indices)) return raw.indices;
+        if (Array.isArray(raw.ids)) return raw.ids;
+        if (Array.isArray(raw.correctas)) return raw.correctas;
+        if (Array.isArray(raw.respuestas)) return raw.respuestas;
+        const cand = [];
+        if ("respuesta" in raw) cand.push(raw.respuesta);
+        if ("valor" in raw) cand.push(raw.valor);
+        if ("value" in raw) cand.push(raw.value);
+        if ("id" in raw) cand.push(raw.id);
+        return cand.length ? cand : [raw];
+      }
+      return [raw];
+    };
+
+    const rcVals = normalizeRC(rcRaw);
+
+    // Respuesta corta: mostrar respuesta, y el media si existe
+    if (tipo === "respuesta_corta" || tipo === "short_answer") {
+      const expected = rcVals?.[0] ?? "";
+      return (
+        <>
+          {mediaBlock}
+          {expected ? (
+            <div style={{ marginTop: 6, fontSize: 12, color: "#374151" }}>
+              <strong>Respuesta esperada:</strong> {String(expected)}
+            </div>
+          ) : null}
+        </>
+      );
+    }
+
+    // VF sin opciones: genera Verdadero/Falso
+    if ((!opciones || (Array.isArray(opciones) && opciones.length === 0)) &&
+      (tipo === "verdadero_falso" || tipo === "vf" || tipo === "true_false")) {
+      const items = ["Verdadero", "Falso"];
+      const truthy = ["v", "verdadero", "true", true, 1, "1"];
+      const isTrue = rcVals.some((v) =>
+        truthy.includes(typeof v === "string" ? v.toLowerCase() : v)
+      );
+      return (
+        <>
+          {mediaBlock}
+          <ul style={{ margin: "6px 0 0 16px", fontSize: 12, color: "#374151" }}>
+            {items.map((label, idx) => {
+              const ok = isTrue ? idx === 0 : idx === 1;
+              return (
+                <li key={idx} style={{ fontWeight: ok ? 700 : 400, textDecoration: ok ? "underline" : "none" }}>
+                  {label} {ok ? "✅" : ""}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      );
+    }
+
+    // Si no hay opciones, nada más que mostrar (media si existía)
+    if (!opciones) return mediaBlock;
+
+    // Normaliza opciones a array
+    let items = [];
+    if (Array.isArray(opciones)) items = opciones;
+    else if (Array.isArray(opciones?.opciones)) items = opciones.opciones;
+    else if (opciones && typeof opciones === "object") items = Object.values(opciones);
+
+    if (!Array.isArray(items) || items.length === 0) return mediaBlock;
+
+    const isCorrect = (opt, idx) => {
+      if (opt && typeof opt === "object" && "correcta" in opt) return !!opt.correcta;
+      const id = opt?.id ?? idx;
+      const texto = typeof opt === "string" ? opt : (opt?.texto ?? opt?.label ?? String(opt));
+      return rcVals.some((v) => v === id || v === idx || v === texto || v === opt?.id);
+    };
+
+    return (
+      <>
+        {mediaBlock}
+        <ul style={{ margin: "6px 0 0 16px", fontSize: 12, color: "#374151" }}>
+          {items.map((opt, idx) => {
+            const label = typeof opt === "string" ? opt : (opt?.texto ?? opt?.label ?? JSON.stringify(opt));
+            const ok = isCorrect(opt, idx);
+            return (
+              <li key={idx} style={{ fontWeight: ok ? 700 : 400, textDecoration: ok ? "underline" : "none" }}>
+                {label} {ok ? "✅" : ""}
+              </li>
+            );
+          })}
+        </ul>
+      </>
+    );
+  };
+
+
   const handlePickerConfirm = async (payload) => {
     try {
-      if (payload?.mode === 'pool') {
-        // pásalo tal cual; el service ya normaliza
+      if (payload?.mode === "pool") {
         await createExamQuestionPool(exam.id, payload);
       } else {
         const { fuente, ids } = payload;
-        await Promise.all(ids.map((id) =>
-          cloneExamQuestion(exam.id, {
-            fuente,
-            fuente_id: id,
-            // si tu backend lo requiere para banco en clonación individual, deja esta línea:
-            ...(fuente === 'banco_preguntas' && payload.bank_id ? { bank_id: payload.bank_id } : {})
-          })
-        ));
+        await Promise.all(
+          ids.map((id) =>
+            cloneExamQuestion(exam.id, {
+              fuente,
+              fuente_id: id,
+              ...(fuente === "banco_preguntas" && payload.bank_id ? { bank_id: payload.bank_id } : {}),
+            })
+          )
+        );
       }
       await load();
       setIsPickerOpen(false);
@@ -245,27 +424,39 @@ export default function ManageQuestionsModal({ exam, onClose }) {
                   </tr>
                 </thead>
                 <tbody>
+                  {console.log(questions)}
                   {questions.map((q) => (
                     <tr key={q.id} style={{ borderBottom: "1px solid #f1f3f4" }}>
                       <td style={{ padding: 10, maxWidth: 520 }}>
                         <div style={{ fontWeight: 600, color: "#2c3e50" }}>{q.pregunta}</div>
-                        {q.explicacion && (
-                          <div style={{ color: "#6c757d", fontSize: 12, marginTop: 4 }}>
-                            {q.explicacion}
+
+                        {(q.__preview || q.opciones) && renderOptionPreview(q)}
+
+                        {(q.__preview?.explicacion || q.explicacion) && (
+                          <div style={{ color: "#6c757d", fontSize: 12, marginTop: 6 }}>
+                            {q.__preview?.explicacion || q.explicacion}
                           </div>
                         )}
                       </td>
                       <td style={{ padding: 10, textAlign: "center" }}>
-                        {q.tipo_pregunta === "pool" ? "Aleatorias" : q.tipo_pregunta}
+                        {q.tipo_pregunta === "pool" ? "Aleatorias" : prettyTipoPregunta(q.tipo_pregunta)}
                       </td>
-                      <td style={{ padding: 10, textAlign: "center" }}>{q.nivel_dificultad}</td>
-                      <td style={{ padding: 10, textAlign: "center" }}>{q.puntos}</td>
+                      <td style={{ padding: 10, textAlign: "center" }}> {String(q.tipo_pregunta).toLowerCase() !== "pool"
+                        ? (q.nivel_dificultad)
+                        : ""}</td>
                       <td style={{ padding: 10, textAlign: "center" }}>
-                        {q.__kind === 'custom' ? (q.fuente || "custom") : "Referencia"}
+                        {String(q.tipo_pregunta).toLowerCase() === "pool"
+                          ? (q.cantidad ?? q.__raw?.cantidad ?? "")
+                          : ""}
+                      </td>
+                      <td style={{ padding: 10, textAlign: "center" }}>
+                        {q.__kind === "custom"
+                          ? (q.fuente || "custom")
+                          : (q.fuente || "Referencia")}
                       </td>
                       <td style={{ padding: 10, textAlign: "center" }}>
                         <div style={{ display: "inline-flex", gap: 8 }}>
-                          {q.__kind === 'custom' ? (
+                          {q.__kind === "custom" ? (
                             <>
                               <button
                                 onClick={() => onEdit(q)}
@@ -350,13 +541,13 @@ export default function ManageQuestionsModal({ exam, onClose }) {
         onSubmit={handleBuilderSubmit}
         onSwitchToAI={() => alert("Luego integramos IA aquí 😄")}
       />
-      {console.log(exam)}
+
       {/* Picker modal */}
       <CloneQuestionPicker
         isOpen={isPickerOpen}
         onClose={() => setIsPickerOpen(false)}
         onConfirm={handlePickerConfirm}
-        excludeIds={excludeIds}   // ⬅️ NUEVO: oculta duplicadas
+        excludeIds={excludeIds}
         examId={exam.id}
         cursoId={exam.curso_id}
         cursoTipo={exam.curso_tipo}
