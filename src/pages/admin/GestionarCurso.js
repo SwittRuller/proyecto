@@ -178,7 +178,7 @@ function InspectorPanel({
               </button>
             </div>
           )}
-
+          {console.log(selectedItem)}
           <h2 className="inspector-title">{selectedItem.nombre}</h2>
           <div className="inspector-subtitle">
             <span className={`badge badge-type badge-${selectedItem.tipo}`}>{selectedItem.tipo.toUpperCase()}</span>
@@ -188,6 +188,9 @@ function InspectorPanel({
             {selectedItem.duracion_estimada && <span className="meta-chip">⏱️ {selectedItem.duracion_estimada}</span>}
             <span className="meta-chip">ID: {selectedItem.id}</span>
             {course?.codigo_curso && <span className="meta-chip">Curso: {course.codigo_curso}</span>}
+            {selectedItem.tipo === "tarea" && (
+              <span className="meta-chip">🪙 {Number(selectedItem.utmcoins_recompensa ?? 20)} UTMCoins</span>
+            )}
           </div>
         </div>
         <div className="inspector-actions">

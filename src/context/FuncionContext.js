@@ -727,9 +727,6 @@ export const FuncionProvider = ({ children }) => {
     }
   }, [getStudentUTMCoins]);
 
-  // Alias con nombre "usual" en camelCase para los componentes:
-  const refreshUtmCoins = refreshUTMCoins;
-
   // Obtener historial de UTMCoins
   const getUTMCoinsHistory = async (page = 1, limit = 10) => {
     return await funcionService.getUTMCoinsHistory(page, limit);
@@ -1336,7 +1333,6 @@ export const FuncionProvider = ({ children }) => {
       // Funciones de gamificación
       getStudentUTMCoins,
       refreshUTMCoins,
-      refreshUtmCoins, // alias para quienes lo consumen así
       getUTMCoinsHistory,
       getStudentStreak,
       registerDailyConnection,

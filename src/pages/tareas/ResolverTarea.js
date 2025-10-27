@@ -2,61 +2,49 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, useLocation, useOutletContext } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
-import { ArrowLeft, Target, CheckCircle, RotateCcw, ChevronRight } from "lucide-react";
+import { ArrowLeft, Target, CheckCircle, ChevronRight } from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import JuegoRenderer from "./renderers/JuegoRenderer";
 
-// NUEVO: Componente de recompensa con animación
-function RewardAnimation({ coins, onComplete }) {
-  const [visible, setVisible] = React.useState(true);
+/* ===================== Overlay de recompensa con CTA ===================== */
+function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) {
   const [particles, setParticles] = React.useState([]);
 
   React.useEffect(() => {
-    // Generar partículas
     const parts = Array.from({ length: 20 }, (_, i) => ({
       id: i,
-      x: Math.random() * 100 - 50,
-      y: Math.random() * -100 - 50,
+      x: Math.random() * 120 - 60,
+      y: Math.random() * -140 - 60,
       delay: Math.random() * 0.3,
       duration: 0.8 + Math.random() * 0.4,
     }));
     setParticles(parts);
-
-    // Auto-cerrar después de 3.5s
-    const timer = setTimeout(() => {
-      setVisible(false);
-      setTimeout(onComplete, 300);
-    }, 3500);
-
-    return () => clearTimeout(timer);
-  }, [onComplete]);
-
-  if (!visible) return null;
+  }, []);
 
   return (
-    <div className="reward-overlay">
+    <div className="reward-overlay" role="dialog" aria-modal="true" aria-label="Recompensa de la tarea">
       <div className="reward-container">
-        {/* Partículas de fondo */}
-        <div className="reward-particles">
-          {particles.map(p => (
+        {/* Partículas */}
+        <div className="reward-particles" aria-hidden>
+          {particles.map((p) => (
             <div
               key={p.id}
               className="reward-particle"
               style={{
-                '--x': `${p.x}px`,
-                '--y': `${p.y}px`,
+                "--x": `${p.x}px`,
+                "--y": `${p.y}px`,
                 animationDelay: `${p.delay}s`,
-                animationDuration: `${p.duration}s`
+                animationDuration: `${p.duration}s`,
               }}
             />
           ))}
         </div>
 
-        {/* Contenido principal */}
+        {/* Contenido */}
         <div className="reward-content">
-          {/* Icono de moneda animado */}
-          <div className="reward-coin-wrapper">
+          {/* Moneda */}
+          <div className="reward-coin-wrapper" aria-hidden>
             <svg className="reward-coin" viewBox="0 0 100 100" width="120" height="120">
               <defs>
                 <linearGradient id="coinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -65,38 +53,71 @@ function RewardAnimation({ coins, onComplete }) {
                   <stop offset="100%" stopColor="#ffa500" />
                 </linearGradient>
                 <filter id="coinGlow">
-                  <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+                  <feGaussianBlur stdDeviation="4" result="coloredBlur" />
                   <feMerge>
-                    <feMergeNode in="coloredBlur"/>
-                    <feMergeNode in="SourceGraphic"/>
+                    <feMergeNode in="coloredBlur" />
+                    <feMergeNode in="SourceGraphic" />
                   </feMerge>
                 </filter>
               </defs>
-              <circle cx="50" cy="50" r="45" fill="url(#coinGrad)" filter="url(#coinGlow)"/>
-              <circle cx="50" cy="50" r="38" fill="none" stroke="#ffa500" strokeWidth="2" opacity="0.6"/>
-              <text x="50" y="50" textAnchor="middle" dominantBaseline="central" 
-                    fontSize="32" fontWeight="bold" fill="#8b4513">
+              <circle cx="50" cy="50" r="45" fill="url(#coinGrad)" filter="url(#coinGlow)" />
+              <circle cx="50" cy="50" r="38" fill="none" stroke="#ffa500" strokeWidth="2" opacity="0.6" />
+              <text
+                x="50"
+                y="50"
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize="32"
+                fontWeight="bold"
+                fill="#8b4513"
+              >
                 ₡
               </text>
             </svg>
             <div className="reward-coin-shine" />
           </div>
 
-          {/* Texto de recompensa */}
+          {/* Texto */}
           <h2 className="reward-title">¡Tarea Completada!</h2>
           <div className="reward-amount">
             <span className="reward-plus">+</span>
             <span className="reward-value">{coins}</span>
             <span className="reward-label">UTMCoins</span>
           </div>
-          <p className="reward-message">¡Sigue así, lo estás haciendo genial! 🎉</p>
+          <p className="reward-message">
+            {coins > 0 ? "¡Sigue así, lo estás haciendo genial! 🎉" : "Ya habías reclamado las monedas de esta tarea."}
+          </p>
+
+          {/* Botones */}
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 16, flexWrap: "wrap" }}>
+            <button onClick={onBack} className="rt-btn rt-btn-light">
+              Volver al Componente
+            </button>
+            {hasNext && (
+              <button onClick={onNext} className="rt-btn rt-btn-primary">
+                Siguiente tarea <ChevronRight size={16} />
+              </button>
+            )}
+          </div>
+
+          {/* Cerrar opcional */}
+          {onClose && (
+            <button
+              onClick={onClose}
+              aria-label="Cerrar"
+              className="rt-btn rt-btn-ghost"
+              style={{ position: "absolute", top: 10, right: 10 }}
+            >
+              ×
+            </button>
+          )}
         </div>
 
-        {/* Anillos de expansión */}
-        <div className="reward-rings">
-          <div className="reward-ring" style={{ animationDelay: '0s' }} />
-          <div className="reward-ring" style={{ animationDelay: '0.3s' }} />
-          <div className="reward-ring" style={{ animationDelay: '0.6s' }} />
+        {/* Anillos */}
+        <div className="reward-rings" aria-hidden>
+          <div className="reward-ring" style={{ animationDelay: "0s" }} />
+          <div className="reward-ring" style={{ animationDelay: "0.3s" }} />
+          <div className="reward-ring" style={{ animationDelay: "0.6s" }} />
         </div>
       </div>
     </div>
@@ -113,8 +134,8 @@ export default function ResolverTarea() {
     fetchCourses,
     getCourseStructureStudent,
     isElementCompleted,
-    reportTaskCompletion, // reutilizado para enviar {curso_id, tarea_id, answers}
-    getTaskSubmission, // debe devolver {curso_id, tarea_id, answers: [{actividad_id, expected, respuesta, tipo_pregunta, puntos, explicacion}]}
+    reportTaskCompletion, // {curso_id, tarea_id, answers}
+    getTaskSubmission, // {curso_id, tarea_id, answers:[...]}
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
@@ -123,20 +144,20 @@ export default function ResolverTarea() {
   const [componentId, setComponentId] = useState(location.state?.componentId ?? null);
   const [nextTask, setNextTask] = useState(null);
 
-  // Estado
-  // results[actividadId] = { correct, attempts, answer, expected, meta:{tipo_pregunta, puntos, explicacion} }
+  // Estado actividades
   const [activities, setActivities] = useState([]);
   const [queue, setQueue] = useState([]);
   const [results, setResults] = useState({});
 
-  // Control efectos/envío
+  // Control envío/completado
   const hasLoadedRef = useRef(false);
   const sentCompletionRef = useRef(false);
   const [startedAt] = useState(() => new Date());
   const [sending, setSending] = useState(false);
-  // Estado para la animación de recompensa
-const [showReward, setShowReward] = useState(false);
-const [coinsEarned, setCoinsEarned] = useState(0);
+
+  // Recompensa
+  const [showReward, setShowReward] = useState(false);
+  const [coinsEarned, setCoinsEarned] = useState(0);
 
   // Modo navegación
   const navMode = location.state?.mode; // "start" | "review"
@@ -156,7 +177,7 @@ const [coinsEarned, setCoinsEarned] = useState(0);
   const toArray = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
   const isPlainObject = (x) => x != null && typeof x === "object" && !Array.isArray(x);
 
-  // Normaliza la respuesta por tipo (para el payload)
+  // Normaliza por tipo (para payload)
   const normalizeAnswerByType = (tipo, raw) => {
     const t = (tipo || "").toLowerCase();
     switch (t) {
@@ -180,16 +201,12 @@ const [coinsEarned, setCoinsEarned] = useState(0);
     }
   };
 
-  // Compara cliente (para feedback) – ignora orden en multi selección
+  // Comparador
   const compareByType = (tipo_pregunta, expected, respuesta) => {
     const t = (tipo_pregunta || "").toLowerCase();
 
     if (t === "seleccion_multiple" || t === "multi_seleccion") {
-      const exp = Array.isArray(expected?.correctas)
-        ? expected.correctas
-        : Array.isArray(expected)
-        ? expected
-        : [];
+      const exp = Array.isArray(expected?.correctas) ? expected.correctas : Array.isArray(expected) ? expected : [];
       const res = Array.isArray(respuesta) ? respuesta : respuesta == null ? [] : [respuesta];
       const toKey = (v) => (Number.isNaN(Number(v)) ? String(v) : Number(v));
       const A = [...new Set(exp.map(toKey))].sort();
@@ -233,12 +250,11 @@ const [coinsEarned, setCoinsEarned] = useState(0);
       return opts.includes(norm(respuesta));
     }
 
-    // Fallback igualdad simple
     if (expected == null || expected === "") return null;
     return norm(respuesta) === norm(expected);
   };
 
-  // Construye el payload final a enviar
+  // Payload
   const buildSubmissionPayload = (cursoId, tareaIdNum, acts, resMap) => {
     const answers = acts.map((a) => {
       const r = resMap[a.id] || {};
@@ -246,7 +262,8 @@ const [coinsEarned, setCoinsEarned] = useState(0);
       const rawAnswer = r?.answer ?? null;
       const respuesta = normalizeAnswerByType(tipo, rawAnswer);
       const rawId = a.estructura_pregunta_id ?? a.id;
-      const actividad_id = typeof rawId === "number" ? rawId : Number.isFinite(Number(rawId)) ? Number(rawId) : String(rawId);
+      const actividad_id =
+        typeof rawId === "number" ? rawId : Number.isFinite(Number(rawId)) ? Number(rawId) : String(rawId);
 
       return {
         actividad_id,
@@ -324,21 +341,20 @@ const [coinsEarned, setCoinsEarned] = useState(0);
   const correctCount = useMemo(() => Object.values(results).filter((r) => r.correct).length, [results]);
   const done = total > 0 && correctCount === total;
 
-  const questionCount = useMemo(() => activities.filter((a) => a.tipo_actividad === "pregunta").length, [activities]);
+  const questionCount = useMemo(
+    () => activities.filter((a) => a.tipo_actividad === "pregunta").length,
+    [activities]
+  );
   const gameCount = useMemo(() => activities.filter((a) => a.tipo_actividad === "juego").length, [activities]);
-  const pendingCount = total - correctCount;
   const pct = total ? Math.round((correctCount / total) * 100) : 0;
 
-  /* ====================== envío (solo modo start) ====================== */
+  /* ====================== envío al completar (sin fallback local) ====================== */
   const sendTaskCompletion = useCallback(async () => {
     if (!curso || !tarea || !reportTaskCompletion) return;
 
     const finishedAt = new Date();
-
-    // 👉 Payload nuevo: {curso_id, tarea_id, answers:[...]}
     const answersPayload = buildSubmissionPayload(curso.id, tarea.id, activities, results);
 
-    // Metadata opcional
     const metaWrap = {
       ...answersPayload,
       started_at: startedAt.toISOString(),
@@ -346,12 +362,12 @@ const [coinsEarned, setCoinsEarned] = useState(0);
       meta: { from: "ResolverTarea.jsx", user_agent: navigator?.userAgent ?? "" },
     };
 
-    const r = await reportTaskCompletion(metaWrap);
+    const r = await reportTaskCompletion(metaWrap); // debe ser 2xx si el backend confirma
     sentCompletionRef.current = true;
     return r;
   }, [curso, tarea, activities, results, reportTaskCompletion, startedAt]);
 
-  // Normaliza distintas formas de "opciones" que puede traer cada actividad
+  // Normaliza opciones
   const extractOptions = (a) => {
     let op = a?.opciones;
     if (typeof op === "string") {
@@ -379,11 +395,9 @@ const [coinsEarned, setCoinsEarned] = useState(0);
     return map;
   };
 
-  // Convierte expected/respuesta a texto legible usando las opciones de la actividad
   const toDisplay = (tipo, value, a) => {
     const t = (tipo || "").toLowerCase();
     const map = optionTextMap(a);
-
     const join = (arr) => arr.filter(Boolean).join(", ");
 
     if (t === "verdadero_falso") {
@@ -423,32 +437,89 @@ const [coinsEarned, setCoinsEarned] = useState(0);
       return String(value ?? "—");
     }
 
-    // Fallback
     return String(value ?? "—");
   };
 
- 
-  // Envía al completar todo (modo start)
-useEffect(() => {
-  if (!done || isReview) return;
-  if (sentCompletionRef.current) return;
-  if (!curso || !tarea) return;
-  
-  (async () => {
-    try {
-      setSending(true);
-      const result = await sendTaskCompletion();
-      
-      // 🎉 Capturar UTMCoins ganadas
-      if (result?.utmcoins_ganadas > 0 && result?.primera_vez) {
-        setCoinsEarned(result.utmcoins_ganadas);
-        setShowReward(true);
+  // Envía al completar y re-consulta submission para dejarla “resuelta”
+  useEffect(() => {
+    if (!done || isReview) return;
+    if (sentCompletionRef.current) return;
+    if (!curso || !tarea) return;
+
+    (async () => {
+      try {
+        setSending(true);
+
+        // 1) Reportar
+        const result = await sendTaskCompletion();
+
+        // 2) Re-consultar submission para poblar revisión y marcarla resuelta (sin local)
+        if (getTaskSubmission) {
+          try {
+            const submission = await getTaskSubmission(curso.id, Number(tareaId));
+            if (Array.isArray(submission?.answers) && submission.answers.length) {
+              const map = {};
+              activities.forEach((a) => {
+                const s =
+                  submission.answers.find(
+                    (x) => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
+                  ) || {};
+
+                const tipo = s.tipo_pregunta ?? a.tipo_pregunta;
+                const expected = s.expected ?? a.expected ?? null;
+                const respuesta = s.respuesta ?? a.respuesta ?? null;
+
+                const expectedText = toDisplay(tipo, expected, a);
+                const answerText = toDisplay(tipo, respuesta, a);
+
+                const correct = compareByType(tipo, expected, respuesta);
+
+                map[a.id] = {
+                  correct: !!correct,
+                  attempts: 1,
+                  answer: respuesta,
+                  answerText,
+                  expected,
+                  expectedText,
+                  meta: {
+                    tipo_pregunta: tipo,
+                    puntos: s.puntos ?? a.puntos ?? 1,
+                    explicacion: s.explicacion ?? a.explicacion ?? "",
+                  },
+                };
+              });
+
+              setResults(map);
+              setQueue([]); // ya no hay pendientes
+            }
+          } catch (e) {
+            console.warn("No se pudo actualizar la revisión con getTaskSubmission:", e);
+          }
+        }
+
+        // 3) Mostrar animación solo si backend reportó monedas y (si aplica) primera_vez
+        const coins =
+          (typeof result?.utmcoins_ganadas === "number" && result.utmcoins_ganadas) ||
+          (typeof result?.coins === "number" && result.coins) ||
+          (typeof result?.utmcoins === "number" && result.utmcoins) ||
+          0;
+
+        const firstTime =
+          typeof result?.primera_vez === "boolean"
+            ? result.primera_vez
+            : (typeof result?.first_time === "boolean" ? result.first_time : true);
+
+        if (coins > 0 && firstTime) {
+          setCoinsEarned(coins);
+          setShowReward(true);
+        }
+      } catch (e) {
+        console.error("Error al reportar finalización:", e);
+      } finally {
+        setSending(false);
       }
-    } finally {
-      setSending(false);
-    }
-  })();
-}, [done, curso, tarea, sendTaskCompletion, isReview]);
+    })();
+  }, [done, isReview, curso, tarea, sendTaskCompletion, getTaskSubmission, activities, tareaId]);
 
   /* ============================ carga inicial ============================ */
   useEffect(() => {
@@ -513,7 +584,6 @@ useEffect(() => {
                 const expected = s.expected ?? a.expected ?? null;
                 const respuesta = s.respuesta ?? a.respuesta ?? null;
 
-                // Texto legible
                 const expectedText = toDisplay(tipo, expected, a);
                 const answerText = toDisplay(tipo, respuesta, a);
 
@@ -522,10 +592,10 @@ useEffect(() => {
                 map[a.id] = {
                   correct: !!correct,
                   attempts: 1,
-                  answer: respuesta, // crudo
-                  answerText, // humano
-                  expected, // crudo
-                  expectedText, // humano
+                  answer: respuesta,
+                  answerText,
+                  expected,
+                  expectedText,
                   meta: {
                     tipo_pregunta: tipo,
                     puntos: s.puntos ?? a.puntos ?? 1,
@@ -535,7 +605,7 @@ useEffect(() => {
               });
 
               setResults(map);
-              setQueue([]); // en review no hay cola
+              setQueue([]); // review
               setLoading(false);
               return;
             }
@@ -569,14 +639,12 @@ useEffect(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codigoCurso, tareaId, isReview]);
 
-  /* ===================== Footer: ocultar/mostrar según altura ===================== */
-  // 1) Mientras carga => oculto
+  /* ===================== Footer: mostrar/ocultar ===================== */
   useEffect(() => {
     if (!setFooterVisible) return;
     if (loading) setFooterVisible(false);
   }, [loading, setFooterVisible]);
 
-  // 2) Al terminar, mostrar SOLO si hay scroll
   useEffect(() => {
     if (!setFooterVisible) return;
     if (loading) return;
@@ -589,28 +657,23 @@ useEffect(() => {
       setFooterVisible(docH > winH + 1);
     };
 
-    // inicial
     const raf = requestAnimationFrame(() => setTimeout(assess, 0));
     assess();
 
-    // resize
     window.addEventListener("resize", assess);
 
-    // ResizeObserver
     let ro;
     if ("ResizeObserver" in window) {
       ro = new ResizeObserver(assess);
       ro.observe(container);
     }
 
-    // imágenes
     const imgs = Array.from(document.images);
     const onImgLoad = () => assess();
     imgs.forEach((img) => {
       if (!img.complete) img.addEventListener("load", onImgLoad);
     });
 
-    // Mutations (contenido dinámico)
     let mo;
     if ("MutationObserver" in window) {
       mo = new MutationObserver(assess);
@@ -626,14 +689,12 @@ useEffect(() => {
     };
   }, [loading, activities.length, queue.length, results, sending, isReview, setFooterVisible]);
 
-  // 3) Al desmontar, deja el footer visible
   useEffect(() => () => { setFooterVisible?.(true); }, [setFooterVisible]);
 
   /* ============================== interacción ============================== */
   const currentIndex = queue[0] ?? null;
   const currentActivity = currentIndex != null ? activities[currentIndex] : null;
 
-  // Avanzar/saltar (mueve cabeza al final y limpia pista)
   const goNext = useCallback(() => {
     setQueue((prev) => {
       if (prev.length === 0) return prev;
@@ -643,7 +704,6 @@ useEffect(() => {
   }, []);
   const skipQuestion = goNext;
 
-  // onResult(true|false) o onResult({correct, answer, meta})
   const handleResult = useCallback(
     (res) => {
       if (isReview) return;
@@ -665,7 +725,6 @@ useEffect(() => {
       }));
 
       if (isCorrect) {
-        // correcto -> quitar de la cola
         setQueue((prevQueue) => {
           if (prevQueue.length === 0) return prevQueue;
           const [head, ...rest] = prevQueue;
@@ -699,11 +758,10 @@ useEffect(() => {
     if (componentId) navigate(`/curso/${codigoCurso}/tarea/${componentId}`, { replace: true });
     else navigate(-1);
   }, [navigate, codigoCurso, componentId, done, curso, tarea, sendTaskCompletion, isReview]);
-  
-  // Función handleReview para refrescar la página en modo revisión
-const handleReview = () => {
-  navigate(location.pathname, { state: { mode: "review" } });
-};
+
+  const handleReview = () => {
+    navigate(location.pathname, { state: { mode: "review" } });
+  };
 
   const handleGoNextTask = useCallback(async () => {
     if (isReview || !nextTask) return;
@@ -719,6 +777,7 @@ const handleReview = () => {
     window.location.assign(targetUrl);
   }, [isReview, nextTask, done, curso, tarea, sendTaskCompletion, codigoCurso]);
 
+  /* ============================== Render ============================== */
   if (loading) return <LoadingSpinner message="Cargando tarea…" />;
 
   if (!curso || !tarea) {
@@ -770,7 +829,7 @@ const handleReview = () => {
               <div className="rt-progress-stripes" />
             </div>
 
-            {/* Dots estado por actividad */}
+            {/* Dots */}
             <div className="rt-dots">
               {activities.map((a, i) => {
                 const r = results[a.id] || { correct: false };
@@ -786,7 +845,7 @@ const handleReview = () => {
             </div>
           </div>
 
-          {/* Contadores y “Siguiente tarea” */}
+          {/* KPIs y Siguiente */}
           <div className="rt-grid-2">
             <div className="rt-kpi rt-kpi-blue">
               <div className="rt-kpi-label">Preguntas</div>
@@ -805,7 +864,7 @@ const handleReview = () => {
           </div>
         </aside>
 
-        {/* Contenido derecho */}
+        {/* Contenido */}
         <main className="rt-main">
           {!isReview ? (
             done ? (
@@ -820,16 +879,10 @@ const handleReview = () => {
                   <button onClick={() => handleReview()} className="rt-btn rt-btn-primary">
                     Revisar
                   </button>
-
                 </div>
               </div>
             ) : currentActivity ? (
-              <ActivityRunner
-                key={currentActivity.id}
-                activity={currentActivity}
-                onResult={handleResult}
-                onSkip={skipQuestion}
-              />
+              <ActivityRunner key={currentActivity.id} activity={currentActivity} onResult={handleResult} onSkip={skipQuestion} />
             ) : (
               <div className="rt-center rt-dim">Cargando actividad…</div>
             )
@@ -838,18 +891,22 @@ const handleReview = () => {
           )}
         </main>
       </div>
-      {/* 🎊 Animación de recompensa */}
+
+      {/* Overlay de recompensa con CTAs */}
       {showReward && (
-        <RewardAnimation 
-          coins={coinsEarned} 
-          onComplete={() => setShowReward(false)} 
+        <RewardOverlay
+          coins={coinsEarned}
+          onBack={handleBackToComponent}
+          onNext={handleGoNextTask}
+          hasNext={!!nextTask && !isReview}
+          onClose={() => setShowReward(false)}
         />
       )}
     </div>
   );
 }
 
-// ÚNICA definición de ActivityRunner (sin cambios funcionales)
+/* ================= Renderers puente ================= */
 function ActivityRunner({ activity, onResult, onSkip }) {
   const isGame = activity?.tipo_actividad === "juego";
   const isQuestion = activity?.tipo_actividad === "pregunta";
@@ -862,15 +919,18 @@ function ActivityRunner({ activity, onResult, onSkip }) {
     return <PreguntaRenderer question={activity} onResult={onResult} onSkip={onSkip} />;
   }
 
-  // Fallback
   return (
     <div className="rt-fallback">
       <div className="rt-eyebrow">Actividad</div>
       <h3 className="rt-title-sm">{activity?.nombre || "Actividad"}</h3>
       <p className="rt-desc">Renderer pendiente de implementar.</p>
       <div className="rt-buttons">
-        <button onClick={() => onResult(true)} className="rt-btn rt-btn-success">Marcar Correcto</button>
-        <button onClick={() => onResult(false)} className="rt-btn rt-btn-light">Marcar Incorrecto</button>
+        <button onClick={() => onResult(true)} className="rt-btn rt-btn-success">
+          Marcar Correcto
+        </button>
+        <button onClick={() => onResult(false)} className="rt-btn rt-btn-light">
+          Marcar Incorrecto
+        </button>
       </div>
     </div>
   );
@@ -934,7 +994,7 @@ function ReviewAnswers({ activities, results }) {
 const RT_STYLES = (
   <style>{`
   :root {
-    --rt-bg: #313131ff; /* fondo oscuro sutil gamificado */
+    --rt-bg: #313131ff;
     --rt-card: #09230c7c;
     --rt-card-2: #09230c86;
     --rt-border: rgba(255,255,255,.08);
@@ -963,13 +1023,10 @@ const RT_STYLES = (
   }
   .rt-center { display:flex; align-items:center; justify-content:center; }
   .rt-dim { color: var(--rt-dim); }
-  .rt-spark { position: relative; }
-  .rt-spark:after{ content:""; position:absolute; inset: -4px; border-radius: 8px; box-shadow: 0 0 0 0 rgba(99,102,241,.2); animation: rtPulse 1.8s ease-in-out infinite; }
 
  .rt-container {
   max-width: 1280px; width: 100%; margin: 0 auto;
   display: grid;
-  /* 1fr + sidebar fijo; minmax(0, 1fr) es CLAVE para evitar que el main invada la col del sidebar */
   grid-template-columns: minmax(0, 1fr) 360px;
   column-gap: clamp(16px, 2.2vw, 28px);
   row-gap: 16px;
@@ -1030,8 +1087,6 @@ const RT_STYLES = (
   .rt-kpi-value { font-size: 22px; font-weight: 800; }
   .rt-kpi-blue { box-shadow: inset 0 0 0 1px rgba(59,130,246,.12); }
   .rt-kpi-purple { box-shadow: inset 0 0 0 1px rgba(168,85,247,.12); }
-  .rt-kpi-amber { box-shadow: inset 0 0 0 1px rgba(245,158,11,.12); }
-  .rt-kpi-green { box-shadow: inset 0 0 0 1px rgba(16,185,129,.12); }
 
   .rt-btn { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:10px; border:1px solid var(--rt-border); cursor:pointer; font-weight:700; }
   .rt-btn svg { flex: 0 0 auto; }
@@ -1065,21 +1120,20 @@ const RT_STYLES = (
   /* Animaciones */
   @keyframes rtGrow { from { width:0 } to { width: var(--rt-pct,100%) } }
   @keyframes rtMove { 0%{ background-position:0 0 } 100%{ background-position:40px 0 } }
-  @keyframes rtPulse { 0%{ box-shadow: 0 0 0 0 rgba(99,102,241,.18) } 70%{ box-shadow: 0 0 0 12px rgba(99,102,241,0) } 100%{ box-shadow: 0 0 0 0 rgba(99,102,241,0) } }
 
   html, body{
     height: 100%;
     margin: 0;
     background: var(--rt-gradient);
-    background-attachment: fixed; /* ancla al viewport y evita “grietas” al hacer scroll */
+    background-attachment: fixed;
   }
 
   #root, .app{
     min-height: 100%;
-    background: transparent; /* que no tape el gradiente del body */
+    background: transparent;
   }
 
-  /* ===== ANIMACIÓN DE RECOMPENSA ===== */
+  /* ===== Overlay de recompensa ===== */
 .reward-overlay {
   position: fixed;
   inset: 0;
@@ -1094,7 +1148,7 @@ const RT_STYLES = (
 
 .reward-container {
   position: relative;
-  width: min(90vw, 400px);
+  width: min(90vw, 420px);
   padding: 3rem 2rem;
   background: linear-gradient(135deg, #0a1f0d 0%, #1a3a1f 100%);
   border: 2px solid rgba(16, 185, 129, 0.3);
@@ -1147,7 +1201,6 @@ const RT_STYLES = (
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-  animation: rewardTitlePulse 1.5s ease-in-out infinite;
 }
 
 .reward-amount {
@@ -1160,7 +1213,6 @@ const RT_STYLES = (
   font-weight: 900;
   color: #ffd700;
   text-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
-  animation: rewardNumberPop 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55) 0.3s backwards;
 }
 
 .reward-plus {
@@ -1184,7 +1236,6 @@ const RT_STYLES = (
   margin: 0;
   color: #9ca3af;
   font-size: 1rem;
-  animation: rewardMessageSlide 0.6s ease 0.6s backwards;
 }
 
 /* Partículas flotantes */
@@ -1210,7 +1261,7 @@ const RT_STYLES = (
   opacity: 0;
 }
 
-/* Anillos de expansión */
+/* Anillos */
 .reward-rings {
   position: absolute;
   inset: 0;
@@ -1229,98 +1280,26 @@ const RT_STYLES = (
   animation: rewardRingExpand 2s ease-out infinite;
 }
 
-/* ===== ANIMACIONES ===== */
-@keyframes rewardFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
+/* Animaciones */
+@keyframes rewardFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rewardBounceIn {
-  0% { 
-    opacity: 0; 
-    transform: scale(0.3) rotate(-10deg); 
-  }
-  50% { 
-    transform: scale(1.05) rotate(2deg); 
-  }
-  70% { 
-    transform: scale(0.95) rotate(-1deg); 
-  }
-  100% { 
-    opacity: 1; 
-    transform: scale(1) rotate(0deg); 
-  }
+  0% { opacity: 0; transform: scale(0.3) rotate(-10deg); }
+  50% { transform: scale(1.05) rotate(2deg); }
+  70% { transform: scale(0.95) rotate(-1deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
 }
-
-@keyframes rewardCoinFloat {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-15px); }
-}
-
-@keyframes rewardCoinRotate {
-  0% { transform: rotateY(0deg); }
-  100% { transform: rotateY(360deg); }
-}
-
+@keyframes rewardCoinFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-15px); } }
+@keyframes rewardCoinRotate { 0% { transform: rotateY(0deg); } 100% { transform: rotateY(360deg); } }
 @keyframes rewardShine {
   0% { transform: translateX(-200%) rotate(45deg); opacity: 0; }
   50% { opacity: 1; }
   100% { transform: translateX(200%) rotate(45deg); opacity: 0; }
 }
-
-@keyframes rewardTitlePulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.8; }
-}
-
-@keyframes rewardNumberPop {
-  0% { 
-    transform: scale(0); 
-    opacity: 0; 
-  }
-  50% { 
-    transform: scale(1.2); 
-  }
-  100% { 
-    transform: scale(1); 
-    opacity: 1; 
-  }
-}
-
-@keyframes rewardMessageSlide {
-  from { 
-    opacity: 0; 
-    transform: translateY(20px); 
-  }
-  to { 
-    opacity: 1; 
-    transform: translateY(0); 
-  }
-}
-
 @keyframes rewardParticleRise {
-  0% { 
-    opacity: 0; 
-    transform: translateX(var(--x)) translateY(0) scale(0); 
-  }
-  10% { 
-    opacity: 1; 
-  }
-  100% { 
-    opacity: 0; 
-    transform: translateX(var(--x)) translateY(var(--y)) scale(1.5); 
-  }
+  0% { opacity: 0; transform: translateX(var(--x)) translateY(0) scale(0); }
+  10% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(var(--x)) translateY(var(--y)) scale(1.5); }
 }
-
-@keyframes rewardRingExpand {
-  0% { 
-    transform: scale(1); 
-    opacity: 1; 
-  }
-  100% { 
-    transform: scale(3); 
-    opacity: 0; 
-  }
-}
+@keyframes rewardRingExpand { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(3); opacity: 0; } }
   `}</style>
 );
