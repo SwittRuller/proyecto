@@ -46,7 +46,7 @@ const ComponenteTareas = () => {
   const [loading, setLoading] = useState(true);
   const [firstComponentId, setFirstComponentId] = useState(null);
 
-  // Modal de tareas
+  // Modal de tareas (Detalles)
   const [taskModal, setTaskModal] = useState({ open: false, tarea: null, actividades: [] });
 
   /* ===== Racha local ===== */
@@ -335,8 +335,14 @@ const ComponenteTareas = () => {
     card.style.setProperty("--ry", `0deg`);
   };
   const handleCardClick = (tarea) => (e) => {
-    if (e.target.closest(".btn")) return; // evitar conflicto con botones
+    // ⛔️ No abrir Detalles si el click vino desde un botón o desde un área marcada
+    if (e.target.closest(".btn") || e.target.closest("[data-stop-card-click]")) return;
     openTaskModal(tarea);
+  };
+
+  // Helper para frenar bubbling desde "Iniciar actividad"
+  const stopCardClick = (e) => {
+    e.stopPropagation();
   };
 
   return (
@@ -366,9 +372,6 @@ const ComponenteTareas = () => {
           <div className="component-head">
             <h2 className="component-title">{selectedComponent.nombre}</h2>
           </div>
-          {selectedComponent.descripcion && (
-            <p className="component-desc">{selectedComponent.descripcion}</p>
-          )}
         </div>
 
         <div className="hero-right">
@@ -404,7 +407,8 @@ const ComponenteTareas = () => {
                 style={{ animationDelay: `${idx * 40}ms` }}
                 onMouseMove={handleCardMouseMove}
                 onMouseLeave={handleCardLeave}
-                onClick={handleCardClick(tarea)}
+                // 👇 Si está done, al clic abre revisión; si no, abre Detalles
+                onClick={done ? (() => handleReviewTask(tarea)) : handleCardClick(tarea)}
               >
                 {done && <div className="ribbon-done">Completada</div>}
 
@@ -435,8 +439,6 @@ const ComponenteTareas = () => {
 
                     {tarea.descripcion && <p className="task-desc">{tarea.descripcion}</p>}
 
-                    {/* <ActivityProgress completed={completed} total={total} done={done} /> */}
-
                     {tareaProgress?.fecha_completado && (
                       <div className="completion-info">
                         <Clock className="w-3 h-3" />
@@ -448,15 +450,33 @@ const ComponenteTareas = () => {
 
                     <div className="task-actions">
                       {done ? (
-                        <button className="btn btn-dark" onClick={() => handleReviewTask(tarea)} title="Revisar tarea">
+                        <button
+                          className="btn btn-dark"
+                          onClick={(e) => { e.stopPropagation(); handleReviewTask(tarea); }}
+                          title="Revisar tarea"
+                        >
                           <Info className="w-4 h-4" /> Revisar
                         </button>
                       ) : (
-                        <StartActivityButton onStart={() => handleStartTask(tarea)} label="Iniciar actividades" />
+                        // 👇 Envoltura que detiene el click de la tarjeta
+                        <div data-stop-card-click onClick={stopCardClick}>
+                          <StartActivityButton
+                            onStart={() => handleStartTask(tarea)}
+                            label="Iniciar actividad"
+                          />
+                        </div>
                       )}
-                      <button className="btn btn-ghost" onClick={() => openTaskModal(tarea)} title="Ver detalles">
-                        <Info className="w-4 h-4" /> Detalles
-                      </button>
+
+                      {/* 👇 Ocultar “Detalles” cuando está completada */}
+                      {!done && (
+                        <button
+                          className="btn btn-ghost"
+                          onClick={(e) => { e.stopPropagation(); openTaskModal(tarea); }}
+                          title="Ver detalles"
+                        >
+                          <Info className="w-4 h-4" /> Detalles
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -581,11 +601,11 @@ const ComponenteTareas = () => {
 .task-main{ flex:1; min-width:0; }
 
 .task-title-line {
-  display: flex; /* Usar flexbox */
-  align-items: flex-start; /* Alinear arriba si hay varias líneas */
-  justify-content: space-between; /* Empujar el título y los chips a los extremos */
-  gap: 8px; /* Espacio entre el título y los chips */
-  flex-wrap: wrap; /* Permitir que el contenido (título) se envuelva debajo si es muy largo */
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .task-title {
@@ -594,25 +614,24 @@ const ComponenteTareas = () => {
   font-weight: 700;
   color: #0f172a;
   min-width: 0;
-  flex: 1 1 auto; /* Permite que crezca y encoja, pero evita que ocupe todo el ancho si hay chips */
-  word-wrap: break-word; /* Permite el salto de línea dentro de palabras largas */
+  flex: 1 1 auto;
+  word-wrap: break-word;
 }
 
 .task-chips {
   display: flex;
   gap: 6px;
-  flex-wrap: nowrap; /* Mantener los chips en una sola fila */
-  flex-shrink: 0; /* Evitar que los chips se encojan */
-  order: 1; /* Asegura que los chips estén a la derecha (si el título envuelve, los chips permanecen en la parte superior derecha) */
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  order: 1;
 }
-
 
 .chip{ display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:9999px; font-size:12px; border:1px solid; transition: transform .12s ease; }
 .chip:hover{ transform: translateY(-1px); }
 .chip-q{ background:#fff7ed; color:#c2410c; border-color:#fed7aa; }
 .chip-g{ background:#f5f3ff; color:#6d28d9; border-color:#ddd6fe; }
 
-.task-desc{ margin-top: 5px margin:4px 0 6px; color:#55627a; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.task-desc{ margin:4px 0 6px; color:#55627a; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 
 .activity-progress.compact{ background:#f8fafc; padding:8px; border-radius:10px; border:1px solid #eef2f7; margin:6px 0 8px; }
 .ap-head{ display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:.9rem; }

@@ -83,6 +83,7 @@ const MODAL_CSS = `
   font-weight:700; font-size:.95rem; color:#374151;
 }
 .form-group input[type="text"],
+.form-group input[type="number"],
 .form-group textarea{
   width:100%; box-sizing:border-box;
   border:2px solid var(--border);
@@ -94,6 +95,7 @@ const MODAL_CSS = `
 }
 .form-group textarea{ resize:vertical; min-height:90px; }
 .form-group input[type="text"]:focus,
+.form-group input[type="number"]:focus,
 .form-group textarea:focus{
   outline:none;
   border-color:var(--brand);
@@ -177,8 +179,9 @@ const StructureFormModal = ({
     nombre: "",
     descripcion: "",
     activo: true,
-    duracion_estimada: "",
     objetivos: "",
+    // 🪙 recompensa (solo aplica para tareas; 20 por defecto)
+    utmcoins_recompensa: 20,
   })
   const [formErrors, setFormErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
@@ -188,16 +191,23 @@ const StructureFormModal = ({
   // Actualiza al abrir
   useEffect(() => {
     if (isOpen) {
-      setFormData({
+      setFormData((prev) => ({
+        ...prev,
         nombre: selectedItem?.nombre || "",
         descripcion: selectedItem?.descripcion || "",
         activo: selectedItem?.activo !== false,
-        duracion_estimada: selectedItem?.duracion_estimada || "",
         objetivos: selectedItem?.objetivos || "",
-      })
+        // Cargar recompensa si es tarea; si no existe, 20
+        utmcoins_recompensa:
+          itemType === "tarea"
+            ? (Number.isFinite(Number(selectedItem?.utmcoins_recompensa))
+                ? Number(selectedItem.utmcoins_recompensa)
+                : 20)
+            : 20,
+      }))
       setFormErrors({})
     }
-  }, [isOpen, selectedItem])
+  }, [isOpen, selectedItem, itemType])
 
   const handleFormChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -208,6 +218,15 @@ const StructureFormModal = ({
     const errors = {}
     if (!formData.nombre.trim()) errors.nombre = "El nombre es requerido"
     if (!formData.descripcion.trim()) errors.descripcion = "La descripción es requerida"
+
+    // validar recompensa cuando es tarea
+    if (itemType === "tarea") {
+      const v = Number(formData.utmcoins_recompensa)
+      if (!Number.isFinite(v) || v < 0) {
+        errors.utmcoins_recompensa = "La recompensa debe ser un número mayor o igual a 0"
+      }
+    }
+
     setFormErrors(errors)
     return Object.keys(errors).length === 0
   }
@@ -217,7 +236,18 @@ const StructureFormModal = ({
     if (!validateForm()) return
     setSubmitting(true)
     try {
-      await onSubmit(formData)
+      // construir payload; no incluimos ningún campo de “duración”
+      const payload = { ...formData }
+      if (itemType === "tarea") {
+        payload.utmcoins_recompensa = Math.max(
+          0,
+          parseInt(formData.utmcoins_recompensa ?? 0, 10) || 0
+        )
+      } else {
+        delete payload.utmcoins_recompensa
+      }
+
+      await onSubmit(payload)
     } catch (error) {
       console.error("Error en formulario:", error)
     } finally {
@@ -274,17 +304,6 @@ const StructureFormModal = ({
           </div>
 
           <div className="form-group">
-            <label htmlFor="duracion_estimada">Duración Estimada</label>
-            <input
-              type="text"
-              id="duracion_estimada"
-              value={formData.duracion_estimada}
-              onChange={(e) => handleFormChange("duracion_estimada", e.target.value)}
-              placeholder="Ej: 2 horas, 30 minutos"
-            />
-          </div>
-
-          <div className="form-group">
             <label htmlFor="objetivos">Objetivos</label>
             <textarea
               id="objetivos"
@@ -294,6 +313,26 @@ const StructureFormModal = ({
               rows={3}
             />
           </div>
+
+          {/* SOLO para tareas: recompensa en UTMCoins */}
+          {itemType === "tarea" && (
+            <div className="form-group">
+              <label htmlFor="utmcoins_recompensa">UTMCoins por completarla</label>
+              <input
+                type="number"
+                id="utmcoins_recompensa"
+                min={0}
+                step={1}
+                value={formData.utmcoins_recompensa}
+                onChange={(e) => handleFormChange("utmcoins_recompensa", e.target.value)}
+                className={formErrors.utmcoins_recompensa ? "input-error" : ""}
+                placeholder="Ej: 20"
+              />
+              {formErrors.utmcoins_recompensa && (
+                <div className="error-text">{formErrors.utmcoins_recompensa}</div>
+              )}
+            </div>
+          )}
 
           <div className="form-group checkbox-group">
             <label className="checkbox-label">
