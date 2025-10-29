@@ -858,9 +858,13 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.getCourseExamsWithQuestions(cursoId, params);
   };
 
-
   const reportTaskCompletion = async (payload) => {
-    return await funcionService.reportTaskCompletion(payload);
+    const result = await funcionService.reportTaskCompletion(payload);
+    // Si el backend otorgó monedas por 1ra vez en esta tarea, refresca saldo
+    if (result?.primera_vez && Number(result?.utmcoins_ganadas) > 0) {
+      try { await refreshUTMCoins(); } catch { }
+    }
+    return result;
   };
 
   const fetchCourseExamSchedules = async (cursoId, opts) => funcionService.fetchCourseExamSchedules(cursoId, opts);
@@ -1123,6 +1127,17 @@ export const FuncionProvider = ({ children }) => {
     await Promise.all([getStudentStreak(), refreshUTMCoins()]);
     return data;
   }, [getStudentStreak, refreshUTMCoins]);
+
+  useEffect(() => {
+    if (user?.id) {
+      // carga saldo, racha y registra conexión diaria (si aplica)
+      initializeStudentData();
+    } else {
+      // al salir, limpia caches locales
+      clearProgressData();
+    }
+  }, [user?.id, initializeStudentData]);
+
   // ===========================================================
 
   const getTimeNow = useCallback(() => {

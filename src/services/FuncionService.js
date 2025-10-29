@@ -796,41 +796,50 @@ export const funcionService = {
     }
   },
 
-  // Crear juego dentro de una estructura (admin)
+// Crear juego dentro de una estructura (admin)
 async adminCreateStructureGame(estructuraId, payload) {
-  const hasFile = payload && payload.media_file;
+  const hasFile = payload && payload.media_file; // File o Blob
+
   if (hasFile) {
     const fd = new FormData();
     fd.append("tipo_juego", payload.tipo_juego);
     fd.append("instrucciones", payload.instrucciones || "");
     fd.append("puntuacion_maxima", payload.puntuacion_maxima ?? 100);
-    if (payload.tiempo_limite_segundos != null) fd.append("tiempo_limite_segundos", payload.tiempo_limite_segundos);
+    if (payload.tiempo_limite_segundos != null) {
+      fd.append("tiempo_limite_segundos", payload.tiempo_limite_segundos);
+    }
     fd.append("activo", String(payload.activo ?? true));
     fd.append("ia", String(payload.ia ?? false));
     fd.append("configuracion", JSON.stringify(payload.configuracion || {}));
 
+    // Campos del adjunto
     if (payload.media_type) fd.append("media_type", payload.media_type);
     if (payload.media_alt) fd.append("media_alt", payload.media_alt);
     if (payload.media_caption) fd.append("media_caption", payload.media_caption);
     fd.append("media_file", payload.media_file);
     if (payload.remove_media) fd.append("remove_media", String(payload.remove_media));
 
-    return authenticatedRequest(`/api/admin/structure/${encodeURIComponent(estructuraId)}/games`, {
-      method: "POST",
-      body: fd
-    });
+    return authenticatedRequest(
+      `/api/admin/structure/${encodeURIComponent(estructuraId)}/games`,
+      { method: "POST", body: fd }
+    );
   }
-  // JSON normal
-  return authenticatedRequest(`/api/admin/structure/${encodeURIComponent(estructuraId)}/games`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
+
+  // JSON normal (sin archivo)
+  return authenticatedRequest(
+    `/api/admin/structure/${encodeURIComponent(estructuraId)}/games`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
 },
 
 // Actualizar juego (admin)
 async adminUpdateGame(gameId, payload) {
   const hasFile = payload && payload.media_file;
+
   if (hasFile) {
     const fd = new FormData();
     fd.append("tipo_juego", payload.tipo_juego);
@@ -849,16 +858,18 @@ async adminUpdateGame(gameId, payload) {
 
     return authenticatedRequest(`/api/admin/games/${encodeURIComponent(gameId)}`, {
       method: "PUT",
-      body: fd
+      body: fd,
     });
   }
+
   // JSON normal
   return authenticatedRequest(`/api/admin/games/${encodeURIComponent(gameId)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(payload),
   });
 },
+
 
 
   // === TESTS DE NIVEL ===

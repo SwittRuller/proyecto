@@ -98,6 +98,7 @@ const handlePickMedia = (file) => {
     mostrar_imagen_referencia: true,
     tipo_corte: "cuadrado"
   });
+  
 
   const [configAhorcado, setConfigAhorcado] = useState({
     palabras_con_pistas: [
@@ -589,7 +590,29 @@ const handlePickMedia = (file) => {
       };
     }
 
-    // Construir el payload, incluyendo el ID si estamos en modo edición
+    // Si hay archivo -> enviamos OBJETO con media_file y que el service construya el FormData
+    if (tipoJuego === "rompecabezas" && mediaFile) {
+      const payload = {
+        ...(selectedGame?.id && { id: selectedGame.id }),
+        estructura_id: parentId,
+        tipo_juego: "rompecabezas",
+        instrucciones: instrucciones || "",
+        puntuacion_maxima: puntuacionMax ?? 100,
+        tiempo_limite_segundos: tiempoLimite ? Number(tiempoLimite) : null,
+        activo: true,
+        configuracion: configuracionFinal || {},
+        media_type: mediaType || "image",
+        media_alt: mediaAlt || "",
+        media_caption: mediaCaption || "",
+        media_file: mediaFile,              // 👈 clave: el File viaja aquí
+        remove_media: mediaRemoved && !mediaFile
+      };
+      onSubmit(payload); // el padre llama a funcionService y allí se arma el FormData
+      onClose();
+      return;
+    }
+
+    // Si NO hay archivo -> objeto normal (JSON)
     const payload = {
       ...(selectedGame && { id: selectedGame.id }),
       estructura_id: parentId,
@@ -598,18 +621,16 @@ const handlePickMedia = (file) => {
       puntuacion_maxima: puntuacionMax,
       tiempo_limite_segundos: tiempoLimite ? Number(tiempoLimite) : null,
       instrucciones,
-      activo: true,
-
-      // === Igual que en ActivityQuestionsModal: campos para multipart ===
-   media_type:  tipoJuego === "rompecabezas" ? (mediaType || null) : null,
-   media_alt:   tipoJuego === "rompecabezas" ? (mediaAlt || "") : "",
-   media_caption: tipoJuego === "rompecabezas" ? (mediaCaption || "") : "",
-   media_file:  tipoJuego === "rompecabezas" ? (mediaFile || null) : null,
-   remove_media: tipoJuego === "rompecabezas" ? (mediaRemoved && !mediaFile) : false
-   };
-
-    console.log("🎮 Guardando juego:", payload);
-    onSubmit(payload);
+     activo: true,
+      // señaliza intención (útil si tu service lo usa)
+      media_type:  tipoJuego === "rompecabezas" ? (mediaType || null) : null,
+      media_alt:   tipoJuego === "rompecabezas" ? (mediaAlt || "") : "",
+      media_caption: tipoJuego === "rompecabezas" ? (mediaCaption || "") : "",
+      media_file:  null,
+      remove_media: tipoJuego === "rompecabezas" ? (mediaRemoved && !mediaFile) : false
+    };
+    console.log("🎮 Guardando juego (JSON):", payload);
+    onSubmit(payload, { multipart: false });
     onClose();
   };
 
@@ -879,6 +900,7 @@ const handlePickMedia = (file) => {
             <input
               type="file"
               accept="image/*"
+              name ="media_file"
               onChange={(e) => handlePickMedia(e.target.files?.[0])}
             />
             <button type="button" className="media-chip ghost" onClick={handleRemoveMediaClick}>
@@ -1106,20 +1128,6 @@ const handlePickMedia = (file) => {
                 min={1}
                 value={puntuacionMax}
                 onChange={e => setPuntuacionMax(Number(e.target.value))}
-              />
-            </div>
-
-            <div className="form-group">
-              <label>
-                <Timer size={16} className="inline-icon" />
-                Tiempo límite (s)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={tiempoLimite}
-                onChange={e => setTiempoLimite(e.target.value)}
-                placeholder="Opcional"
               />
             </div>
           </div>
