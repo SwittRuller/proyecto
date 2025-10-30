@@ -7,7 +7,9 @@ import LoadingSpinner from "../components/LoadingSpinner"
 import ProgressRing from "../components/ui/ProgressRing";
 import {
   BookOpen, Layers, Package, CheckSquare, Play, Lock, ChevronDown, ChevronUp, Filter, Info, FolderOpen,
+  CalendarDays, Clock, ShieldCheck, Trophy
 } from "lucide-react"
+
 import StreakModal from "../components/gamification/StreakModal"
 import GamificationStats from "../components/gamification/GamificationStats";
 
@@ -469,48 +471,259 @@ const CursoDetalle = () => {
 
   /* ====== Vista examen_solo ====== */
   if (String(curso?.tipo) === "examen_solo") {
+    // Datos opcionales con “fallbacks” seguros
+    const minReq = Math.max(0, Math.min(100, Number(curso?.porcentaje_minimo_examen ?? curso?.porcentaje_minimo_aprobacion ?? 0)));
+    const estado = String(curso?.estado ?? "inscrito");
+    const notaFinal = (curso?.nota_final != null && !Number.isNaN(Number(curso?.nota_final))) ? Number(curso?.nota_final) : null;
+    const intentosMax = (curso?.examen_intentos_max ?? curso?.intentos_max) ?? null;
+    const tiempoMin = (curso?.examen_tiempo_minutos ?? curso?.tiempo_limite_minutos) ?? null;
+
     return (
       <>
         <style>{`
-          .exSolo-wrap{ padding: clamp(16px, 2vw, 28px); max-width: 800px; margin: 0 auto; }
-          .exSolo-hero{
-            background: linear-gradient(135deg, #eef5ff, #f7fbff 60%, #ffffff);
-            border: 1px solid #e5e7eb; padding: 40px; border-radius: 20px;
-            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06); text-align: center;
-          }
-          .exSolo-ctaRow{ display:flex; flex-direction:column; align-items:center; gap:16px; }
-          .exSolo-btn{ padding: 14px 32px; border:none; border-radius:12px; font-weight:700; font-size:16px; cursor:pointer; transition: all .2s ease; }
-          .exSolo-btn--primary{ background:#0f5fb8; color:#fff; }
-          .exSolo-btn--primary:hover{ background:#0d4a8f; transform: translateY(-2px); box-shadow:0 8px 20px rgba(15,95,184,.3); }
-          .exSolo-hint{ display:flex; align-items:center; gap:8px; color:#6b7280; font-size:14px; }
-          @media (max-width:640px){
-            .exSolo-wrap{ padding:16px; }
-            .exSolo-hero{ padding:24px 16px; }
-            .exSolo-btn{ width:100%; padding:12px 24px; font-size:14px; }
-            .exSolo-hint{ font-size:13px; text-align:center; }
-          }
-        `}</style>
+        .exSolo-wrap{ padding: clamp(16px, 2vw, 28px); max-width: 980px; margin: 0 auto; }
+
+        .exSolo-hero{
+          position: relative;
+          overflow: hidden;
+          border-radius: 20px;
+          border: 1px solid #e5e7eb;
+          background:
+            radial-gradient(1200px 300px at 10% -10%, rgba(59,130,246,.12), transparent 60%),
+            radial-gradient(900px 260px at 90% 10%, rgba(99,102,241,.12), transparent 60%),
+            linear-gradient(135deg, #f7fbff 0%, #ffffff 100%);
+          box-shadow: 0 10px 30px rgba(0,0,0,.06);
+          padding: clamp(20px, 3vw, 36px);
+        }
+        .exSolo-head{
+          display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start;
+        }
+        .exSolo-title{
+          display:flex; align-items:center; gap:12px;
+        }
+        .exSolo-title h1{
+          margin:0; font-size: clamp(20px, 3.2vw, 28px); color:#0f172a; letter-spacing:.2px;
+        }
+        .exSolo-badge{
+          display:inline-flex; align-items:center; gap:8px;
+          background:#fff; border:1px dashed #c7d2fe; color:#4338ca;
+          padding:6px 10px; border-radius:999px; font-weight:700; font-size:.85rem;
+        }
+
+        .exSolo-sub{ color:#475569; margin:8px 0 0; line-height:1.6; max-width: 760px; }
+
+        .exSolo-grid{
+          display:grid; gap:14px; margin-top:16px;
+          grid-template-columns: repeat(12, 1fr);
+        }
+        .exSolo-col-left{ grid-column: span 8; min-width: 0; }
+        .exSolo-col-right{ grid-column: span 4; min-width: 0; }
+
+        @media (max-width: 960px){
+          .exSolo-head{ grid-template-columns: 1fr; }
+          .exSolo-grid{ grid-template-columns: 1fr; }
+          .exSolo-col-left, .exSolo-col-right{ grid-column: auto; }
+        }
+
+        /* Cards */
+        .exSolo-card{
+          background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:14px;
+          box-shadow: 0 6px 18px rgba(0,0,0,.05);
+        }
+        .exSolo-cardHeader{
+          display:flex; align-items:center; gap:10px; margin-bottom:10px;
+        }
+        .exSolo-iconBox{
+          width:36px; height:36px; border-radius:10px;
+          display:flex; align-items:center; justify-content:center;
+          border:1px solid #dbeafe; background:#eff6ff; color:#1d4ed8;
+        }
+        .exSolo-cardTitle{ margin:0; font-size: .95rem; color:#0f172a; }
+        .exSolo-meta{
+          display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:10px;
+        }
+        @media (max-width: 420px){ .exSolo-meta{ grid-template-columns: 1fr; } }
+
+        .exSolo-item{
+          display:flex; align-items:center; gap:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px;
+        }
+        .exSolo-item strong{ color:#0f172a; font-size:.95rem; }
+        .exSolo-item span{ color:#475569; font-size:.9rem; }
+
+        /* Steps / Hints */
+        .exSolo-steps{
+          list-style:none; margin: 4px 0 0; padding:0; display:grid; gap:8px;
+        }
+        .exSolo-step{
+          display:flex; gap:10px; align-items:flex-start; background:#f9fafb; border:1px solid #e5e7eb;
+          border-radius:12px; padding:10px;
+        }
+        .exSolo-step p{ margin:0; color:#475569; line-height:1.5; }
+
+        /* CTA Row */
+        .exSolo-ctaRow{
+          display:flex; flex-wrap: wrap; align-items:center; gap:10px; margin-top:14px;
+        }
+        .exSolo-btn{
+          padding: 12px 22px; border:none; border-radius:12px; font-weight:800; font-size:15px; cursor:pointer; transition: all .18s ease;
+          display:inline-flex; align-items:center; gap:8px;
+        }
+        .exSolo-btn--primary{
+          background: linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; border:1px solid #1d4ed8;
+          box-shadow: 0 12px 28px rgba(37,99,235,.22), inset 0 1px 0 rgba(255,255,255,.35);
+        }
+        .exSolo-btn--primary:hover{ transform: translateY(-1px); filter: brightness(1.05); }
+        .exSolo-btn--ghost{
+          background:#fff; color:#0f172a; border:1px solid #e5e7eb;
+        }
+        .exSolo-btn--ghost:hover{ background:#f9fafb; transform: translateY(-1px); }
+
+        /* Hint inferior */
+        .exSolo-hint{
+          display:flex; align-items:center; gap:8px; color:#64748b; font-size:.9rem; margin-top:10px;
+        }
+      `}</style>
 
         <div className="exSolo-wrap" aria-live="polite" role="region" aria-label="Curso solo examen">
           <section className="exSolo-hero" aria-labelledby="exSolo-title">
-            <div className="exSolo-ctaRow">
+            <div className="exSolo-head">
+              <div>
+                <div className="exSolo-title">
+                  <span className="exSolo-badge"><Trophy size={16} /> Examen final</span>
+                  <h1 id="exSolo-title">{curso?.nombre ?? "Curso"}</h1>
+                </div>
+                <p className="exSolo-sub">
+                  Este curso es <strong>solo de evaluación</strong>. Desde aquí podrás <strong>agendar</strong> o <strong>rendir</strong> tu examen,
+                  revisar requisitos y ver tus intentos disponibles.
+                </p>
+              </div>
+
+              <div className="exSolo-ctaRow" style={{ justifyContent: "flex-end" }}>
+                <button
+                  className="exSolo-btn exSolo-btn--primary"
+                  onClick={() => navigate(`/curso/${codigoCurso}/examen`)}
+                  aria-label="Ir a rendir el examen"
+                >
+                  <Play size={16} /> Ir a Examen
+                </button>
+                {/* Puedes descomentar si tienes una ruta de agenda separada
               <button
-                className="exSolo-btn exSolo-btn--primary"
-                onClick={() => navigate(`/curso/${codigoCurso}/examen`)}
-                aria-label="Ir al examen"
+                className="exSolo-btn exSolo-btn--ghost"
+                onClick={() => navigate(`/curso/${codigoCurso}/examen/agenda`)}
               >
-                Ir al examen
+                <CalendarDays size={16} /> Ver agenda
               </button>
-              <div className="exSolo-hint" role="note">
-                <span className="exSolo-icon"><Info size={16} aria-hidden="true" /></span>
-                <span>Agenda o rinde tu examen desde la siguiente pantalla.</span>
+              */}
               </div>
             </div>
+
+            <div className="exSolo-grid" role="group" aria-label="Resumen del examen">
+              {/* Columna izquierda: Requisitos y pasos */}
+              <div className="exSolo-col-left">
+                <div className="exSolo-card" aria-labelledby="exSolo-req-title">
+                  <div className="exSolo-cardHeader">
+                    <div className="exSolo-iconBox" aria-hidden="true"><ShieldCheck size={18} /></div>
+                    <h3 id="exSolo-req-title" className="exSolo-cardTitle">Requisitos y recomendaciones</h3>
+                  </div>
+
+                  <ul className="exSolo-steps">
+                    <li className="exSolo-step">
+                      <div className="exSolo-iconBox" aria-hidden="true"><Info size={16} /></div>
+                      <p>Verifica tu conexión a internet y usa un navegador actualizado.</p>
+                    </li>
+                    <li className="exSolo-step">
+                      <div className="exSolo-iconBox" aria-hidden="true"><Clock size={16} /></div>
+                      <p>El tiempo corre <strong>a partir de iniciar</strong> el examen (si aplica límite).</p>
+                    </li>
+                    <li className="exSolo-step">
+                      <div className="exSolo-iconBox" aria-hidden="true"><CalendarDays size={16} /></div>
+                      <p>Si necesitas reagendar, hazlo antes del inicio de tu franja horaria (según políticas).</p>
+                    </li>
+                  </ul>
+
+                  <div className="exSolo-ctaRow">
+                    <button
+                      className="exSolo-btn exSolo-btn--ghost"
+                      onClick={() => navigate(`/curso/${codigoCurso}/examen`)}
+                      aria-label="Abrir pantalla de examen"
+                    >
+                      <Info size={16} /> Ver detalles del examen
+                    </button>
+                  </div>
+
+                  <div className="exSolo-hint" role="note">
+                    <Info size={16} aria-hidden="true" />
+                    <span>En la pantalla del examen podrás <strong>agendar</strong> o <strong>rendir</strong> según corresponda.</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Columna derecha: Métricas rápidas */}
+              <div className="exSolo-col-right">
+                <div className="exSolo-card" aria-labelledby="exSolo-metrics-title">
+                  <div className="exSolo-cardHeader">
+                    <div className="exSolo-iconBox" aria-hidden="true"><Trophy size={18} /></div>
+                    <h3 id="exSolo-metrics-title" className="exSolo-cardTitle">Métricas del examen</h3>
+                  </div>
+
+                  <div className="exSolo-meta">
+                    <div className="exSolo-item" role="group" aria-label="Aprobación mínima">
+                      <div className="exSolo-iconBox" aria-hidden="true"><ShieldCheck size={16} /></div>
+                      <div>
+                        <strong>{minReq ? `${minReq}%` : "—"}</strong><br />
+                        <span>Aprobación mínima</span>
+                      </div>
+                    </div>
+
+                    <div className="exSolo-item" role="group" aria-label="Estado de inscripción">
+                      <div className="exSolo-iconBox" aria-hidden="true"><Info size={16} /></div>
+                      <div>
+                        <strong style={{ textTransform: "capitalize" }}>{estado}</strong><br />
+                        <span>Estado</span>
+                      </div>
+                    </div>
+
+                    <div className="exSolo-item" role="group" aria-label="Intentos máximos">
+                      <div className="exSolo-iconBox" aria-hidden="true"><Play size={16} /></div>
+                      <div>
+                        <strong>{intentosMax ?? "—"}</strong><br />
+                        <span>Intentos máx.</span>
+                      </div>
+                    </div>
+
+                    <div className="exSolo-item" role="group" aria-label="Tiempo límite">
+                      <div className="exSolo-iconBox" aria-hidden="true"><Clock size={16} /></div>
+                      <div>
+                        <strong>{tiempoMin ? `${tiempoMin} min` : "—"}</strong><br />
+                        <span>Tiempo límite</span>
+                      </div>
+                    </div>
+
+                    <div className="exSolo-item" role="group" aria-label="Nota final">
+                      <div className="exSolo-iconBox" aria-hidden="true"><Trophy size={16} /></div>
+                      <div>
+                        <strong>{notaFinal != null ? `${notaFinal}` : "—"}</strong><br />
+                        <span>Nota final</span>
+                      </div>
+                    </div>
+
+                    <div className="exSolo-item" role="group" aria-label="Código del curso">
+                      <div className="exSolo-iconBox" aria-hidden="true"><Info size={16} /></div>
+                      <div>
+                        <strong>{curso?.codigo_curso ?? "—"}</strong><br />
+                        <span>Código del curso</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div> {/* /exSolo-grid */}
           </section>
         </div>
       </>
     )
   }
+
 
   /* ====== Vista normal ====== */
   return (
