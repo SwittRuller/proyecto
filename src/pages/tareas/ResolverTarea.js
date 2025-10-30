@@ -25,7 +25,6 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
   return (
     <div className="reward-overlay" role="dialog" aria-modal="true" aria-label="Recompensa de la tarea">
       <div className="reward-container">
-        {/* Partículas */}
         <div className="reward-particles" aria-hidden>
           {particles.map((p) => (
             <div
@@ -41,9 +40,7 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
           ))}
         </div>
 
-        {/* Contenido */}
         <div className="reward-content">
-          {/* Moneda */}
           <div className="reward-coin-wrapper" aria-hidden>
             <svg className="reward-coin" viewBox="0 0 100 100" width="120" height="120">
               <defs>
@@ -77,43 +74,43 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
             <div className="reward-coin-shine" />
           </div>
 
-          {/* Texto */}
           <h2 className="reward-title">¡Tarea Completada!</h2>
+
           <div className="reward-amount">
             <span className="reward-plus">+</span>
             <span className="reward-value">{coins}</span>
             <span className="reward-label">UTMCoins</span>
           </div>
+
           <p className="reward-message">
-            {coins > 0 ? "¡Sigue así, lo estás haciendo genial! 🎉" : "Ya habías reclamado las monedas de esta tarea."}
+            {coins > 0
+              ? "¡Sigue así, lo estás haciendo genial! 🎉"
+              : "Ya habías reclamado las monedas de esta tarea."
+            }
           </p>
 
-          {/* Botones */}
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 16, flexWrap: "wrap" }}>
+          <div className="rt-buttons" style={{ marginTop: 16 }}>
             <button onClick={onBack} className="rt-btn rt-btn-light">
               Volver al Componente
             </button>
             {hasNext && (
-              <button onClick={onNext} className="rt-btn rt-btn-primary">
+              <button onClick={onNext} className="rt-btn rt-btn-primary rt-btn-inline">
                 Siguiente tarea <ChevronRight size={16} />
               </button>
             )}
           </div>
 
-          {/* Cerrar opcional */}
           {onClose && (
             <button
               onClick={onClose}
               aria-label="Cerrar"
-              className="rt-btn rt-btn-ghost"
-              style={{ position: "absolute", top: 10, right: 10 }}
+              className="rt-btn rt-btn-ghost reward-close-btn"
             >
               ×
             </button>
           )}
         </div>
 
-        {/* Anillos */}
         <div className="reward-rings" aria-hidden>
           <div className="reward-ring" style={{ animationDelay: "0s" }} />
           <div className="reward-ring" style={{ animationDelay: "0.3s" }} />
@@ -134,8 +131,8 @@ export default function ResolverTarea() {
     fetchCourses,
     getCourseStructureStudent,
     isElementCompleted,
-    reportTaskCompletion, // {curso_id, tarea_id, answers}
-    getTaskSubmission, // {curso_id, tarea_id, answers:[...]}
+    reportTaskCompletion,
+    getTaskSubmission,
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
@@ -163,7 +160,7 @@ export default function ResolverTarea() {
   const navMode = location.state?.mode; // "start" | "review"
   const isReview = navMode === "review";
 
-  /* ==================== normalizadores / comparadores ==================== */
+  /* ========= helpers ========= */
   const toStr = (v) => {
     if (v == null) return "";
     if (typeof v === "string") return v;
@@ -177,7 +174,6 @@ export default function ResolverTarea() {
   const toArray = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
   const isPlainObject = (x) => x != null && typeof x === "object" && !Array.isArray(x);
 
-  // Normaliza por tipo (para payload)
   const normalizeAnswerByType = (tipo, raw) => {
     const t = (tipo || "").toLowerCase();
     switch (t) {
@@ -201,13 +197,20 @@ export default function ResolverTarea() {
     }
   };
 
-  // Comparador
   const compareByType = (tipo_pregunta, expected, respuesta) => {
     const t = (tipo_pregunta || "").toLowerCase();
 
     if (t === "seleccion_multiple" || t === "multi_seleccion") {
-      const exp = Array.isArray(expected?.correctas) ? expected.correctas : Array.isArray(expected) ? expected : [];
-      const res = Array.isArray(respuesta) ? respuesta : respuesta == null ? [] : [respuesta];
+      const exp = Array.isArray(expected?.correctas)
+        ? expected.correctas
+        : Array.isArray(expected)
+          ? expected
+          : [];
+      const res = Array.isArray(respuesta)
+        ? respuesta
+        : respuesta == null
+          ? []
+          : [respuesta];
       const toKey = (v) => (Number.isNaN(Number(v)) ? String(v) : Number(v));
       const A = [...new Set(exp.map(toKey))].sort();
       const B = [...new Set(res.map(toKey))].sort();
@@ -254,7 +257,6 @@ export default function ResolverTarea() {
     return norm(respuesta) === norm(expected);
   };
 
-  // Payload
   const buildSubmissionPayload = (cursoId, tareaIdNum, acts, resMap) => {
     const answers = acts.map((a) => {
       const r = resMap[a.id] || {};
@@ -281,7 +283,6 @@ export default function ResolverTarea() {
     };
   };
 
-  /* ========================== helpers de estructura ========================== */
   const collectTaskActivities = useCallback((tareaObj) => {
     if (!tareaObj) return [];
     const childActs = Array.isArray(tareaObj.children)
@@ -338,17 +339,23 @@ export default function ResolverTarea() {
 
   /* ============================== derivados ============================== */
   const total = activities.length;
-  const correctCount = useMemo(() => Object.values(results).filter((r) => r.correct).length, [results]);
+  const correctCount = useMemo(
+    () => Object.values(results).filter((r) => r.correct).length,
+    [results]
+  );
   const done = total > 0 && correctCount === total;
 
   const questionCount = useMemo(
     () => activities.filter((a) => a.tipo_actividad === "pregunta").length,
     [activities]
   );
-  const gameCount = useMemo(() => activities.filter((a) => a.tipo_actividad === "juego").length, [activities]);
+  const gameCount = useMemo(
+    () => activities.filter((a) => a.tipo_actividad === "juego").length,
+    [activities]
+  );
   const pct = total ? Math.round((correctCount / total) * 100) : 0;
 
-  /* ====================== envío al completar (sin fallback local) ====================== */
+  /* ====================== envío/completado ====================== */
   const sendTaskCompletion = useCallback(async () => {
     if (!curso || !tarea || !reportTaskCompletion) return;
 
@@ -362,12 +369,11 @@ export default function ResolverTarea() {
       meta: { from: "ResolverTarea.jsx", user_agent: navigator?.userAgent ?? "" },
     };
 
-    const r = await reportTaskCompletion(metaWrap); // debe ser 2xx si el backend confirma
+    const r = await reportTaskCompletion(metaWrap);
     sentCompletionRef.current = true;
     return r;
   }, [curso, tarea, activities, results, reportTaskCompletion, startedAt]);
 
-  // Normaliza opciones
   const extractOptions = (a) => {
     let op = a?.opciones;
     if (typeof op === "string") {
@@ -417,10 +423,10 @@ export default function ResolverTarea() {
       const arr = Array.isArray(value?.correctas)
         ? value.correctas
         : Array.isArray(value)
-        ? value
-        : value == null
-        ? []
-        : [value];
+          ? value
+          : value == null
+            ? []
+            : [value];
       const labels = arr.map((v) => map.get(toId(v)) ?? String(v));
       return labels.length ? join(labels) : "—";
     }
@@ -440,7 +446,7 @@ export default function ResolverTarea() {
     return String(value ?? "—");
   };
 
-  // Envía al completar y re-consulta submission para dejarla “resuelta”
+  // auto-report + refresco post-completado
   useEffect(() => {
     if (!done || isReview) return;
     if (sentCompletionRef.current) return;
@@ -450,10 +456,10 @@ export default function ResolverTarea() {
       try {
         setSending(true);
 
-        // 1) Reportar
+        // reportar
         const result = await sendTaskCompletion();
 
-        // 2) Re-consultar submission para poblar revisión y marcarla resuelta (sin local)
+        // refrescar submission => modo revisión instantánea
         if (getTaskSubmission) {
           try {
             const submission = await getTaskSubmission(curso.id, Number(tareaId));
@@ -490,14 +496,14 @@ export default function ResolverTarea() {
               });
 
               setResults(map);
-              setQueue([]); // ya no hay pendientes
+              setQueue([]); // ya no quedan pendientes
             }
           } catch (e) {
             console.warn("No se pudo actualizar la revisión con getTaskSubmission:", e);
           }
         }
 
-        // 3) Mostrar animación solo si backend reportó monedas y (si aplica) primera_vez
+        // Mostrar overlay recompensa solo si aplica
         const coins =
           (typeof result?.utmcoins_ganadas === "number" && result.utmcoins_ganadas) ||
           (typeof result?.coins === "number" && result.coins) ||
@@ -519,7 +525,7 @@ export default function ResolverTarea() {
         setSending(false);
       }
     })();
-  }, [done, isReview, curso, tarea, sendTaskCompletion, getTaskSubmission, activities, tareaId]);
+  }, [done, isReview, curso, tarea, sendTaskCompletion, getTaskSubmission, activities, tareaId, compareByType, toDisplay]);
 
   /* ============================ carga inicial ============================ */
   useEffect(() => {
@@ -554,7 +560,7 @@ export default function ResolverTarea() {
         const compId = findComponentIdForTask(struct, tid);
         setComponentId(compId);
 
-        // siguiente tarea en mismo componente
+        // siguiente tarea
         let next = null;
         try {
           const compNode = struct
@@ -569,6 +575,7 @@ export default function ResolverTarea() {
         } catch {}
         setNextTask(next);
 
+        // modo review
         if (isReview && getTaskSubmission) {
           try {
             const submission = await getTaskSubmission(foundCourse.id, Number(tareaId));
@@ -605,7 +612,7 @@ export default function ResolverTarea() {
               });
 
               setResults(map);
-              setQueue([]); // review
+              setQueue([]); // review mode
               setLoading(false);
               return;
             }
@@ -614,7 +621,7 @@ export default function ResolverTarea() {
           }
         }
 
-        // No review o sin submission
+        // modo start normal
         const init = {};
         acts.forEach((a) => {
           init[a.id] = {
@@ -639,7 +646,7 @@ export default function ResolverTarea() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codigoCurso, tareaId, isReview]);
 
-  /* ===================== Footer: mostrar/ocultar ===================== */
+  /* ===================== Footer visible ===================== */
   useEffect(() => {
     if (!setFooterVisible) return;
     if (loading) setFooterVisible(false);
@@ -782,9 +789,11 @@ export default function ResolverTarea() {
 
   if (!curso || !tarea) {
     return (
-      <div className="rt-root rt-center">
-        <span className="rt-dim">No se pudo cargar la tarea.</span>
+      <div className="rt-root">
         {RT_STYLES}
+        <div className="rt-empty">
+          <span className="rt-dim">No se pudo cargar la tarea.</span>
+        </div>
       </div>
     );
   }
@@ -793,19 +802,44 @@ export default function ResolverTarea() {
     <div className="rt-root">
       {RT_STYLES}
 
+      {/* Header móvil con botón volver y título corto */}
+      <div className="rt-header-mobile">
+        <button
+          onClick={handleBackToComponent}
+          disabled={sending}
+          className="rt-btn rt-btn-back"
+        >
+          <ArrowLeft size={16} />
+          <span>{sending ? "Guardando…" : "Volver"}</span>
+        </button>
+
+        <div className="rt-header-mobile-info">
+          <div className="rt-eyebrow rt-eyebrow-blue">Tarea</div>
+          <div className="rt-mobile-title">
+            {tarea.nombre}
+            {isReview ? " — Revisión" : ""}
+          </div>
+        </div>
+      </div>
+
       <div className="rt-container">
-        {/* Sidebar Derecha */}
+        {/* ===== SIDEBAR (solo desktop) ===== */}
         <aside className="rt-sidebar">
-          {/* Topbar / Volver */}
+          {/* Topbar / volver (desktop) */}
           <div className="rt-topbar">
-            <button onClick={handleBackToComponent} disabled={sending} className="rt-btn rt-btn-ghost">
-              <ArrowLeft size={16} /> {sending ? "Guardando…" : "Volver"}
+            <button
+              onClick={handleBackToComponent}
+              disabled={sending}
+              className="rt-btn rt-btn-back"
+            >
+              <ArrowLeft size={16} />
+              <span>{sending ? "Guardando…" : "Volver"}</span>
             </button>
           </div>
 
-          {/* Info tarea */}
+          {/* Card tarea */}
           <div className="rt-card rt-pop">
-            <div className="rt-eyebrow">Tarea</div>
+            <div className="rt-eyebrow rt-eyebrow-blue">Tarea</div>
             <h2 className="rt-title">
               {tarea.nombre}
               {isReview ? " — Revisión" : ""}
@@ -815,11 +849,13 @@ export default function ResolverTarea() {
 
           {/* Progreso */}
           <div className="rt-card">
-            <div className="rt-row rt-row-gap">
+            <div className="rt-row rt-row-between rt-row-gap">
               <div className="rt-row rt-row-gap">
-                <Target size={16} />
-                <strong>{correctCount}</strong>
-                <span className="rt-dim">/ {total} {isReview ? "contestadas" : "correctas"}</span>
+                <Target size={16} className="rt-icon-blue" />
+                <strong className="rt-strong">{correctCount}</strong>
+                <span className="rt-dim">
+                  / {total} {isReview ? "contestadas" : "correctas"}
+                </span>
               </div>
               <div className={`rt-badge ${done ? "rt-badge-success" : ""}`}>{pct}%</div>
             </div>
@@ -846,7 +882,7 @@ export default function ResolverTarea() {
           </div>
 
           {/* KPIs y Siguiente */}
-          <div className="rt-grid-2">
+          <div className="rt-card rt-card-grid">
             <div className="rt-kpi rt-kpi-blue">
               <div className="rt-kpi-label">Preguntas</div>
               <div className="rt-kpi-value">{questionCount}</div>
@@ -857,34 +893,124 @@ export default function ResolverTarea() {
             </div>
 
             {done && nextTask && !isReview && (
-              <button onClick={handleGoNextTask} className="rt-btn rt-btn-primary" style={{ marginTop: 10 }}>
+              <button
+                onClick={handleGoNextTask}
+                className="rt-btn rt-btn-primary rt-nexttask-btn"
+              >
                 Siguiente tarea <ChevronRight size={16} />
               </button>
             )}
           </div>
         </aside>
 
-        {/* Contenido */}
+        {/* ===== BLOQUE RESUMEN PARA MÓVIL (sidebar compacta arriba en mobile) ===== */}
+        <div className="rt-mobileProgress">
+          {/* Card tarea resumida */}
+          <div className="rt-card rt-pop">
+            <div className="rt-eyebrow rt-eyebrow-blue">Tarea</div>
+            <h2 className="rt-title">
+              {tarea.nombre}
+              {isReview ? " — Revisión" : ""}
+            </h2>
+            {tarea.descripcion && <p className="rt-desc">{tarea.descripcion}</p>}
+          </div>
+
+          {/* Progreso */}
+          <div className="rt-card">
+            <div className="rt-row rt-row-between rt-row-gap">
+              <div className="rt-row rt-row-gap">
+                <Target size={16} className="rt-icon-blue" />
+                <strong className="rt-strong">{correctCount}</strong>
+                <span className="rt-dim">
+                  / {total} {isReview ? "contestadas" : "correctas"}
+                </span>
+              </div>
+              <div className={`rt-badge ${done ? "rt-badge-success" : ""}`}>{pct}%</div>
+            </div>
+
+            <div className="rt-progress">
+              <div className="rt-progress-bar" style={{ width: `${pct}%` }} />
+              <div className="rt-progress-stripes" />
+            </div>
+
+            <div className="rt-dots">
+              {activities.map((a, i) => {
+                const r = results[a.id] || { correct: false };
+                const isCurrent = !isReview && i === (queue[0] ?? null);
+                return (
+                  <div
+                    key={a.id}
+                    title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"}`}
+                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${isCurrent ? "rt-dot-current" : ""}`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          {/* KPIs */}
+          <div className="rt-card rt-card-grid">
+            <div className="rt-kpi rt-kpi-blue">
+              <div className="rt-kpi-label">Preguntas</div>
+              <div className="rt-kpi-value">{questionCount}</div>
+            </div>
+            <div className="rt-kpi rt-kpi-purple">
+              <div className="rt-kpi-label">Juegos</div>
+              <div className="rt-kpi-value">{gameCount}</div>
+            </div>
+
+            {done && nextTask && !isReview && (
+              <button
+                onClick={handleGoNextTask}
+                className="rt-btn rt-btn-primary rt-nexttask-btn"
+              >
+                Siguiente tarea <ChevronRight size={16} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* ===== CONTENIDO PRINCIPAL ===== */}
         <main className="rt-main">
           {!isReview ? (
             done ? (
-              <div className="rt-done">
-                <CheckCircle size={36} />
-                <h3>¡Tarea completada!</h3>
-                <p>Todas las actividades fueron respondidas correctamente.</p>
-                <div className="rt-buttons">
+              <div className="rt-done rt-done-dark">
+                <div className="rt-done-icon rt-done-icon-dark">
+                  <CheckCircle size={36} />
+                </div>
+
+                <h3 className="rt-done-title-dark">¡Tarea Completada!</h3>
+
+                <p className="rt-done-desc-dark">
+                  Todas las actividades fueron respondidas correctamente.
+                </p>
+
+                <div className="rt-buttons" style={{ marginTop: 8 }}>
                   <button onClick={handleBackToComponent} className="rt-btn rt-btn-light">
                     Volver al Componente
                   </button>
-                  <button onClick={() => handleReview()} className="rt-btn rt-btn-primary">
+                  <button onClick={handleReview} className="rt-btn rt-btn-primary rt-btn-inline">
                     Revisar
+                  </button>
+                </div>
+
+                <div className="rt-restart-zone">
+                  <button onClick={restartAll} className="rt-btn rt-btn-ghost">
+                    Reintentar toda la tarea
                   </button>
                 </div>
               </div>
             ) : currentActivity ? (
-              <ActivityRunner key={currentActivity.id} activity={currentActivity} onResult={handleResult} onSkip={skipQuestion} />
+              <ActivityRunner
+                key={currentActivity.id}
+                activity={currentActivity}
+                onResult={handleResult}
+                onSkip={skipQuestion}
+              />
             ) : (
-              <div className="rt-center rt-dim">Cargando actividad…</div>
+              <div className="rt-empty">
+                <span className="rt-dim">Cargando actividad…</span>
+              </div>
             )
           ) : (
             <ReviewAnswers activities={activities} results={results} />
@@ -921,8 +1047,8 @@ function ActivityRunner({ activity, onResult, onSkip }) {
 
   return (
     <div className="rt-fallback">
-      <div className="rt-eyebrow">Actividad</div>
-      <h3 className="rt-title-sm">{activity?.nombre || "Actividad"}</h3>
+      <div className="rt-eyebrow rt-eyebrow-blue">Actividad</div>
+      <h3 className="rt-title-sm"> {activity?.nombre || activity?.titulo || "Actividad"} </h3>
       <p className="rt-desc">Renderer pendiente de implementar.</p>
       <div className="rt-buttons">
         <button onClick={() => onResult(true)} className="rt-btn rt-btn-success">
@@ -958,28 +1084,31 @@ function ReviewAnswers({ activities, results }) {
         const showExpected = r.expectedText ?? formatValue(r.expected);
 
         return (
-          <div key={a.id} className={`rt-card rt-review-card ${r.correct ? "rt-review-ok" : ""}`}>
+          <div
+            key={a.id}
+            className={`rt-review-card ${r.correct ? "rt-review-ok" : ""}`}
+          >
             <div className="rt-row rt-row-between">
-              <strong>
+              <strong className="rt-review-strong">
                 Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}
               </strong>
               {r.correct && <span className="rt-dot rt-dot-ok" />}
             </div>
 
             <div className="rt-review-grid">
-              <div>
-                <div className="rt-eyebrow">Tu respuesta</div>
-                <div>{showAnswer}</div>
+              <div className="rt-review-col">
+                <div className="rt-eyebrow rt-eyebrow-blue">Tu respuesta</div>
+                <div className="rt-review-val">{showAnswer}</div>
               </div>
-              <div>
-                <div className="rt-eyebrow">Respuesta correcta</div>
-                <div>{showExpected}</div>
+              <div className="rt-review-col">
+                <div className="rt-eyebrow rt-eyebrow-blue">Respuesta correcta</div>
+                <div className="rt-review-val">{showExpected}</div>
               </div>
 
               {r.meta?.explicacion && (
                 <div className="rt-explain">
-                  <div className="rt-eyebrow">Explicación</div>
-                  <div className="rt-dim">{r.meta.explicacion}</div>
+                  <div className="rt-eyebrow rt-eyebrow-blue">Explicación</div>
+                  <div className="rt-explain-text">{r.meta.explicacion}</div>
                 </div>
               )}
             </div>
@@ -990,150 +1119,598 @@ function ReviewAnswers({ activities, results }) {
   );
 }
 
-/* ============================= Estilos locales ============================= */
+/* ============================= Estilos unificados =============================
+   - Sidebar fijo desktop / tarjetas resumen en móvil
+   - Caja "¡Tarea Completada!" con modo dark y responsive
+   - Evitamos duplicar estilos en cada render
+*/
 const RT_STYLES = (
   <style>{`
   :root {
-    --rt-bg: #313131ff;
-    --rt-card: #09230c7c;
-    --rt-card-2: #09230c86;
-    --rt-border: rgba(255,255,255,.08);
-    --rt-text: #e5e7eb;
-    --rt-dim: #9ca3af;
-    --rt-primary: #6366f1;
-    --rt-primary-2: #8b5cf6;
-    --rt-green: #10b981;
-    --rt-amber: #f59e0b;
-    --rt-blue: #3b82f6;
-    --rt-purple: #a855f7;
-    --rt-gradient:
-    radial-gradient(1200px 600px at 10% -10%, rgba(99, 241, 111, 0.25), transparent 60%),
-    radial-gradient(900px 500px at 100% 10%, rgba(88, 238, 7, 0.18), transparent 60%),
-    var(--rt-bg);
+    --rt-bg-page: #f8fafc;
+    --rt-card-bg: #ffffff;
+    --rt-card-border: #e5e7eb;
+    --rt-card-radius: 14px;
+    --rt-text-main: #0f172a;
+    --rt-text-dim: #64748b;
+    --rt-blue-main: #0f5fb8;
+    --rt-blue-bg: #eef5ff;
+    --rt-blue-border: #bfdbfe;
+    --rt-green-main: #16a34a;
+    --rt-green-bg: #ecfdf5;
+    --rt-green-border: #bbf7d0;
+    --rt-purple-bg: #f5f3ff;
+    --rt-purple-border: #ddd6fe;
+    --rt-purple-main: #6d28d9;
+    --rt-shadow-card: 0 6px 24px rgba(0,0,0,0.06);
+    --rt-shadow-hover: 0 10px 30px rgba(0,0,0,0.08);
+    --rt-radius-pill: 9999px;
   }
 
+  /* ROOT LAYOUT */
   .rt-root {
+    background: var(--rt-bg-page);
     min-height: calc(100vh - var(--footer-h, 0px));
-    padding: 14px 16px;
-    background: radial-gradient(1200px 600px at 10% -10%, rgba(99, 241, 111, 0.25), transparent 60%),
-                radial-gradient(900px 500px at 100% 10%, rgba(88, 238, 7, 0.18), transparent 60%),
-                var(--rt-bg);
-    color: var(--rt-text);
-    display: flex; flex-direction: column;
+    padding: 16px clamp(12px, 2vw, 20px);
+    color: var(--rt-text-main);
+    display: flex;
+    flex-direction: column;
   }
-  .rt-center { display:flex; align-items:center; justify-content:center; }
-  .rt-dim { color: var(--rt-dim); }
 
- .rt-container {
-  max-width: 1280px; width: 100%; margin: 0 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  column-gap: clamp(16px, 2.2vw, 28px);
-  row-gap: 16px;
-  align-items: start;
-  flex: 1 1 auto; min-height: 0;
-}
+  /* header compacto sólo visible en móvil */
+  .rt-header-mobile {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .rt-header-mobile-info {
+    flex:1;
+    min-width:0;
+  }
+  .rt-mobile-title{
+    font-weight:700;
+    font-size:1rem;
+    color:var(--rt-text-main);
+    line-height:1.2;
+    word-break:break-word;
+  }
+  .rt-eyebrow {
+    font-size: .7rem;
+    text-transform: uppercase;
+    font-weight:600;
+    letter-spacing:.08em;
+    color: var(--rt-text-dim);
+  }
+  .rt-eyebrow-blue {
+    color: var(--rt-blue-main);
+  }
 
-.rt-main {
-  grid-column: 1;
-  grid-row: 1;
-  border: 1px solid var(--rt-border);
-  background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.01));
-  border-radius: 14px; padding: 14px;
-  min-height: 0;
-  min-width: 0;
-}
+  /* container 2 columnas desktop */
+  .rt-container {
+    max-width: 1280px;
+    width: 100%;
+    margin: 0 auto;
+    display: grid;
+    column-gap: clamp(16px,2vw,24px);
+    row-gap: 16px;
+    grid-template-columns: minmax(0,1fr) 320px;
+    align-items: start;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
 
-.rt-sidebar {
-  grid-column: 2;
-  grid-row: 1;
-  position: sticky; top: 10px;
-  align-self: start;
-  display: grid; gap: 12px; height: fit-content;
-  margin-left: 15px;
-  transition: transform .2s ease, opacity .2s ease;
-}
-
-  .rt-topbar { display:flex; justify-content:flex-start; }
-
-  .rt-card { border: 1px solid var(--rt-border); background: var(--rt-card); border-radius: 14px; padding: 14px; }
-  .rt-pop { position: relative; overflow: hidden; }
-  .rt-pop:before{ content:""; position:absolute; inset: -1px; border-radius: 16px; background: radial-gradient(400px 120px at -20% -20%, rgba(99,102,241,.25), transparent 60%); pointer-events:none; }
-
-  .rt-title { margin: 6px 0 4px 0; font-size: 18px; font-weight: 800; letter-spacing:.2px; }
-  .rt-title-sm { margin: 6px 0 4px 0; font-size: 16px; font-weight: 700; }
-  .rt-eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--rt-dim); }
-  .rt-desc { margin: 6px 0 0 0; color: var(--rt-dim); }
-
-  .rt-row { display:flex; align-items:center; gap: 8px; }
-  .rt-row-between { display:flex; align-items:center; justify-content:space-between; gap: 8px; }
-  .rt-row-gap { gap: 8px; }
-
-  .rt-badge { padding: 4px 10px; border-radius: 999px; border:1px solid var(--rt-border); background: rgba(255,255,255,.04); font-weight:700; font-size:12px; }
-  .rt-badge-success { background: rgba(16,185,129,.15); border-color: rgba(16,185,129,.3); }
-
-  .rt-progress { position: relative; height: 10px; border-radius: 999px; overflow: hidden; border:1px solid var(--rt-border); background: linear-gradient(180deg, #0e200bff, #1b1b1bff); margin-top: 10px; }
-  .rt-progress-bar { position:absolute; inset:0; width:0; background: linear-gradient(90deg, var(--rt-primary), var(--rt-primary-2)); animation: rtGrow .45s ease; }
-  .rt-progress-stripes { position:absolute; inset:0; background-size: 20px 20px; background-image: linear-gradient(45deg, rgba(255,255,255,.08) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.08) 50%, rgba(255,255,255,.08) 75%, transparent 75%, transparent); mix-blend-mode: overlay; animation: rtMove 1.2s linear infinite; pointer-events:none; }
-
-  .rt-dots { display:flex; flex-wrap:wrap; gap: 6px; margin-top: 12px; }
-  .rt-dot { width: 12px; height: 12px; border-radius: 999px; background: #1f2937; border:1px solid var(--rt-border); }
-  .rt-dot-ok { background: var(--rt-green); box-shadow: 0 0 0 2px rgba(16,185,129,.15); }
-  .rt-dot-current { outline:2px solid var(--rt-blue); box-shadow: 0 0 0 2px rgba(147,197,253,.35); }
-
-  .rt-grid-2 { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .rt-kpi { border: 1px solid var(--rt-border); border-radius: 12px; padding: 10px; background: var(--rt-card-2); }
-  .rt-kpi-label { font-size: 11px; color: var(--rt-dim); letter-spacing:.08em; text-transform:uppercase; }
-  .rt-kpi-value { font-size: 22px; font-weight: 800; }
-  .rt-kpi-blue { box-shadow: inset 0 0 0 1px rgba(59,130,246,.12); }
-  .rt-kpi-purple { box-shadow: inset 0 0 0 1px rgba(168,85,247,.12); }
-
-  .rt-btn { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:10px; border:1px solid var(--rt-border); cursor:pointer; font-weight:700; }
-  .rt-btn svg { flex: 0 0 auto; }
-  .rt-btn-primary { background: linear-gradient(90deg, var(--rt-primary), var(--rt-primary-2)); color:#fff; border:none; box-shadow: 0 10px 24px rgba(99,102,241,.18); }
-  .rt-btn-primary:hover{ transform: translateY(-1px); filter: brightness(1.03); }
-  .rt-btn-success { background: var(--rt-green); color:#00110a; border:none; }
-  .rt-btn-light { background: rgba(255,255,255,.06); color:#fff; }
-  .rt-btn-ghost { background: rgba(255,255,255,.04); color:#fff; }
-
-  .rt-done { border: 1px solid var(--rt-border); background: radial-gradient(600px 200px at -10% -40%, rgba(16,185,129,.18), transparent 60%), var(--rt-card); border-radius: 16px; padding: 20px; text-align:center; display:grid; place-items:center; gap: 8px; }
-  .rt-buttons { display:flex; gap: 10px; justify-content:center; flex-wrap:wrap; margin-top: 4px; }
-
-  .rt-fallback { border: 1px solid var(--rt-border); background: var(--rt-card); border-radius: 16px; padding: 16px; }
-
-  .rt-review { display: grid; gap: 12px; }
-  .rt-review-card { transition: transform .15s ease; }
-  .rt-review-card:hover{ transform: translateY(-1px); }
-  .rt-review-grid { display:grid; gap:8px; grid-template-columns: 1fr; }
-  .rt-explain { border-top: 1px dashed var(--rt-border); padding-top: 8px; }
-  .rt-review-ok { box-shadow: inset 0 0 0 1px rgba(16,185,129,.18); }
-
- @media (max-width: 900px){
-  .rt-container { grid-template-columns: 1fr; }
-  .rt-main, .rt-sidebar {
+  /* MAIN CONTENT */
+  .rt-main {
     grid-column: 1;
-    grid-row: auto;
+    grid-row: 1;
+    background: var(--rt-card-bg);
+    border: 1px solid var(--rt-card-border);
+    border-radius: var(--rt-card-radius);
+    box-shadow: var(--rt-shadow-card);
+    padding: 16px;
+    min-height: 0;
+    min-width: 0;
   }
-  .rt-sidebar { position: static; }
-}
 
-  /* Animaciones */
+  /* SIDEBAR (desktop) */
+  .rt-sidebar {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 10px;
+    align-self: start;
+    display: grid;
+    gap: 12px;
+    height: fit-content;
+  }
+
+  /* resumen móvil (hidden desktop por defecto) */
+  .rt-mobileProgress {
+    display:none;
+  }
+
+  /* Top bar (volver) desktop-only */
+  .rt-topbar {
+    display:flex;
+    justify-content:flex-start;
+  }
+
+  /* CARD BASE */
+  .rt-card {
+    background: var(--rt-card-bg);
+    border: 1px solid var(--rt-card-border);
+    border-radius: var(--rt-card-radius);
+    box-shadow: var(--rt-shadow-card);
+    padding: 14px 16px;
+  }
+
+  .rt-pop {
+    position: relative;
+    overflow: hidden;
+  }
+  .rt-pop:before{
+    content:"";
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background: radial-gradient(
+      500px 200px at -10% -20%,
+      rgba(15,95,184,0.10),
+      transparent 70%
+    );
+  }
+
+  .rt-title {
+    margin: 4px 0 4px;
+    font-size: 1rem;
+    color: var(--rt-text-main);
+    font-weight: 800;
+    letter-spacing: .02em;
+    line-height:1.25;
+    word-break: break-word;
+  }
+  .rt-title-sm {
+    margin: 4px 0;
+    font-size: .95rem;
+    font-weight:700;
+    color: var(--rt-text-main);
+  }
+  .rt-desc {
+    margin: 4px 0 0 0;
+    color: var(--rt-text-dim);
+    font-size:.9rem;
+    line-height:1.35;
+  }
+
+  .rt-row {
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .rt-row-between {
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .rt-row-gap { gap:8px; }
+
+  .rt-icon-blue {
+    color: var(--rt-blue-main);
+  }
+  .rt-strong {
+    font-weight:700;
+    color:var(--rt-text-main);
+  }
+
+  /* BADGES / PILLS */
+  .rt-badge {
+    padding: 4px 10px;
+    border-radius: var(--rt-radius-pill);
+    border:1px solid var(--rt-card-border);
+    background:#f8fafc;
+    font-weight:700;
+    font-size:.75rem;
+    color:var(--rt-text-main);
+    line-height:1.2;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04) inset;
+  }
+  .rt-badge-success {
+    background: var(--rt-green-bg);
+    border-color: var(--rt-green-border);
+    color: var(--rt-green-main);
+  }
+
+  /* PROGRESS BAR */
+  .rt-progress {
+    position: relative;
+    height: 10px;
+    border-radius: var(--rt-radius-pill);
+    overflow: hidden;
+    border:1px solid var(--rt-card-border);
+    background: #f1f5f9;
+    margin-top: 10px;
+  }
+  .rt-progress-bar {
+    position:absolute;
+    inset:0;
+    width:0;
+    background: linear-gradient(90deg,#4f46e5,#7c3aed);
+    animation: rtGrow .45s ease;
+  }
+  .rt-progress-stripes {
+    position:absolute;
+    inset:0;
+    background-size:20px 20px;
+    background-image:linear-gradient(45deg,rgba(255,255,255,.4) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.4) 50%,rgba(255,255,255,.4) 75%,transparent 75%,transparent);
+    mix-blend-mode: soft-light;
+    animation: rtMove 1.2s linear infinite;
+    pointer-events:none;
+  }
+
+  /* DOTS progreso preguntas */
+  .rt-dots {
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    margin-top:12px;
+  }
+  .rt-dot {
+    width:12px;
+    height:12px;
+    border-radius:var(--rt-radius-pill);
+    background:#e2e8f0;
+    border:1px solid var(--rt-card-border);
+  }
+  .rt-dot-ok {
+    background: var(--rt-green-bg);
+    border-color: var(--rt-green-border);
+    box-shadow:0 0 0 2px rgba(22,163,74,.15);
+  }
+  .rt-dot-current {
+    outline:2px solid var(--rt-blue-main);
+    box-shadow:0 0 0 2px rgba(15,95,184,.25);
+  }
+
+  /* KPI GRID */
+  .rt-card-grid {
+    display:grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap:12px;
+  }
+  .rt-kpi {
+    border:1px solid var(--rt-card-border);
+    border-radius:12px;
+    background:#f8fafc;
+    padding:10px 12px;
+    box-shadow:0 2px 4px rgba(0,0,0,.03) inset;
+  }
+  .rt-kpi-label {
+    font-size:.7rem;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+    color:var(--rt-text-dim);
+    font-weight:600;
+  }
+  .rt-kpi-value {
+    font-size:1.25rem;
+    font-weight:800;
+    color:var(--rt-text-main);
+    line-height:1.2;
+  }
+  .rt-kpi-blue {
+    box-shadow: inset 0 0 0 1px var(--rt-blue-border);
+    background: var(--rt-blue-bg);
+    color: var(--rt-blue-main);
+  }
+  .rt-kpi-purple {
+    box-shadow: inset 0 0 0 1px var(--rt-purple-border);
+    background: var(--rt-purple-bg);
+    color: var(--rt-purple-main);
+  }
+
+  .rt-nexttask-btn {
+    grid-column: 1 / -1;
+    justify-content:center;
+    text-align:center;
+    font-size:.9rem;
+    font-weight:700;
+  }
+
+  /* BUTTONS */
+  .rt-buttons {
+    display:flex;
+    flex-wrap:wrap;
+    row-gap:8px;
+    column-gap:10px;
+    justify-content:center;
+  }
+
+  .rt-btn {
+    position:relative;
+    overflow:hidden;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    padding:10px 14px;
+    border-radius:10px;
+    border:1px solid var(--rt-card-border);
+    background:#fff;
+    color:var(--rt-text-main);
+    font-weight:700;
+    font-size:.9rem;
+    cursor:pointer;
+    line-height:1.2;
+    transition:transform .12s ease, box-shadow .15s ease, background .15s ease;
+  }
+  .rt-btn svg { flex-shrink:0; }
+
+  .rt-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--rt-shadow-hover);
+    background:#f8fafc;
+  }
+
+  .rt-btn-back {
+    background:#f8fafc;
+    border:1px solid #e2e8f0;
+    border-radius:10px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04) inset;
+    font-weight:600;
+    font-size:.85rem;
+    line-height:1.2;
+    color:#0f172a;
+    padding:8px 12px;
+  }
+
+  .rt-btn-primary {
+    background: linear-gradient(90deg,#4f46e5,#7c3aed);
+    color:#fff;
+    border:none;
+    box-shadow: 0 10px 24px rgba(99,102,241,.18);
+  }
+  .rt-btn-primary:hover{
+    filter:brightness(1.05);
+  }
+
+  .rt-btn-success {
+    background: var(--rt-green-main);
+    border:none;
+    color:#fff;
+  }
+
+  .rt-btn-light {
+    background:#f8fafc;
+    border:1px solid var(--rt-card-border);
+    color:var(--rt-text-main);
+  }
+
+  .rt-btn-ghost {
+    background:#fff;
+    border:1px solid var(--rt-card-border);
+    color:var(--rt-text-dim);
+  }
+
+  .rt-btn-inline {
+    display:inline-flex;
+    align-items:center;
+  }
+
+  /* COMPLETED STATE BOX (modo dark reward-like) */
+  .rt-done-dark {
+    border-radius: 16px;
+    padding: 20px;
+    text-align: center;
+    display: grid;
+    place-items: center;
+    gap: 8px;
+
+    background: linear-gradient(135deg, #0a1f0d 0%, #1a3a1f 100%);
+    border: 2px solid rgba(16, 185, 129, 0.3);
+    box-shadow:
+      0 25px 50px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 0 60px rgba(16, 185, 129, 0.2);
+    color: #fff;
+  }
+
+  .rt-done-icon-dark {
+    color: #10b981;
+    display: flex;
+    filter: drop-shadow(0 0 8px rgba(16,185,129,.6));
+  }
+
+  .rt-done-title-dark {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #10b981, #34d399);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-shadow: 0 0 20px rgba(16,185,129,.4);
+  }
+
+  .rt-done-desc-dark {
+    margin: 0;
+    font-size: .9rem;
+    line-height: 1.4;
+    color: #9ca3af;
+  }
+
+  /* Override botones cuando están dentro del dark box */
+  .rt-done-dark .rt-btn-light{
+    background:rgba(255,255,255,0.08);
+    border:1px solid rgba(255,255,255,0.2);
+    color:#fff;
+  }
+  .rt-done-dark .rt-btn-primary{
+    background: linear-gradient(90deg,#10b981,#34d399);
+    color:#0f172a;
+    border:0;
+    box-shadow:0 10px 24px rgba(16,185,129,.4);
+  }
+  .rt-done-dark .rt-btn-ghost{
+    background:rgba(255,255,255,0.06);
+    border:1px solid rgba(255,255,255,0.12);
+    color:#9ca3af;
+  }
+
+  .rt-restart-zone {
+    margin-top:12px;
+  }
+
+  /* FALLBACK / EMPTY */
+  .rt-fallback,
+  .rt-empty {
+    border:1px solid var(--rt-card-border);
+    background:var(--rt-card-bg);
+    border-radius:16px;
+    box-shadow:var(--rt-shadow-card);
+    padding:16px;
+    text-align:center;
+    color:var(--rt-text-dim);
+    font-size:.9rem;
+  }
+
+  /* REVIEW LIST */
+  .rt-review {
+    display:grid;
+    gap:12px;
+  }
+  .rt-review-card {
+    background: var(--rt-card-bg);
+    border:1px solid var(--rt-card-border);
+    border-radius: var(--rt-card-radius);
+    box-shadow: var(--rt-shadow-card);
+    padding:14px 16px;
+    transition: box-shadow .15s ease, transform .15s ease;
+  }
+  .rt-review-card:hover {
+    box-shadow: var(--rt-shadow-hover);
+    transform: translateY(-1px);
+  }
+  .rt-review-ok {
+    background: linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%);
+    border-color: var(--rt-green-border);
+    box-shadow:0 8px 24px rgba(0,0,0,.05);
+  }
+  .rt-review-strong {
+    font-weight:600;
+    color:var(--rt-text-main);
+    font-size:.9rem;
+    line-height:1.3;
+  }
+  .rt-review-grid {
+    display:grid;
+    gap:12px;
+    margin-top:12px;
+  }
+  .rt-review-col .rt-review-val{
+    font-size:.9rem;
+    color:var(--rt-text-main);
+    line-height:1.4;
+    word-break:break-word;
+  }
+  .rt-explain {
+    border-top:1px dashed var(--rt-card-border);
+    padding-top:8px;
+  }
+  .rt-explain-text {
+    color:var(--rt-text-dim);
+    font-size:.85rem;
+    line-height:1.4;
+    word-break:break-word;
+  }
+
+  /* =================== RESPONSIVE =================== */
+
+  /* Desktop header oculto en desktop? (en desktop lo ocultamos abajo) */
+  @media (min-width: 768px){
+    .rt-header-mobile {
+      display:none;
+    }
+    .rt-mobileProgress{
+      display:none;
+    }
+  }
+
+  /* En pantallas chicas (mobile), ocultamos sidebar desktop y mostramos rt-mobileProgress */
+  @media (max-width: 767px){
+    .rt-container {
+      grid-template-columns: 1fr;
+    }
+    .rt-main, .rt-sidebar {
+      grid-column: 1;
+      grid-row: auto;
+    }
+    .rt-sidebar {
+      position: static;
+      display:none;
+    }
+    .rt-topbar {
+      display:none;
+    }
+
+    .rt-mobileProgress{
+      display:grid;
+      gap:12px;
+      grid-column:1;
+      grid-row:auto;
+    }
+
+    .rt-card-grid {
+      grid-template-columns: repeat(2,minmax(0,1fr));
+    }
+
+    .rt-nexttask-btn {
+      grid-column:1 / -1;
+      width:100%;
+    }
+  }
+
+  /* REVIEW GRID en desktop: 2 col */
+  @media (min-width: 640px){
+    .rt-review-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .rt-explain {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* Ajustes mobile para caja Completada */
+  @media (max-width:480px){
+    .rt-done-dark{
+      padding:16px;
+      border-radius:14px;
+    }
+    .rt-done-title-dark{
+      font-size:1.1rem;
+    }
+    .rt-done-desc-dark{
+      font-size:.8rem;
+    }
+
+    .rt-buttons{
+      flex-direction:column;
+    }
+    .rt-buttons .rt-btn{
+      width:100%;
+      justify-content:center;
+    }
+  }
+
+  /* ================= Animaciones barra progreso ================= */
   @keyframes rtGrow { from { width:0 } to { width: var(--rt-pct,100%) } }
   @keyframes rtMove { 0%{ background-position:0 0 } 100%{ background-position:40px 0 } }
 
-  html, body{
-    height: 100%;
-    margin: 0;
-    background: var(--rt-gradient);
-    background-attachment: fixed;
-  }
-
-  #root, .app{
-    min-height: 100%;
-    background: transparent;
-  }
-
-  /* ===== Overlay de recompensa ===== */
+  /* ================= Overlay recompensa ================= */
 .reward-overlay {
   position: fixed;
   inset: 0;
@@ -1144,6 +1721,7 @@ const RT_STYLES = (
               rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(8px);
   animation: rewardFadeIn 0.3s ease;
+  padding:16px;
 }
 
 .reward-container {
@@ -1153,17 +1731,34 @@ const RT_STYLES = (
   background: linear-gradient(135deg, #0a1f0d 0%, #1a3a1f 100%);
   border: 2px solid rgba(16, 185, 129, 0.3);
   border-radius: 24px;
-  box-shadow: 
+  box-shadow:
     0 25px 50px rgba(0, 0, 0, 0.5),
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 0 60px rgba(16, 185, 129, 0.3);
   animation: rewardBounceIn 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  color: #fff;
+  text-align:center;
 }
 
 .reward-content {
   position: relative;
   z-index: 2;
   text-align: center;
+}
+
+/* Botón cerrar */
+.reward-close-btn {
+  position:absolute;
+  top:10px;
+  right:10px;
+  padding:4px 8px;
+  font-size:1rem;
+  line-height:1;
+  border-radius:8px;
+  background:rgba(255,255,255,0.08);
+  border:1px solid rgba(255,255,255,0.2);
+  color:#fff;
+  font-weight:600;
 }
 
 /* Moneda animada */
@@ -1183,9 +1778,9 @@ const RT_STYLES = (
 .reward-coin-shine {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, 
-    transparent 0%, 
-    rgba(255, 255, 255, 0.6) 50%, 
+  background: linear-gradient(90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.6) 50%,
     transparent 100%);
   border-radius: 50%;
   animation: rewardShine 2s ease-in-out infinite;
@@ -1213,16 +1808,19 @@ const RT_STYLES = (
   font-weight: 900;
   color: #ffd700;
   text-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+  line-height:1;
 }
 
 .reward-plus {
   font-size: 2rem;
   opacity: 0.8;
+  color:#ffd700;
 }
 
 .reward-value {
   font-size: 4rem;
   letter-spacing: -0.02em;
+  color:#ffd700;
 }
 
 .reward-label {
@@ -1230,12 +1828,14 @@ const RT_STYLES = (
   color: #34d399;
   font-weight: 700;
   margin-left: 0.25rem;
+  line-height:1.2;
 }
 
 .reward-message {
   margin: 0;
   color: #9ca3af;
   font-size: 1rem;
+  line-height:1.4;
 }
 
 /* Partículas flotantes */
@@ -1280,7 +1880,7 @@ const RT_STYLES = (
   animation: rewardRingExpand 2s ease-out infinite;
 }
 
-/* Animaciones */
+/* Animaciones del overlay */
 @keyframes rewardFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rewardBounceIn {
   0% { opacity: 0; transform: scale(0.3) rotate(-10deg); }
@@ -1300,6 +1900,9 @@ const RT_STYLES = (
   10% { opacity: 1; }
   100% { opacity: 0; transform: translateX(var(--x)) translateY(var(--y)) scale(1.5); }
 }
-@keyframes rewardRingExpand { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(3); opacity: 0; } }
+@keyframes rewardRingExpand {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(3); opacity: 0; }
+}
   `}</style>
 );

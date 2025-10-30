@@ -257,7 +257,7 @@ const ComponenteTareas = () => {
   const handleStartTask = useCallback(
     async (tarea, mode = "start") => {
       if (!tarea) return;
-      try { await initComodinIfAbsent?.(tarea.id); } catch { }
+      try { await initComodinIfAbsent?.(tarea.id); } catch { /* no-op */ }
       const actividadesVM = buildActividadesVM(tarea);
       navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
         state: { cursoId: curso?.id, componentId: selectedComponent?.id, tarea, actividades: actividadesVM, mode },
@@ -274,7 +274,7 @@ const ComponenteTareas = () => {
     });
   }, [navigate, codigoCurso, curso?.id, selectedComponent?.id, buildActividadesVM]);
 
-  // Ripple en botones (delegado)
+  // Ripple en botones
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -320,8 +320,9 @@ const ComponenteTareas = () => {
 
   const tareas = selectedComponent.children?.filter((t) => t.tipo === "tarea") || [];
 
-  // tilt de tarjeta (ligero) + click en hueco abre detalles
+  // tilt card (desactivado en mobile)
   const handleCardMouseMove = (e) => {
+    if (window.matchMedia("(max-width: 767px)").matches) return;
     const card = e.currentTarget;
     const r = card.getBoundingClientRect();
     const mx = (e.clientX - r.left) / r.width;
@@ -335,163 +336,196 @@ const ComponenteTareas = () => {
     card.style.setProperty("--ry", `0deg`);
   };
   const handleCardClick = (tarea) => (e) => {
-    // ⛔️ No abrir Detalles si el click vino desde un botón o desde un área marcada
     if (e.target.closest(".btn") || e.target.closest("[data-stop-card-click]")) return;
-    openTaskModal(tarea);
+    const tareaProgress = studentProgress[curso.id]?.[tarea.id];
+    const isDone =
+      isCompletedItem(tarea) ||
+      !!tareaProgress?.fecha_completado;
+    if (isDone) {
+      handleReviewTask(tarea);
+    } else {
+      openTaskModal(tarea);
+    }
   };
 
-  // Helper para frenar bubbling desde "Iniciar actividad"
   const stopCardClick = (e) => {
     e.stopPropagation();
   };
 
   return (
-    <div ref={rootRef} className="task-view compact" style={{ maxWidth: 1200, margin: "0 auto" }}>
-      {/* Topbar */}
-      <div className="task-topbar">
+    <div ref={rootRef} className="task-page">
+
+      {/* ===== TOP NAV (sticky en mobile) ===== */}
+      <header className="task-topbar">
         <button onClick={() => navigate(`/curso/${codigoCurso}`)} className="back-button">
           <ArrowLeft className="w-4 h-4" />
-          <span>Volver</span>
+          <span className="hide-xs">Volver</span>
         </button>
-        {showNextBtn && (
+
+        <div className="topbar-center">
+          <span className="topbar-label">{curso?.nombre || codigoCurso}</span>
+          <span className="topbar-divider">·</span>
+          <span className="topbar-sub">{selectedComponent?.nombre}</span>
+        </div>
+
+        {showNextBtn ? (
           <button
             className="next-topbar-btn btnGlow"
             onClick={goNext}
             aria-label="Ir al siguiente componente"
             title="Ir al siguiente componente"
           >
-            <span>Siguiente Componente</span>
+            <span className="hide-xs">Siguiente</span>
             <ChevronRight className="w-4 h-4" />
           </button>
+        ) : (
+          <div className="topbar-spacer" />
         )}
-      </div>
+      </header>
 
-      {/* HERO compacto */}
-      <div className="hero compact">
-        <div className="hero-left">
-          <div className="component-head">
-            <h2 className="component-title">{selectedComponent.nombre}</h2>
+      {/* ===== HERO ===== */}
+      <section className="hero-card">
+        <div className="hero-main">
+          <h2 className="component-title">{selectedComponent.nombre}</h2>
+
+          <div className="hero-stats-mobile">
+            {/* En móvil mostramos stats en columna debajo del título */}
+            <div className="hero-ring-mini">
+              <ProgressRing size={110} stroke={8} value={ringValue} label="Progreso" glow />
+            </div>
+
+            <div className="hero-gamification">
+              <GamificationStats
+                onCoinsClick={handleGoStore}
+                onStreakClick={() => setOpenStreak(true)}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="hero-right">
-          <ProgressRing
-            size={120}
-            stroke={10}
-            value={ringValue}
-            label="Progreso"
-            glow
-          />
-          <GamificationStats
-            onCoinsClick={handleGoStore}
-            onStreakClick={() => setOpenStreak(true)}
-          />
-        </div>
-      </div>
+        {/* lado derecho sólo visible en pantallas medianas+ */}
+        <aside className="hero-side">
+          <div className="hero-ring">
+            <ProgressRing size={110} stroke={8} value={ringValue} label="Progreso" glow />
+          </div>
 
-      {/* TAREAS */}
-      {tareas.length > 0 ? (
-        <div className="tasks-grid tight">
-          {tareas.map((tarea, idx) => {
-            const { completed, total, counts } = getActivityProgress(tarea);
-            const tareaProgress = studentProgress[curso.id]?.[tarea.id];
-            const done =
-              isCompletedItem(tarea) ||
-              (!!total && completed === total) ||
-              !!tareaProgress?.fecha_completado;
+          <div className="hero-gamification-desktop">
+            <GamificationStats
+              onCoinsClick={handleGoStore}
+              onStreakClick={() => setOpenStreak(true)}
+            />
+          </div>
+        </aside>
+      </section>
 
-            return (
-              <article
-                key={tarea.id}
-                className={`task-card tight ${done ? "completed shine" : ""}`}
-                style={{ animationDelay: `${idx * 40}ms` }}
-                onMouseMove={handleCardMouseMove}
-                onMouseLeave={handleCardLeave}
-                // 👇 Si está done, al clic abre revisión; si no, abre Detalles
-                onClick={done ? (() => handleReviewTask(tarea)) : handleCardClick(tarea)}
-              >
-                {done && <div className="ribbon-done">Completada</div>}
+      {/* ===== LISTA DE TAREAS ===== */}
+      <section className="tasks-wrapper">
+        {tareas.length > 0 ? (
+          <div className="tasks-grid">
+            {tareas.map((tarea, idx) => {
+              const { completed, total, counts } = getActivityProgress(tarea);
+              const tareaProgress = studentProgress[curso.id]?.[tarea.id];
+              const done =
+                isCompletedItem(tarea) ||
+                (!!total && completed === total) ||
+                !!tareaProgress?.fecha_completado;
 
-                <div className="task-row">
-                  <div
-                    className={`task-icon ${done ? "done" : ""}`}
-                    title={done ? "Tarea completada" : "Tarea pendiente"}
-                  >
-                    {done ? <BadgeCheck size={22} /> : <ClipboardList size={22} />}
-                  </div>
+              return (
+                <article
+                  key={tarea.id}
+                  className={`task-card ${done ? "completed shine" : ""}`}
+                  style={{ animationDelay: `${idx * 40}ms` }}
+                  onMouseMove={handleCardMouseMove}
+                  onMouseLeave={handleCardLeave}
+                  onClick={handleCardClick(tarea)}
+                >
+                  {done && <div className="ribbon-done">Completada</div>}
 
-                  <div className="task-main">
-                    <div className="task-title-line">
-                      <h3 className="task-title">Tarea #{idx + 1}: {tarea.nombre}</h3>
-                      <div className="task-chips">
-                        {counts.preguntas > 0 && (
-                          <span className="chip chip-q" title={`${counts.preguntas} pregunta(s)`}>
-                            <HelpCircle className="w-3 h-3" /> {counts.preguntas}
-                          </span>
-                        )}
-                        {counts.juegos > 0 && (
-                          <span className="chip chip-g" title={`${counts.juegos} juego(s)`}>
-                            <Gamepad2 className="w-3 h-3" /> {counts.juegos}
-                          </span>
-                        )}
-                      </div>
+                  <div className="task-row">
+                    <div
+                      className={`task-icon ${done ? "done" : ""}`}
+                      title={done ? "Tarea completada" : "Tarea pendiente"}
+                    >
+                      {done ? <BadgeCheck size={22} /> : <ClipboardList size={22} />}
                     </div>
 
-                    {tarea.descripcion && <p className="task-desc">{tarea.descripcion}</p>}
+                    <div className="task-main">
+                      <div className="task-headerline">
+                        <h3 className="task-title">
+                          Tarea #{idx + 1}: {tarea.nombre}
+                        </h3>
 
-                    {tareaProgress?.fecha_completado && (
-                      <div className="completion-info">
-                        <Clock className="w-3 h-3" />
-                        <span>
-                          Completada el {new Date(tareaProgress.fecha_completado).toLocaleDateString()}
-                        </span>
+                        <div className="task-chips">
+                          {counts.preguntas > 0 && (
+                            <span className="chip chip-q" title={`${counts.preguntas} pregunta(s)`}>
+                              <HelpCircle className="w-3 h-3" /> {counts.preguntas}
+                            </span>
+                          )}
+                          {counts.juegos > 0 && (
+                            <span className="chip chip-g" title={`${counts.juegos} juego(s)`}>
+                              <Gamepad2 className="w-3 h-3" /> {counts.juegos}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    )}
 
-                    <div className="task-actions">
-                      {done ? (
-                        <button
-                          className="btn btn-dark"
-                          onClick={(e) => { e.stopPropagation(); handleReviewTask(tarea); }}
-                          title="Revisar tarea"
-                        >
-                          <Info className="w-4 h-4" /> Revisar
-                        </button>
-                      ) : (
-                        // 👇 Envoltura que detiene el click de la tarjeta
-                        <div data-stop-card-click onClick={stopCardClick}>
-                          <StartActivityButton
-                            onStart={() => handleStartTask(tarea)}
-                            label="Iniciar actividad"
-                          />
+                      {tarea.descripcion && (
+                        <p className="task-desc">{tarea.descripcion}</p>
+                      )}
+
+                      {tareaProgress?.fecha_completado && (
+                        <div className="completion-info">
+                          <Clock className="w-3 h-3" />
+                          <span>
+                            Completada el{" "}
+                            {new Date(tareaProgress.fecha_completado).toLocaleDateString()}
+                          </span>
                         </div>
                       )}
 
-                      {/* 👇 Ocultar “Detalles” cuando está completada */}
-                      {!done && (
-                        <button
-                          className="btn btn-ghost"
-                          onClick={(e) => { e.stopPropagation(); openTaskModal(tarea); }}
-                          title="Ver detalles"
-                        >
-                          <Info className="w-4 h-4" /> Detalles
-                        </button>
-                      )}
+                      <div className="task-actions">
+                        {done ? (
+                          <button
+                            className="btn btn-dark"
+                            onClick={(e) => { e.stopPropagation(); handleReviewTask(tarea); }}
+                            title="Revisar tarea"
+                          >
+                            <Info className="w-4 h-4" /> Revisar
+                          </button>
+                        ) : (
+                          <div data-stop-card-click onClick={stopCardClick}>
+                            <StartActivityButton
+                              onStart={() => handleStartTask(tarea)}
+                              label="Iniciar actividad"
+                            />
+                          </div>
+                        )}
+
+                        {!done && (
+                          <button
+                            className="btn btn-ghost"
+                            onClick={(e) => { e.stopPropagation(); openTaskModal(tarea); }}
+                            title="Ver detalles"
+                          >
+                            <Info className="w-4 h-4" /> Detalles
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="no-tasks">
-          <Package className="w-10 h-10 text-gray-400" />
-          <p>Este componente aún no tiene tareas.</p>
-        </div>
-      )}
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="no-tasks">
+            <Package className="w-10 h-10 text-gray-400" />
+            <p>Este componente aún no tiene tareas.</p>
+          </div>
+        )}
+      </section>
 
-      {/* Modales */}
+      {/* ===== Modales ===== */}
       <TareasModal
         open={taskModal.open}
         onClose={closeTaskModal}
@@ -507,25 +541,175 @@ const ComponenteTareas = () => {
 
       {/* ===== Styles ===== */}
       <style>{`
-:root{ --rad:12px; --pad:14px; --gap:12px; --gap-lg:18px; --ring-glow:#a5b4fc; --shadow:0 6px 16px rgba(0,0,0,.08); }
-.task-view.compact{ padding: 16px 18px calc(var(--footer-h, 120px) + 12px); }
+:root{
+  --rad:12px;
+  --pad:14px;
+  --gap:12px;
+  --gap-lg:18px;
+  --ring-glow:#a5b4fc;
+  --shadow-card:0 10px 28px rgba(0,0,0,.07);
+  --border-soft:#e2e8f0;
+  --bg-page:#f8fafc;
+  --text-main:#0f172a;
+  --text-dim:#64748b;
+  --brand:#0f5fb8;
+}
 
-.task-topbar{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin: 4px 0 12px; }
-.back-button{ position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:8px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; cursor:pointer; color:#0f172a; transition: transform .12s ease, background .2s ease, box-shadow .2s ease; box-shadow: 0 1px 2px rgba(0,0,0,.04) inset; }
-.back-button:hover{ background:#e2e8f0; transform: translateY(-1px); }
+/* ===== RESET MOBILE SAFE ===== */
+* {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+html, body {
+  width: 100%;
+  overflow-x: hidden;
+}
+img, svg {
+  max-width: 100%;
+  height: auto;
+  flex-shrink: 0;
+}
 
+/* ===== PAGE WRAPPER ===== */
+.task-page{
+  background: var(--bg-page);
+  min-height: 100dvh;
+  padding-bottom: calc(var(--footer-h, 120px) + 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-left: clamp(12px,2vw,20px);
+  padding-right: clamp(12px,2vw,20px);
+  padding-top: 12px;
+  max-width: 1280px;
+  margin: 0 auto;
+  width: 100%;
+  overflow-x: hidden;
+}
+
+/* ===== TOPBAR (sticky en mobile) ===== */
+.task-topbar{
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(248,250,252,.8);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(226,232,240,.6);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.06);
+  flex-wrap: nowrap;
+  gap: 8px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.back-button{
+  flex-shrink: 0;
+  position:relative;
+  overflow:hidden;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 12px;
+  background:#fff;
+  border:1px solid var(--border-soft);
+  border-radius:10px;
+  cursor:pointer;
+  color:var(--text-main);
+  font-weight:600;
+  line-height:1;
+  font-size:.9rem;
+  box-shadow:0 1px 2px rgba(0,0,0,.04) inset;
+  transition: transform .12s ease, background .2s ease, box-shadow .2s ease;
+  max-width: 120px;
+}
+.back-button:hover{
+  background:#f1f5f9;
+  transform: translateY(-1px);
+}
+
+.topbar-center{
+  flex:1 1 auto;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:.8rem;
+  font-weight:600;
+  line-height:1.2;
+  color:#475569;
+  text-align:center;
+  flex-wrap:wrap;
+  row-gap:2px;
+  column-gap:4px;
+  word-break: break-word;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.topbar-label{
+  max-width:140px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  color:var(--text-main);
+  font-weight:600;
+}
+.topbar-divider{
+  padding:0 4px;
+  color:#94a3b8;
+}
+.topbar-sub{
+  max-width:140px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  color:#64748b;
+  font-weight:500;
+}
+
+.topbar-spacer{
+  width:44px;
+  height:32px;
+  flex-shrink:0;
+}
+
+/* next button arriba a la derecha */
 .next-topbar-btn{
-  position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:10px;
-  padding:10px 14px; border-radius:9999px; border:1px solid #0fae0fff; background: #ffffffff; color: #148b14ff;
-  font-weight:800; letter-spacing:.2px; transition: transform .12s ease, filter .2s ease;
+  flex-shrink:0;
+  position:relative;
+  overflow:hidden;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:8px 12px;
+  border-radius:9999px;
+  border:1px solid #0fae0fff;
+  background:#ffffffff;
+  color:#148b14ff;
+  font-weight:700;
+  font-size:.8rem;
+  line-height:1;
   box-shadow:
     0 12px 28px rgba(17,24,39,.28),
     inset 0 1px 0 rgba(255,255,255,.06),
     0 0 0 0 rgba(59,130,246,.18),
     0 0 22px rgba(59,130,246,.25);
   animation: nextBtnGlow 2.4s ease-in-out infinite;
+  transition: transform .12s ease, filter .2s ease;
+  max-width: 120px;
+  text-wrap: nowrap;
 }
-.next-topbar-btn:hover{ transform: translateY(-1px); filter: brightness(1.05); }
+.next-topbar-btn:hover{
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
 @keyframes nextBtnGlow{
   0%,100%{
     box-shadow:
@@ -543,34 +727,197 @@ const ComponenteTareas = () => {
   }
 }
 
-.hero.compact{ display:flex; align-items:center; justify-content:space-between; gap:var(--gap-lg); padding:12px 14px; margin: 6px 0 18px; background: linear-gradient(180deg, #f7fbff 0%, #f6f8ff 100%); border: 1px solid #e8eef7; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.04) inset; }
-.hero-left{ flex:1; min-width:0; }
-.component-title{ margin:0; font-size:1.25rem; color:#0f5fb8; line-height:1.15; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-.hero-right{ display:flex; align-items:center; gap:14px; }
-@keyframes pulseGlow{ 0%,100%{ opacity:.55 } 50%{ opacity:.85 } }
-.course-ring-center{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
-.cr-title{ font-size:.8rem; color:#94a3b8; margin-bottom:1px; }
-.cr-value{ font-weight:800; font-size:1.35rem; }
+/* en pantallas medianas, el centro del topbar se vuelve más pro */
+@media(min-width:768px){
+  .task-topbar{
+    min-height:56px;
+    padding:12px 16px;
+  }
+  .topbar-center{
+    font-size:.9rem;
+  }
+  .topbar-label,
+  .topbar-sub{
+    max-width:260px;
+  }
+  .hide-xs{
+    display:inline-block;
+  }
+}
+@media(max-width:767px){
+  .hide-xs{
+    display:none;
+  }
+}
 
-.gamification-stats{ display:flex; gap:12px; flex-wrap:wrap; }
+/* ===== HERO CARD ===== */
+.hero-card{
+  background: linear-gradient(180deg,#ffffff 0%,#f8faff 100%);
+  border:1px solid #e5e7eb;
+  border-radius:16px;
+  box-shadow: var(--shadow-card);
+  padding:16px;
+  display:grid;
+  grid-template-columns: 1fr;
+  gap:16px;
+  max-width:100%;
+  overflow-x:hidden;
+}
+
+.hero-main{
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+
+.component-title{
+  margin:0;
+  font-size:1.1rem;
+  font-weight:700;
+  line-height:1.2;
+  color:var(--brand);
+  word-break:break-word;
+  text-wrap:balance;
+}
+
+.hero-stats-mobile{
+  display:grid;
+  grid-template-columns:auto 1fr;
+  align-items:start;
+  column-gap:16px;
+  row-gap:12px;
+  max-width:100%;
+}
+
+/* ring chico */
+.hero-ring-mini{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+.hero-gamification{
+  min-width:0;
+  max-width:100%;
+}
+
+.hero-side{
+  display:none;
+  max-width:100%;
+}
+
+/* desktop: hero se vuelve 2 columnas */
+@media(min-width:768px){
+  .hero-card{
+    grid-template-columns: 1fr auto;
+    align-items:center;
+    padding:20px 24px;
+  }
+
+  .hero-main{
+    gap:16px;
+  }
+
+  .component-title{
+    font-size:1.25rem;
+  }
+
+  .hero-stats-mobile{
+    display:none;
+  }
+
+  .hero-side{
+    display:flex;
+    flex-direction:row;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:flex-end;
+    gap:16px;
+    min-width:240px;
+  }
+
+  .hero-ring{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+
+  .hero-gamification-desktop{
+    min-width:220px;
+  }
+}
+
+/* ===== GAMIFICATION CARDS tweaks ===== */
+.gamification-stats{
+  display:flex;
+  gap:12px;
+  flex-wrap:wrap;
+  max-width:100%;
+}
 .stat-card{
   position:relative;
-  background:#fff; border:1px solid #e5e7eb;
-  border-radius: 14px; padding:12px 14px; min-width: 150px;
-  display:flex; align-items:center; gap:10px; box-shadow: 0 6px 24px rgba(0,0,0,.06);
+  background:#fff;
+  border:1px solid #e5e7eb;
+  border-radius:14px;
+  padding:12px 14px;
+  min-width:140px;
+  flex:1 1 auto;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  box-shadow:0 6px 24px rgba(0,0,0,.06);
+  max-width:100%;
 }
-.stat-btn{ cursor:pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease, background .12s ease; }
-.stat-btn:hover{ transform: translateY(-1px); box-shadow:0 10px 22px rgba(0,0,0,.08); border-color:#cbd5e1; background:#f8fafc; }
+@media(min-width:768px){
+  .stat-card{
+    min-width:150px;
+  }
+}
+.stat-btn{
+  cursor:pointer;
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease, background .12s ease;
+}
+.stat-btn:hover{
+  transform: translateY(-1px);
+  box-shadow:0 10px 22px rgba(0,0,0,.08);
+  border-color:#cbd5e1;
+  background:#f8fafc;
+}
 .stat-icon{
-  width:36px; height:36px; border-radius:999px; background:#f1f5ff;
-  display:flex; align-items:center; justify-content:center;
+  width:36px;
+  height:36px;
+  border-radius:999px;
+  background:#f1f5ff;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
 }
-.stat-value{ font-weight:800; color:#0f5fb8; line-height:1; }
-.stat-label{ color:#6b7280; font-size:.8rem; }
+.stat-value{
+  font-weight:800;
+  color:var(--brand);
+  line-height:1;
+  font-size:1rem;
+  word-break:break-word;
+}
+.stat-label{
+  color:#6b7280;
+  font-size:.8rem;
+  line-height:1.2;
+  word-break:break-word;
+}
 .streak-badge{
-  position:absolute; top:-10px; right:-10px;
-  background:#0b1220; color:#e6edf6; border:1px solid rgba(255,255,255,.14);
-  border-radius:999px; padding:5px 8px; font-size:.72rem; font-weight:900;
+  position:absolute;
+  top:-10px;
+  right:-10px;
+  background:#0b1220;
+  color:#e6edf6;
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:999px;
+  padding:5px 8px;
+  font-size:.72rem;
+  font-weight:900;
   box-shadow: 0 10px 30px rgba(0,0,0,.25);
 }
 .streak-attention{
@@ -583,81 +930,303 @@ const ComponenteTareas = () => {
   100%{ box-shadow: 0 0 0 0 rgba(59,130,246,0); }
 }
 
-.tasks-grid.tight{ display:grid; grid-template-columns: 1fr; gap: 14px; }
-@media (min-width: 720px){ .tasks-grid.tight{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
-
-@keyframes cardIn{ from{ opacity:0; transform: translateY(8px); } to{ opacity:1; transform: translateY(0); } }
-.task-card.tight{ position:relative; background:#fff; border:1px solid #e5e7eb; border-radius: var(--rad); padding: var(--pad); box-shadow:0 2px 8px rgba(0,0,0,.04); transition: box-shadow .15s ease, transform .15s ease; animation: cardIn .35s both; transform: perspective(700px) rotateX(var(--rx, 0)) rotateY(var(--ry, 0)); }
-.task-card.tight:hover{ box-shadow:var(--shadow); }
-.task-card.tight.completed{ background-image:linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%); border-color:#8bd48f; }
-.task-card.tight.completed.shine::before{ content:""; position:absolute; inset:0; background: linear-gradient(120deg, transparent 0%, rgba(255,255,255,0.4) 15%, transparent 30%); transform: translateX(-150%); animation: shine 2.2s ease-in-out infinite; border-radius: inherit; pointer-events:none; }
-@keyframes shine{ 0%{ transform: translateX(-150%);} 60%{ transform: translateX(150%);} 100%{ transform: translateX(150%);} }
-
-.ribbon-done{ position:absolute; bottom:8px; right:8px; background:#16a34a; color:#fff; padding:2px 8px; border-radius:9999px; font-size:.75rem; font-weight:600; box-shadow:0 1px 4px rgba(0,0,0,.12); }
-
-.task-row{ display:flex; align-items:flex-start; gap: 12px; }
-.task-icon{ width:36px; height:36px; min-width:36px; display:grid; place-items:center; border-radius:10px; border:1px solid #e5e7eb; background:linear-gradient(135deg,#eef2ff 0%, #e0e7ff 100%); color:#0f5fb8; }
-.task-icon.done{ background:linear-gradient(135deg,#ecfdf5 0%, #dcfce7 100%); color:#16a34a; border-color:#bbf7d0; }
-.task-main{ flex:1; min-width:0; }
-
-.task-title-line {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+/* ===== GRID DE TAREAS ===== */
+.tasks-wrapper{
+  display:block;
+  max-width:100%;
+  overflow-x:hidden;
 }
 
-.task-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  color: #0f172a;
-  min-width: 0;
-  flex: 1 1 auto;
-  word-wrap: break-word;
+.tasks-grid{
+  display:grid;
+  grid-template-columns: 1fr;
+  gap:14px;
+  max-width:100%;
+}
+@media(min-width:720px){
+  .tasks-grid{
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap:16px;
+  }
+}
+@media(min-width:1080px){
+  .tasks-grid{
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap:18px;
+  }
 }
 
-.task-chips {
-  display: flex;
-  gap: 6px;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
-  order: 1;
+/* ===== CARD DE TAREA ===== */
+@keyframes cardIn{
+  from{ opacity:0; transform: translateY(8px); }
+  to{ opacity:1; transform: translateY(0); }
+}
+.task-card{
+  position:relative;
+  background:#fff;
+  border:1px solid #e5e7eb;
+  border-radius: var(--rad);
+  padding: var(--pad);
+  box-shadow:0 2px 8px rgba(0,0,0,.04);
+  transition: box-shadow .15s ease, transform .15s ease;
+  animation: cardIn .35s both;
+  cursor:pointer;
+  max-width:100%;
+  overflow:hidden;
+  /* en mobile, sin tilt loco */
+  transform: none;
+  --rx: 0deg;
+  --ry: 0deg;
+}
+@media(min-width:768px){
+  .task-card{
+    transform: perspective(700px) rotateX(var(--rx, 0)) rotateY(var(--ry, 0));
+  }
+}
+.task-card:hover{
+  box-shadow:var(--shadow-card);
+}
+.task-card.completed{
+  background-image:linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%);
+  border-color:#8bd48f;
+}
+.task-card.completed.shine::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  background: linear-gradient(120deg,transparent 0%,rgba(255,255,255,0.4) 15%,transparent 30%);
+  transform: translateX(-150%);
+  animation: shine 2.2s ease-in-out infinite;
+  border-radius: inherit;
+  pointer-events:none;
+}
+@keyframes shine{
+  0%{ transform: translateX(-150%);}
+  60%{ transform: translateX(150%);}
+  100%{ transform: translateX(150%);}
 }
 
-.chip{ display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:9999px; font-size:12px; border:1px solid; transition: transform .12s ease; }
+.ribbon-done{
+  position:absolute;
+  bottom:8px;
+  right:8px;
+  background:#16a34a;
+  color:#fff;
+  padding:2px 8px;
+  border-radius:9999px;
+  font-size:.7rem;
+  font-weight:600;
+  box-shadow:0 1px 4px rgba(0,0,0,.12);
+}
+
+/* fila interna */
+.task-row{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  flex-wrap:nowrap;
+  max-width:100%;
+}
+
+.task-icon{
+  width:36px;
+  height:36px;
+  min-width:36px;
+  display:grid;
+  place-items:center;
+  border-radius:10px;
+  border:1px solid #e5e7eb;
+  background:linear-gradient(135deg,#eef2ff 0%, #e0e7ff 100%);
+  color:var(--brand);
+  flex-shrink:0;
+}
+.task-icon.done{
+  background:linear-gradient(135deg,#ecfdf5 0%, #dcfce7 100%);
+  color:#16a34a;
+  border-color:#bbf7d0;
+}
+
+/* contenido de la card */
+.task-main{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+
+/* header + chips */
+.task-headerline{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:wrap;
+  max-width:100%;
+}
+.task-title{
+  margin:0;
+  font-size:1rem;
+  font-weight:700;
+  color:var(--text-main);
+  min-width:0;
+  flex:1 1 auto;
+  word-wrap:break-word;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  line-height:1.3;
+}
+.task-chips{
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap;
+  flex-shrink:0;
+  order:1;
+  max-width:100%;
+}
+
+.chip{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:2px 8px;
+  border-radius:9999px;
+  font-size:12px;
+  border:1px solid;
+  transition: transform .12s ease;
+  line-height:1.2;
+  white-space:nowrap;
+}
 .chip:hover{ transform: translateY(-1px); }
-.chip-q{ background:#fff7ed; color:#c2410c; border-color:#fed7aa; }
-.chip-g{ background:#f5f3ff; color:#6d28d9; border-color:#ddd6fe; }
+.chip-q{
+  background:#fff7ed;
+  color:#c2410c;
+  border-color:#fed7aa;
+}
+.chip-g{
+  background:#f5f3ff;
+  color:#6d28d9;
+  border-color:#ddd6fe;
+}
 
-.task-desc{ margin:4px 0 6px; color:#55627a; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.task-desc{
+  margin:4px 0 6px;
+  color:#55627a;
+  font-size:.9rem;
+  line-height:1.3;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  word-break:break-word;
+}
 
-.activity-progress.compact{ background:#f8fafc; padding:8px; border-radius:10px; border:1px solid #eef2f7; margin:6px 0 8px; }
-.ap-head{ display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:.9rem; }
-.ap-percent{ font-weight:800; color:#0f5fb8; }
-.ap-divider{ flex:0 0 1px; align-self:stretch; background:#e2e8f0; width:1px; }
-.ap-counts{ color:#64748b; }
-.pb-inner{ transition: width .3s cubic-bezier(.22,.61,.36,1); }
-.pb-inner.striped{ background-image: repeating-linear-gradient( -45deg, rgba(255,255,255,.35), rgba(255,255,255,.35) 8px, transparent 8px, transparent 16px ); background-size: 22px 22px; animation: stripes 1.2s linear infinite; }
-@keyframes stripes{ from{ background-position: 0 0 } to{ background-position: 22px 0 } }
+/* info de completado */
+.completion-info{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  color:#16a34a;
+  font-size:.8rem;
+  margin:4px 0 2px;
+  font-weight:600;
+  flex-wrap:wrap;
+  word-break:break-word;
+}
 
-.completion-info{ display:flex; align-items:center; gap:6px; color:#16a34a; font-size:.85rem; margin: 4px 0 2px; }
+/* acciones */
+.task-actions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:8px;
+  max-width:100%;
+}
+.btn{
+  position:relative;
+  overflow:hidden;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+  gap:8px;
+  padding:8px 12px;
+  border-radius:10px;
+  border:1px solid #e5e7eb;
+  background:#fff;
+  color:#111827;
+  font-weight:700;
+  font-size:.85rem;
+  line-height:1.2;
+  cursor:pointer;
+  transition: transform .12s ease, box-shadow .15s ease;
+  max-width:100%;
+  text-align:center;
+  word-break:break-word;
+  white-space:nowrap;
+}
+@media(max-width:399px){
+  .btn{
+    white-space:normal;
+  }
+}
+.btn:active{
+  transform: translateY(1px);
+}
+.btn-ghost{
+  background:#ffffff;
+}
+.btn-dark{
+  background:#111827;
+  color:#fff;
+  border-color:#111827;
+}
 
-.task-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
-.btn{ position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:10px; border:1px solid #e5e7eb; background:#fff; color:#111827; font-weight:700; cursor:pointer; transition: transform .12s ease, box-shadow .15s ease; }
-.btn:active{ transform: translateY(1px); }
-.btn-ghost{ background:#ffffff; }
-.btn-dark{ background:#111827; color:#fff; border-color:#111827; }
-.ripple{ position:absolute; border-radius:50%; transform: scale(0); background: rgba(255,255,255,.6); animation: ripple .6s ease-out; pointer-events:none; }
+/* ripple */
+.ripple{
+  position:absolute;
+  border-radius:50%;
+  transform: scale(0);
+  background: rgba(255,255,255,.6);
+  animation: ripple .6s ease-out;
+  pointer-events:none;
+}
 @keyframes ripple{ to{ transform: scale(3); opacity: 0; } }
 
-.loading-container, .error-container{ display:flex; flex-direction:column; align-items:center; justify-content:center; padding: 3rem 1.5rem; text-align:center; color:#666; }
-.loading-spinner{ width: 36px; height: 36px; border: 4px solid #f3f3f3; border-top: 4px solid #1976D2; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: .75rem; }
-@keyframes spin{ 0% { transform: rotate(0deg) } 100%{ transform: rotate(360deg) } }
+/* loading & error */
+.loading-container,
+.error-container{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  padding: 3rem 1.5rem;
+  text-align:center;
+  color:#666;
+}
+.loading-spinner{
+  width: 36px;
+  height: 36px;
+  border: 4px solid #f3f3f3;
+  border-top: 4px solid #1976D2;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: .75rem;
+}
+@keyframes spin{
+  0% { transform: rotate(0deg) }
+  100%{ transform: rotate(360deg) }
+}
 
-.no-tasks{ display:flex; flex-direction:column; align-items:center; gap:8px; padding: 2rem 1rem; color:#6b7280; }
-.task-view{ padding-bottom: calc(var(--footer-h, 120px) + 16px); }
+/* no tasks */
+.no-tasks{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8px;
+  padding: 2rem 1rem;
+  color:#6b7280;
+}
       `}</style>
     </div>
   );
