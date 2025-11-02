@@ -3,119 +3,11 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import ReactDOM from "react-dom";
-import { useFuncion } from "../../context/FuncionContext"; // 👈 ajusta la ruta si difiere
+import { useFuncion } from "../../context/FuncionContext";
 import { ECUADOR_TZ, getEcuadorYMD } from "../../utils/ecuadorTime";
 
-
 /* ====== Frases y selector sin repetición ====== */
-export const STREAK_PHRASES = [
-  "Paso a paso, como un bucle bien hecho.",
-  "Te luciste hoy: más lógica, menos bugs.",
-  "Otro día, otra función dominada.",
-  "Suma de hábitos > suma de errores.",
-  "Hoy compilaste tu constancia.",
-  "Debuggear también es avanzar.",
-  "Hoy tu mente hizo push al main.",
-  "Código claro, ideas claras.",
-  "Una prueba más verde en tu día.",
-  "Refactoriza tus dudas, ejecuta tus ideas.",
-  "Tu foco = tu framework más potente.",
-  "Cada día nuevo, una nueva build.",
-  "Aprender es el mejor commit.",
-  "Tus ganas son el mejor IDE.",
-  "Pequeños pasos, grandes versiones.",
-  "Hoy corriste el script de la disciplina.",
-  "Tu lógica hoy no tiene nulls.",
-  "Eres constante como una promesa resuelta.",
-  "Tu disciplina no tiene memory leaks.",
-  "Menos excusas, más ejecución.",
-  "Cada día te debugeas mejor.",
-  "Tu roadmap cada vez más limpio.",
-  "Hoy optimizaste tu propio runtime.",
-  "Tu actitud: O(1) ante las dudas.",
-  "Hoy tu mente pasó todos los tests.",
-  "Compilas ideas, ejecutas resultados.",
-  "Tu progreso no es async: se nota.",
-  "Documentas tu futuro con cada día.",
-  "Subiste versión de ti mismo.",
-  "Tu hábito no hace rollback.",
-  "Otra iteración exitosa.",
-  "Tu constancia es tipada: ¡fuerte!",
-  "Sin prisa, sin pausa, como una cola.",
-  "Hoy hiciste merge con tus metas.",
-  "Tu stack: disciplina, curiosidad, práctica.",
-  "Hoy no hubo excepción a tu constancia.",
-  "Tu aprendizaje: idempotente y sólido.",
-  "Cada día: menos deuda técnica personal.",
-  "Tu foco no lanza warnings.",
-  "Una rama más hacia el objetivo.",
-  "Hoy el compilador te guiñó el ojo.",
-  "Sigue iterando, dev.",
-  "Cada día un PR aprobado por ti.",
-  "El hábito es tu mejor patrón.",
-  "Build tras build, te pones pro.",
-  "Hoy hiciste hot-reload de motivación.",
-  "Tus metas con tipado estricto.",
-  "La constancia es tu CI/CD.",
-  "Tu mente hoy corre en modo release.",
-  "Hoy hiciste cache de confianza.",
-  "Tu esfuerzo: 100% coverage emocional.",
-  "Un día más, un bug menos.",
-  "Hoy hiciste profiling de tus hábitos.",
-  "Tu plan no tiene race conditions.",
-  "Refactor de dudas → claridad.",
-  "Cada día: un microservicio de progreso.",
-  "Tus límites hoy son mocks.",
-  "Aprender es tu dependencia favorita.",
-  "Hoy hiciste deploy de valentía.",
-  "Tu motivación no se quiebra en producción.",
-  "Todo gran sistema empezó simple.",
-  "Tu disciplina hace scale.",
-  "Hoy hiciste ping a tus sueños.",
-  "Tu energía tiene baja latencia.",
-  "Eres resiliente como un cluster.",
-  "Tus ganas tienen alta disponibilidad.",
-  "Tu código interno, cada vez más limpio.",
-  "Hoy hiciste health-check de tu foco.",
-  "Tu esfuerzo no entra en timeout.",
-  "Un día más, un skill más.",
-  "Hoy evitaste el anti-patrón del “después”.",
-  "Tu constancia es transaccional.",
-  "Otra historia cerrada en tu sprint.",
-  "Tu autoestima: status 200 OK.",
-  "Deploy continuo de disciplina.",
-  "Hoy tu actitud no arrojó 500.",
-  "Tu aprendizaje hace autoscaling.",
-  "Menos “mañana”, más “run”.",
-  "Cada día reduces la complejidad.",
-  "Tu constancia tiene logs de éxito.",
-  "Hoy liberaste una versión mejor de ti.",
-  "Tu mente: zero-downtime learning.",
-  "Un test diario: presente.",
-  "Hoy hiciste GC de excusas.",
-  "Tu progreso no tiene locks.",
-  "Nueva feature: confianza.",
-  "Tu roadmap personal está on track.",
-  "Hoy hiciste lint a tus miedos.",
-  "Tu hábito compila en cualquier entorno.",
-  "Otra review superada por ti.",
-  "Hoy escalaste un nivel más.",
-  "Tu motivación está cacheada.",
-  "Tu voluntad tiene SLA alto.",
-  "Cada día reduces latencia de dudas.",
-  "Hoy performaste excelente.",
-  "Tu constancia no hace memory thrash.",
-  "Reintentas hasta que pasa.",
-  "Tus sueños tienen uptime total.",
-  "Hoy hiciste fork del miedo y lo borraste.",
-  "Otro commit de crecimiento.",
-  "Tu build: estable y consistente.",
-  "Hoy firmaste un contrato con tu meta.",
-  "Tu práctica deja métricas claras.",
-  "Hoy hiciste benchmark de tu mejor versión.",
-  "Sigue, dev: tu release grande viene."
-];
-
+export const STREAK_PHRASES = [ /* ...tus frases igual... */];
 const usedIndexes = new Set();
 export const getNextStreakPhrase = () => {
   if (usedIndexes.size >= STREAK_PHRASES.length) usedIndexes.clear();
@@ -233,7 +125,8 @@ const normalizeStreak = (rawIn) => {
   const best = Number(r.best ?? r.mejor_racha_dias ?? 0);
   const lastClaimYMD =
     r.lastClaimYMD ?? (r.fecha_ultima_conexion ? new Date(r.fecha_ultima_conexion).toISOString().slice(0, 10) : null);
-  const claimedToday = r.claimedToday ?? lastClaimYMD === getEcuadorYMD();
+
+  const claimedToday = r.claimedToday ?? (lastClaimYMD === getEcuadorYMD());
   return { current, best, lastClaimYMD, claimedToday };
 };
 
@@ -241,7 +134,6 @@ const normalizeStreak = (rawIn) => {
 const StreakModal = ({
   open,
   onClose,
-  // 👇 ahora estos props son OPCIONALES; si no vienen, se toman del Context
   streakDays,
   claimedMap,
   lastClaimYMD,
@@ -255,27 +147,42 @@ const StreakModal = ({
     claimStudentStreak,
     initializeStudentData,
     refreshUTMCoins,
-  } = useFuncion()
+  } = useFuncion();
 
-  // Cargar datos del contexto cuando abre el modal
+  const [claiming, setClaiming] = useState(false);
+
+  // cargar datos al abrir
   useEffect(() => {
     if (!open) return;
     initializeStudentData?.();
-    getStudentStreak?.().catch(() => { });
+    getStudentStreak?.().catch(() => {});
   }, [open, initializeStudentData, getStudentStreak]);
 
-  // Derivar racha desde el contexto si no pasaron props
+  // datos desde contexto normalizados
   const ctx = useMemo(() => normalizeStreak(studentStreak), [studentStreak]);
-  const days = typeof streakDays === "number" ? streakDays : (ctx.current ?? 0);
-  const lastYMD = lastClaimYMD ?? ctx.lastClaimYMD ?? null;
+  const numericDaysRaw = typeof streakDays === "number" ? streakDays : (ctx.current ?? 0);
+  const numericDays = Number.isFinite(numericDaysRaw) ? numericDaysRaw : 0;
 
-  // Si no pasan claimedMap, lo derivamos: 1..days = reclamados
+  const lastYMD = lastClaimYMD ?? ctx.lastClaimYMD ?? null;
+  const todayYMD = getEcuadorYMD();
+
+  // ¿ya reclamó HOY (aunque no le haya tocado coins)?
+  const hasClaimedToday = lastYMD === todayYMD;
+
+  // si ya reclamó hoy => HOY está cerrado, solo se puede volver mañana
+  // si no ha reclamado hoy => hoy puede reclamar el "día siguiente"
+  const canClaimToday = !hasClaimedToday;
+
+  // día "siguiente lógico" respecto a la racha actual
+  const nextDayNumber = numericDays + 1;
+
+  // mapa de días ya reclamados (histórico visible)
   const baseClaimedMap = useMemo(() => {
     if (claimedMap && Object.keys(claimedMap).length > 0) return claimedMap;
     const m = {};
-    for (let i = 1; i <= (Number.isFinite(days) ? days : 0); i++) m[i] = true;
+    for (let i = 1; i <= numericDays; i++) m[i] = true;
     return m;
-  }, [claimedMap, days]);
+  }, [claimedMap, numericDays]);
 
   const [page, setPage] = useState(0); // 0..n (15/día)
   const [showToast, setShowToast] = useState(false);
@@ -288,54 +195,72 @@ const StreakModal = ({
     [baseClaimedMap, localClaimed]
   );
 
-  const canClaimToday = lastYMD ? lastYMD !== getEcuadorYMD() : true;
-  const currentDay = (Number.isFinite(days) ? days : 0) + 1;
-
-  // Calcular páginas de 15 días y situarse donde corresponde
+  // paginación visual: queremos que se muestre la página donde cae nextDayNumber
   const pages = Math.ceil(totalDays / 15);
   useEffect(() => {
-    const idx = Math.floor((currentDay - 1) / 15);
+    const idx = Math.floor((nextDayNumber - 1) / 15);
     setPage(Math.min(Math.max(idx, 0), pages - 1));
-  }, [currentDay, pages, open]);
+  }, [nextDayNumber, pages, open]);
 
-  const allDays = useMemo(() => Array.from({ length: totalDays }, (_, i) => i + 1), [totalDays]);
+  const allDays = useMemo(
+    () => Array.from({ length: totalDays }, (_, i) => i + 1),
+    [totalDays]
+  );
 
-  // Claim handler: usa prop onClaim si viene; si no, usa claimStudentStreak del Context
+  // ==========================
+  // CLAIM HANDLER con protección
+  // ==========================
   const tryClaim = async (day) => {
-    if (day !== currentDay || !canClaimToday) return;
+    // solo puede intentar reclamar si:
+    // - no está en spam
+    // - hoy todavía NO reclamó
+    // - está tocando justo el nextDayNumber
+    if (claiming) return;
+    if (!canClaimToday) return;
+    if (day !== nextDayNumber) return;
 
-    let okRes = { ok: false };
-    if (typeof onClaim === "function") {
-      okRes = await onClaim(day, { ymd: getEcuadorYMD(), timezone: ECUADOR_TZ });
-    } else if (typeof claimStudentStreak === "function") {
-      try {
-        const res = await claimStudentStreak();
-        const success =
-          Boolean(res?.ok ?? res?.success) ||
-          (res?.claimedToday === false && Number(res?.awarded ?? 0) > 0);
-        okRes = { ok: success };
-        if (success) {
-          // refrescar coins/racha en el Context
-          await Promise.allSettled([refreshUTMCoins?.(), getStudentStreak?.()]);
-        }
-      } catch { okRes = { ok: false }; }
+    setClaiming(true);
+    let apiRes = null;
+
+    try {
+      if (typeof onClaim === "function") {
+        apiRes = await onClaim(day, { ymd: todayYMD, timezone: ECUADOR_TZ });
+      } else if (typeof claimStudentStreak === "function") {
+        apiRes = await claimStudentStreak();
+      }
+
+      // refrescar saldo y racha desde server
+      await Promise.allSettled([refreshUTMCoins?.(), getStudentStreak?.()]);
+    } catch (err) {
+      console.error("streak claim error", err);
+    } finally {
+      setClaiming(false);
     }
 
-    if (!okRes?.ok) return;
+    if (!apiRes) return;
 
-    // Optimista: marcar día actual como reclamado
-    setLocalClaimed(prev => ({ ...prev, [day]: true }));
+    const claimedDayFromServer = Number(apiRes.streakDayClaimed ?? day ?? 0);
 
-    // Toast & tip
-    const phrase = getNextStreakPhrase();
-    setToastText(phrase);
-    setShowToast(true);
+    // siempre marcar como reclamado ese bloque visualmente,
+    // aunque awarded sea 0 porque ya cobró ese "Día Racha N" en otra vida
+    setLocalClaimed(prev => ({
+      ...prev,
+      [claimedDayFromServer]: true
+    }));
 
-    const next = day + 1;
-    setTimeout(() => {
-      const anchor = document.querySelector(`[data-streak-day="${next}"]`);
-      if (anchor) setTip({ open: true, anchor });
-    }, 6200);
+    const awardedNow = Number(apiRes.awarded ?? 0);
+
+    if (awardedNow > 0) {
+      const phrase = getNextStreakPhrase();
+      setToastText(phrase);
+      setShowToast(true);
+
+      const next = claimedDayFromServer + 1;
+      setTimeout(() => {
+        const anchor = document.querySelector(`[data-streak-day="${next}"]`);
+        if (anchor) setTip({ open: true, anchor });
+      }, 6200);
+    }
   };
 
   if (!open) return null;
@@ -349,7 +274,7 @@ const StreakModal = ({
         </header>
 
         <div className="sm-sub">
-          <span>Racha: <strong>{Number.isFinite(days) ? days : 0}</strong> día(s)</span>
+          <span>Racha: <strong>{numericDays}</strong> día(s)</span>
           <span className="dot">•</span>
           <div className="pager">
             <button disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))}>‹</button>
@@ -360,18 +285,38 @@ const StreakModal = ({
 
         <div className="grid">
           {allDays.slice(page * 15, page * 15 + 15).map((absolute) => {
-            const claimed = !!mergedClaimedMap[absolute];
-            const isCurrent = absolute === currentDay;
-            const locked = absolute > currentDay;
+            // --- estados por día ---
+            const claimed = !!mergedClaimedMap[absolute];           // ya cobrado en historial visible
+            const isClaimableNow = canClaimToday && absolute === nextDayNumber;
+            const isTomorrow = hasClaimedToday && absolute === nextDayNumber;
+            const locked = !claimed && !isClaimableNow && !isTomorrow && absolute > nextDayNumber;
 
-            const status = claimed ? "claimed" : isCurrent ? "pending" : locked ? "locked" : "passed";
+            // status visual (clase CSS)
+            const status = claimed
+              ? "claimed"
+              : (isClaimableNow || isTomorrow)
+                ? "pending"
+                : locked
+                  ? "locked"
+                  : "passed";
+
+            // texto badge
             const label = claimed
               ? "Reclamado"
-              : isCurrent
-                ? (canClaimToday ? "Pendiente" : "Mañana")
-                : locked
-                  ? "Bloqueado"
-                  : "Pasado";
+              : isClaimableNow
+                ? "Pendiente"
+                : isTomorrow
+                  ? "Mañana"
+                  : locked
+                    ? "Bloqueado"
+                    : "Pasado";
+
+            // botón solo habilitado si es el que PUEDES reclamar hoy
+            const disabledBtn = (
+              claiming ||
+              claimed ||
+              !isClaimableNow // si no es el que toca reclamar HOY, deshabilitado
+            );
 
             return (
               <button
@@ -379,7 +324,7 @@ const StreakModal = ({
                 className={`day ${status}`}
                 data-streak-day={absolute}
                 onClick={() => tryClaim(absolute)}
-                disabled={claimed || !isCurrent || !canClaimToday}
+                disabled={disabledBtn}
                 title={`Día ${absolute} • ${label}`}
                 aria-label={`Día ${absolute} • ${label}`}
               >

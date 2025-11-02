@@ -95,10 +95,6 @@ const GAMI_STYLES = (
     color:var(--gami-dim);
   }
 
-  .gami-subPoints{
-    color:var(--gami-dim);
-  }
-
   .gami-noCoinsBadge{
     display:inline-flex;
     align-items:center;
@@ -1007,7 +1003,6 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
         <div className="gami-headlineWrap">
           <h3 className="gami-qTitle">{titulo}</h3>
           <div className="gami-subRow">
-            <span className="gami-subPoints">{puntos} pt</span>
             {sinGanancias && (
               <span className="gami-noCoinsBadge">
                 <Coins size={14} />

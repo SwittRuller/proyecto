@@ -62,6 +62,9 @@ const Header = () => {
   const isMobile = useIsMobile(768);
   const location = useLocation();
 
+  // 👇 NEW: saber si estoy en /login
+  const isLoginPage = location.pathname === "/login"; // 👈 NEW
+
   const [courseFlags, setCourseFlags] = useState(null);
   const { user, logout, currentRole, switchRole } = useAuth();
 
@@ -304,7 +307,6 @@ const Header = () => {
 
                   {isAdminDropdownOpen && (
                     <div id="admin-dropdown-menu" className="admin-dropdown" role="menu">
-                      {/* GRID/TILES en móvil, lista en desktop */}
                       <div className="admin-items">
                         {adminMenuItems.map((item, index) => {
                           if (item.divider) return <div key={`div-${index}`} className="admin-dropdown-divider" />;
@@ -331,7 +333,10 @@ const Header = () => {
             </>
           )}
 
-          {isMobile && !user && (
+          {/* 👇 NEW: botón "Iniciar sesión" en menú móvil
+                 solo si NO hay user
+                 y NO estamos ya en /login */}
+          {isMobile && !user && !isLoginPage && (
             <SafeNavLink to="/login" className="login-button-mobile" onClick={handleLinkClick}>
               Iniciar sesión
             </SafeNavLink>
@@ -440,7 +445,13 @@ const Header = () => {
                 )}
               </>
             ) : (
-              !isMobile && <SafeNavLink to="/login" className="login-button">Iniciar sesión</SafeNavLink>
+              // 👇 NEW: botón login en desktop
+              // solo si NO es móvil, NO está logueado y NO estamos en /login
+              (!isMobile && !isLoginPage) && (
+                <SafeNavLink to="/login" className="login-button">
+                  Iniciar sesión
+                </SafeNavLink>
+              )
             )}
           </div>
         </div>

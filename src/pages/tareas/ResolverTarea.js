@@ -1,11 +1,23 @@
 // src/pages/tareas/ResolverTarea.jsx
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useNavigate, useLocation, useOutletContext } from "react-router-dom";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  useParams,
+  useNavigate,
+  useLocation,
+  useOutletContext,
+} from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
 import { ArrowLeft, Target, CheckCircle, ChevronRight } from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import JuegoRenderer from "./renderers/JuegoRenderer";
+import ConfirmExitModal from "../../components/ConfirmExitModal";
 
 /* ===================== Overlay de recompensa con CTA ===================== */
 function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) {
@@ -23,7 +35,12 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
   }, []);
 
   return (
-    <div className="reward-overlay" role="dialog" aria-modal="true" aria-label="Recompensa de la tarea">
+    <div
+      className="reward-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Recompensa de la tarea"
+    >
       <div className="reward-container">
         <div className="reward-particles" aria-hidden>
           {particles.map((p) => (
@@ -42,7 +59,12 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
 
         <div className="reward-content">
           <div className="reward-coin-wrapper" aria-hidden>
-            <svg className="reward-coin" viewBox="0 0 100 100" width="120" height="120">
+            <svg
+              className="reward-coin"
+              viewBox="0 0 100 100"
+              width="120"
+              height="120"
+            >
               <defs>
                 <linearGradient id="coinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#ffd700" />
@@ -57,8 +79,22 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
                   </feMerge>
                 </filter>
               </defs>
-              <circle cx="50" cy="50" r="45" fill="url(#coinGrad)" filter="url(#coinGlow)" />
-              <circle cx="50" cy="50" r="38" fill="none" stroke="#ffa500" strokeWidth="2" opacity="0.6" />
+              <circle
+                cx="50"
+                cy="50"
+                r="45"
+                fill="url(#coinGrad)"
+                filter="url(#coinGlow)"
+              />
+              <circle
+                cx="50"
+                cy="50"
+                r="38"
+                fill="none"
+                stroke="#ffa500"
+                strokeWidth="2"
+                opacity="0.6"
+              />
               <text
                 x="50"
                 y="50"
@@ -85,8 +121,7 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
           <p className="reward-message">
             {coins > 0
               ? "¡Sigue así, lo estás haciendo genial! 🎉"
-              : "Ya habías reclamado las monedas de esta tarea."
-            }
+              : "Ya habías reclamado las monedas de esta tarea."}
           </p>
 
           <div className="rt-buttons" style={{ marginTop: 16 }}>
@@ -94,7 +129,10 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
               Volver al Componente
             </button>
             {hasNext && (
-              <button onClick={onNext} className="rt-btn rt-btn-primary rt-btn-inline">
+              <button
+                onClick={onNext}
+                className="rt-btn rt-btn-primary rt-btn-inline"
+              >
                 Siguiente tarea <ChevronRight size={16} />
               </button>
             )}
@@ -156,6 +194,15 @@ export default function ResolverTarea() {
   const [showReward, setShowReward] = useState(false);
   const [coinsEarned, setCoinsEarned] = useState(0);
 
+  // Confirmar salida
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
+
+  // Popstate listener solo 1 vez
+  const popSetupRef = useRef(false);
+
+  // Para saber si ya aceptó irse de verdad (para no volver a bloquear)
+  const isTryingHardLeaveRef = useRef(false);
+
   // Modo navegación
   const navMode = location.state?.mode; // "start" | "review"
   const isReview = navMode === "review";
@@ -170,7 +217,8 @@ export default function ResolverTarea() {
       return String(v);
     }
   };
-  const norm = (s) => toStr(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
+  const norm = (s) =>
+    toStr(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
   const toArray = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
   const isPlainObject = (x) => x != null && typeof x === "object" && !Array.isArray(x);
 
@@ -183,12 +231,18 @@ export default function ResolverTarea() {
       case "seleccion_multiple":
       case "multi_seleccion": {
         const arr = Array.isArray(raw) ? raw : raw == null ? [] : [raw];
-        const normArr = [...new Set(arr.map((v) => (Number.isNaN(Number(v)) ? String(v) : Number(v))))];
+        const normArr = [
+          ...new Set(
+            arr.map((v) => (Number.isNaN(Number(v)) ? String(v) : Number(v)))
+          ),
+        ];
         normArr.sort((a, b) => (a > b ? 1 : a < b ? -1 : 0));
         return normArr;
       }
       case "verdadero_falso":
-        return typeof raw === "boolean" ? raw : String(raw).toLowerCase() === "true";
+        return typeof raw === "boolean"
+          ? raw
+          : String(raw).toLowerCase() === "true";
       case "completar":
       case "respuesta_corta":
         return (raw ?? "").toString().trim();
@@ -204,13 +258,13 @@ export default function ResolverTarea() {
       const exp = Array.isArray(expected?.correctas)
         ? expected.correctas
         : Array.isArray(expected)
-          ? expected
-          : [];
+        ? expected
+        : [];
       const res = Array.isArray(respuesta)
         ? respuesta
         : respuesta == null
-          ? []
-          : [respuesta];
+        ? []
+        : [respuesta];
       const toKey = (v) => (Number.isNaN(Number(v)) ? String(v) : Number(v));
       const A = [...new Set(exp.map(toKey))].sort();
       const B = [...new Set(res.map(toKey))].sort();
@@ -265,7 +319,11 @@ export default function ResolverTarea() {
       const respuesta = normalizeAnswerByType(tipo, rawAnswer);
       const rawId = a.estructura_pregunta_id ?? a.id;
       const actividad_id =
-        typeof rawId === "number" ? rawId : Number.isFinite(Number(rawId)) ? Number(rawId) : String(rawId);
+        typeof rawId === "number"
+          ? rawId
+          : Number.isFinite(Number(rawId))
+          ? Number(rawId)
+          : String(rawId);
 
       return {
         actividad_id,
@@ -423,10 +481,10 @@ export default function ResolverTarea() {
       const arr = Array.isArray(value?.correctas)
         ? value.correctas
         : Array.isArray(value)
-          ? value
-          : value == null
-            ? []
-            : [value];
+        ? value
+        : value == null
+        ? []
+        : [value];
       const labels = arr.map((v) => map.get(toId(v)) ?? String(v));
       return labels.length ? join(labels) : "—";
     }
@@ -468,7 +526,9 @@ export default function ResolverTarea() {
               activities.forEach((a) => {
                 const s =
                   submission.answers.find(
-                    (x) => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
+                    (x) =>
+                      Number(x.actividad_id) ===
+                      Number(a.estructura_pregunta_id ?? a.id)
                   ) || {};
 
                 const tipo = s.tipo_pregunta ?? a.tipo_pregunta;
@@ -525,7 +585,7 @@ export default function ResolverTarea() {
         setSending(false);
       }
     })();
-  }, [done, isReview, curso, tarea, sendTaskCompletion, getTaskSubmission, activities, tareaId, compareByType, toDisplay]);
+  }, [done, isReview, curso, tarea, sendTaskCompletion, getTaskSubmission, activities, tareaId]);
 
   /* ============================ carga inicial ============================ */
   useEffect(() => {
@@ -584,7 +644,9 @@ export default function ResolverTarea() {
               acts.forEach((a) => {
                 const s =
                   submission.answers.find(
-                    (x) => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
+                    (x) =>
+                      Number(x.actividad_id) ===
+                      Number(a.estructura_pregunta_id ?? a.id)
                   ) || {};
 
                 const tipo = s.tipo_pregunta ?? a.tipo_pregunta;
@@ -696,7 +758,106 @@ export default function ResolverTarea() {
     };
   }, [loading, activities.length, queue.length, results, sending, isReview, setFooterVisible]);
 
-  useEffect(() => () => { setFooterVisible?.(true); }, [setFooterVisible]);
+  useEffect(
+    () => () => {
+      setFooterVisible?.(true);
+    },
+    [setFooterVisible]
+  );
+
+  /* ============================== Navegación protegida ============================== */
+
+  // salida final real (antes era handleBackToComponent)
+  const proceedLeave = useCallback(async () => {
+    // marcamos que ya aceptó salir
+    isTryingHardLeaveRef.current = true;
+
+    if (!isReview && done && !sentCompletionRef.current && curso && tarea) {
+      try {
+        setSending(true);
+        await sendTaskCompletion();
+      } finally {
+        setSending(false);
+      }
+    }
+
+    if (componentId) {
+      navigate(`/curso/${codigoCurso}/tarea/${componentId}`, { replace: true });
+    } else {
+      navigate(-1);
+    }
+  }, [
+    isReview,
+    done,
+    curso,
+    tarea,
+    componentId,
+    navigate,
+    codigoCurso,
+    sendTaskCompletion,
+  ]);
+
+  // intento de salir (muestra modal)
+  const attemptLeave = useCallback(() => {
+    setConfirmExitOpen(true);
+  }, []);
+
+  // Bloqueo botón "atrás" del navegador usando history.pushState + popstate
+  useEffect(() => {
+    if (popSetupRef.current) return;
+    popSetupRef.current = true;
+
+    const pushBlockState = () => {
+      try {
+        window.history.pushState({ rtBlock: true }, "");
+      } catch {}
+    };
+
+    pushBlockState();
+
+    const onPopState = (ev) => {
+      // si ya aceptó salir, no bloqueamos
+      if (isTryingHardLeaveRef.current) {
+        return;
+      }
+      // usuario intentó atrás => abrimos modal y volvemos a reinsertar bloqueo
+      setConfirmExitOpen(true);
+      pushBlockState();
+    };
+
+    window.addEventListener("popstate", onPopState);
+
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+    };
+  }, []);
+
+  // Bloqueo recargar / cerrar pestaña (beforeunload)
+  useEffect(() => {
+    const shouldBlock = () => {
+      // caso 1: no ha terminado toda la tarea
+      if (!done) return true;
+      // caso 2: terminó pero aún NO reportamos completion
+      if (done && !sentCompletionRef.current) return true;
+      // caso 3: ya se envió completion => no bloquear
+      return false;
+    };
+
+    const handleBeforeUnload = (event) => {
+      // si ya aceptó irse conscientemente (proceedLeave) no bloqueamos
+      if (isTryingHardLeaveRef.current) return;
+      if (!shouldBlock()) return;
+
+      // Esto dispara el diálogo nativo del browser:
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [done]);
 
   /* ============================== interacción ============================== */
   const currentIndex = queue[0] ?? null;
@@ -718,8 +879,12 @@ export default function ResolverTarea() {
 
       const isObj = typeof res === "object" && res !== null;
       const isCorrect = isObj ? !!res.correct : !!res;
-      const answer = isObj ? res.answer ?? null : results[currentActivity.id]?.answer ?? null;
-      const meta = isObj ? res.meta ?? null : results[currentActivity.id]?.meta ?? null;
+      const answer = isObj
+        ? res.answer ?? null
+        : results[currentActivity.id]?.answer ?? null;
+      const meta = isObj
+        ? res.meta ?? null
+        : results[currentActivity.id]?.meta ?? null;
 
       setResults((prev) => ({
         ...prev,
@@ -753,36 +918,27 @@ export default function ResolverTarea() {
     sentCompletionRef.current = false;
   }, [activities, isReview]);
 
-  const handleBackToComponent = useCallback(async () => {
-    if (!isReview && done && !sentCompletionRef.current && curso && tarea) {
-      try {
-        setSending(true);
-        await sendTaskCompletion();
-      } finally {
-        setSending(false);
-      }
-    }
-    if (componentId) navigate(`/curso/${codigoCurso}/tarea/${componentId}`, { replace: true });
-    else navigate(-1);
-  }, [navigate, codigoCurso, componentId, done, curso, tarea, sendTaskCompletion, isReview]);
-
   const handleReview = () => {
     navigate(location.pathname, { state: { mode: "review" } });
   };
 
-  const handleGoNextTask = useCallback(async () => {
-    if (isReview || !nextTask) return;
-    try {
-      if (done && !sentCompletionRef.current && curso && tarea) {
-        setSending(true);
-        await sendTaskCompletion();
+  const handleGoNextTask = useCallback(
+    async () => {
+      if (isReview || !nextTask) return;
+      try {
+        if (done && !sentCompletionRef.current && curso && tarea) {
+          setSending(true);
+          await sendTaskCompletion();
+        }
+      } finally {
+        setSending(false);
       }
-    } finally {
-      setSending(false);
-    }
-    const targetUrl = `/curso/${codigoCurso}/tarea/${nextTask.id}/resolver`;
-    window.location.assign(targetUrl);
-  }, [isReview, nextTask, done, curso, tarea, sendTaskCompletion, codigoCurso]);
+      const targetUrl = `/curso/${codigoCurso}/tarea/${nextTask.id}/resolver`;
+      // ir directamente (full redirect)
+      window.location.assign(targetUrl);
+    },
+    [isReview, nextTask, done, curso, tarea, sendTaskCompletion, codigoCurso]
+  );
 
   /* ============================== Render ============================== */
   if (loading) return <LoadingSpinner message="Cargando tarea…" />;
@@ -804,11 +960,7 @@ export default function ResolverTarea() {
 
       {/* Header móvil con botón volver y título corto */}
       <div className="rt-header-mobile">
-        <button
-          onClick={handleBackToComponent}
-          disabled={sending}
-          className="rt-btn rt-btn-back"
-        >
+        <button onClick={attemptLeave} disabled={sending} className="rt-btn rt-btn-back">
           <ArrowLeft size={16} />
           <span>{sending ? "Guardando…" : "Volver"}</span>
         </button>
@@ -823,15 +975,11 @@ export default function ResolverTarea() {
       </div>
 
       <div className="rt-container">
-        {/* ===== SIDEBAR (solo desktop) ===== */}
+        {/* ===== SIDEBAR (izquierda en desktop) ===== */}
         <aside className="rt-sidebar">
           {/* Topbar / volver (desktop) */}
           <div className="rt-topbar">
-            <button
-              onClick={handleBackToComponent}
-              disabled={sending}
-              className="rt-btn rt-btn-back"
-            >
+            <button onClick={attemptLeave} disabled={sending} className="rt-btn rt-btn-back">
               <ArrowLeft size={16} />
               <span>{sending ? "Guardando…" : "Volver"}</span>
             </button>
@@ -873,8 +1021,12 @@ export default function ResolverTarea() {
                 return (
                   <div
                     key={a.id}
-                    title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"}`}
-                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${isCurrent ? "rt-dot-current" : ""}`}
+                    title={`${a._label ?? "Actividad"} #${i + 1} - ${
+                      r.correct ? "Correcta" : "Pendiente"
+                    }`}
+                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${
+                      isCurrent ? "rt-dot-current" : ""
+                    }`}
                   />
                 );
               })}
@@ -903,7 +1055,7 @@ export default function ResolverTarea() {
           </div>
         </aside>
 
-        {/* ===== BLOQUE RESUMEN PARA MÓVIL (sidebar compacta arriba en mobile) ===== */}
+        {/* ===== BLOQUE RESUMEN PARA MÓVIL ===== */}
         <div className="rt-mobileProgress">
           {/* Card tarea resumida */}
           <div className="rt-card rt-pop">
@@ -940,8 +1092,12 @@ export default function ResolverTarea() {
                 return (
                   <div
                     key={a.id}
-                    title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"}`}
-                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${isCurrent ? "rt-dot-current" : ""}`}
+                    title={`${a._label ?? "Actividad"} #${i + 1} - ${
+                      r.correct ? "Correcta" : "Pendiente"
+                    }`}
+                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${
+                      isCurrent ? "rt-dot-current" : ""
+                    }`}
                   />
                 );
               })}
@@ -986,10 +1142,16 @@ export default function ResolverTarea() {
                 </p>
 
                 <div className="rt-buttons" style={{ marginTop: 8 }}>
-                  <button onClick={handleBackToComponent} className="rt-btn rt-btn-light">
+                  <button
+                    onClick={attemptLeave}
+                    className="rt-btn rt-btn-light"
+                  >
                     Volver al Componente
                   </button>
-                  <button onClick={handleReview} className="rt-btn rt-btn-primary rt-btn-inline">
+                  <button
+                    onClick={handleReview}
+                    className="rt-btn rt-btn-primary rt-btn-inline"
+                  >
                     Revisar
                   </button>
                 </div>
@@ -1022,12 +1184,32 @@ export default function ResolverTarea() {
       {showReward && (
         <RewardOverlay
           coins={coinsEarned}
-          onBack={handleBackToComponent}
+          onBack={attemptLeave}
           onNext={handleGoNextTask}
           hasNext={!!nextTask && !isReview}
           onClose={() => setShowReward(false)}
         />
       )}
+
+      {/* Modal de confirmación de salida */}
+      <ConfirmExitModal
+        open={confirmExitOpen}
+        title="¿Salir de la tarea?"
+        message={
+          done
+            ? "Vas a salir de esta tarea."
+            : "Todavía no has terminado. ¿Seguro que quieres salir?"
+        }
+        cancelLabel="Seguir aquí"
+        confirmLabel="Salir ahora"
+        onCancel={() => setConfirmExitOpen(false)}
+        onConfirm={async () => {
+          setConfirmExitOpen(false);
+          await proceedLeave();
+        }}
+      />
+
+      {RT_STYLES}
     </div>
   );
 }
@@ -1042,19 +1224,33 @@ function ActivityRunner({ activity, onResult, onSkip }) {
   }
 
   if (isQuestion) {
-    return <PreguntaRenderer question={activity} onResult={onResult} onSkip={onSkip} />;
+    return (
+      <PreguntaRenderer
+        question={activity}
+        onResult={onResult}
+        onSkip={onSkip}
+      />
+    );
   }
 
   return (
     <div className="rt-fallback">
       <div className="rt-eyebrow rt-eyebrow-blue">Actividad</div>
-      <h3 className="rt-title-sm"> {activity?.nombre || activity?.titulo || "Actividad"} </h3>
+      <h3 className="rt-title-sm">
+        {activity?.nombre || activity?.titulo || "Actividad"}
+      </h3>
       <p className="rt-desc">Renderer pendiente de implementar.</p>
       <div className="rt-buttons">
-        <button onClick={() => onResult(true)} className="rt-btn rt-btn-success">
+        <button
+          onClick={() => onResult(true)}
+          className="rt-btn rt-btn-success"
+        >
           Marcar Correcto
         </button>
-        <button onClick={() => onResult(false)} className="rt-btn rt-btn-light">
+        <button
+          onClick={() => onResult(false)}
+          className="rt-btn rt-btn-light"
+        >
           Marcar Incorrecto
         </button>
       </div>
@@ -1119,11 +1315,7 @@ function ReviewAnswers({ activities, results }) {
   );
 }
 
-/* ============================= Estilos unificados =============================
-   - Sidebar fijo desktop / tarjetas resumen en móvil
-   - Caja "¡Tarea Completada!" con modo dark y responsive
-   - Evitamos duplicar estilos en cada render
-*/
+/* ============================= Estilos unificados ============================= */
 const RT_STYLES = (
   <style>{`
   :root {
@@ -1187,7 +1379,10 @@ const RT_STYLES = (
     color: var(--rt-blue-main);
   }
 
-  /* container 2 columnas desktop */
+  /* =========================
+     GRID DESKTOP
+     sidebar izquierda (320px), preguntas derecha (flexible)
+     ========================= */
   .rt-container {
     max-width: 1280px;
     width: 100%;
@@ -1195,15 +1390,15 @@ const RT_STYLES = (
     display: grid;
     column-gap: clamp(16px,2vw,24px);
     row-gap: 16px;
-    grid-template-columns: minmax(0,1fr) 320px;
+    grid-template-columns: 320px minmax(0,1fr);
     align-items: start;
     flex: 1 1 auto;
     min-height: 0;
   }
 
-  /* MAIN CONTENT */
+  /* MAIN CONTENT (preguntas / actividad) -> derecha */
   .rt-main {
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 1;
     background: var(--rt-card-bg);
     border: 1px solid var(--rt-card-border);
@@ -1214,9 +1409,9 @@ const RT_STYLES = (
     min-width: 0;
   }
 
-  /* SIDEBAR (desktop) */
+  /* SIDEBAR (progreso, volver, etc.) -> izquierda */
   .rt-sidebar {
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 1;
     position: sticky;
     top: 10px;
@@ -1543,7 +1738,7 @@ const RT_STYLES = (
     color: #9ca3af;
   }
 
-  /* Override botones cuando están dentro del dark box */
+  /* Override botones dentro del dark box */
   .rt-done-dark .rt-btn-light{
     background:rgba(255,255,255,0.08);
     border:1px solid rgba(255,255,255,0.2);
@@ -1630,7 +1825,7 @@ const RT_STYLES = (
 
   /* =================== RESPONSIVE =================== */
 
-  /* Desktop header oculto en desktop? (en desktop lo ocultamos abajo) */
+  /* desktop: ocultar header móvil y bloque móvil */
   @media (min-width: 768px){
     .rt-header-mobile {
       display:none;
@@ -1640,7 +1835,7 @@ const RT_STYLES = (
     }
   }
 
-  /* En pantallas chicas (mobile), ocultamos sidebar desktop y mostramos rt-mobileProgress */
+  /* móvil: sidebar se oculta, info pasa arriba */
   @media (max-width: 767px){
     .rt-container {
       grid-template-columns: 1fr;
@@ -1684,7 +1879,7 @@ const RT_STYLES = (
     }
   }
 
-  /* Ajustes mobile para caja Completada */
+  /* Ajustes mobile caja Completada */
   @media (max-width:480px){
     .rt-done-dark{
       padding:16px;
@@ -1711,198 +1906,349 @@ const RT_STYLES = (
   @keyframes rtMove { 0%{ background-position:0 0 } 100%{ background-position:40px 0 } }
 
   /* ================= Overlay recompensa ================= */
-.reward-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle at center, rgba(16, 185, 129, 0.15), transparent 70%),
-              rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(8px);
-  animation: rewardFadeIn 0.3s ease;
-  padding:16px;
-}
+  .reward-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at center, rgba(16, 185, 129, 0.15), transparent 70%),
+                rgba(0, 0, 0, 0.85);
+    backdrop-filter: blur(8px);
+    animation: rewardFadeIn 0.3s ease;
+    padding:16px;
+  }
 
-.reward-container {
-  position: relative;
-  width: min(90vw, 420px);
-  padding: 3rem 2rem;
-  background: linear-gradient(135deg, #0a1f0d 0%, #1a3a1f 100%);
-  border: 2px solid rgba(16, 185, 129, 0.3);
-  border-radius: 24px;
-  box-shadow:
-    0 25px 50px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 0 60px rgba(16, 185, 129, 0.3);
-  animation: rewardBounceIn 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-  color: #fff;
-  text-align:center;
-}
+  .reward-container {
+    position: relative;
+    width: min(90vw, 420px);
+    padding: 3rem 2rem;
+    background: linear-gradient(135deg, #0a1f0d 0%, #1a3a1f 100%);
+    border: 2px solid rgba(16, 185, 129, 0.3);
+    border-radius: 24px;
+    box-shadow:
+      0 25px 50px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 0 60px rgba(16, 185, 129, 0.3);
+    animation: rewardBounceIn 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+    color: #fff;
+    text-align:center;
+  }
 
-.reward-content {
-  position: relative;
-  z-index: 2;
-  text-align: center;
-}
+  .reward-content {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+  }
 
-/* Botón cerrar */
-.reward-close-btn {
-  position:absolute;
-  top:10px;
-  right:10px;
-  padding:4px 8px;
-  font-size:1rem;
-  line-height:1;
-  border-radius:8px;
-  background:rgba(255,255,255,0.08);
-  border:1px solid rgba(255,255,255,0.2);
-  color:#fff;
-  font-weight:600;
-}
+  .reward-close-btn {
+    position:absolute;
+    top:10px;
+    right:10px;
+    padding:4px 8px;
+    font-size:1rem;
+    line-height:1;
+    border-radius:8px;
+    background:rgba(255,255,255,0.08);
+    border:1px solid rgba(255,255,255,0.2);
+    color:#fff;
+    font-weight:600;
+  }
 
-/* Moneda animada */
-.reward-coin-wrapper {
-  position: relative;
-  display: inline-block;
-  margin-bottom: 1.5rem;
-  animation: rewardCoinFloat 1.5s ease-in-out infinite;
-}
+  .reward-coin-wrapper {
+    position: relative;
+    display: inline-block;
+    margin-bottom: 1.5rem;
+    animation: rewardCoinFloat 1.5s ease-in-out infinite;
+  }
 
-.reward-coin {
-  display: block;
-  filter: drop-shadow(0 10px 30px rgba(255, 215, 0, 0.4));
-  animation: rewardCoinRotate 3s linear infinite;
-}
+  .reward-coin {
+    display: block;
+    filter: drop-shadow(0 10px 30px rgba(255, 215, 0, 0.4));
+    animation: rewardCoinRotate 3s linear infinite;
+  }
 
-.reward-coin-shine {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.6) 50%,
-    transparent 100%);
-  border-radius: 50%;
-  animation: rewardShine 2s ease-in-out infinite;
-  pointer-events: none;
-}
+  .reward-coin-shine {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.6) 50%,
+      transparent 100%);
+    border-radius: 50%;
+    animation: rewardShine 2s ease-in-out infinite;
+    pointer-events: none;
+  }
 
-/* Textos */
-.reward-title {
-  margin: 0 0 1rem 0;
-  font-size: 2rem;
-  font-weight: 900;
-  background: linear-gradient(135deg, #10b981, #34d399);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
+  .reward-title {
+    margin: 0 0 1rem 0;
+    font-size: 2rem;
+    font-weight: 900;
+    background: linear-gradient(135deg, #10b981, #34d399);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
 
-.reward-amount {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-  font-size: 3rem;
-  font-weight: 900;
-  color: #ffd700;
-  text-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
-  line-height:1;
-}
+  .reward-amount {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    font-size: 3rem;
+    font-weight: 900;
+    color: #ffd700;
+    text-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+    line-height:1;
+  }
 
-.reward-plus {
-  font-size: 2rem;
-  opacity: 0.8;
-  color:#ffd700;
-}
+  .reward-plus {
+    font-size: 2rem;
+    opacity: 0.8;
+    color:#ffd700;
+  }
 
-.reward-value {
-  font-size: 4rem;
-  letter-spacing: -0.02em;
-  color:#ffd700;
-}
+  .reward-value {
+    font-size: 4rem;
+    letter-spacing: -0.02em;
+    color:#ffd700;
+  }
 
-.reward-label {
-  font-size: 1.2rem;
-  color: #34d399;
-  font-weight: 700;
-  margin-left: 0.25rem;
-  line-height:1.2;
-}
+  .reward-label {
+    font-size: 1.2rem;
+    color: #34d399;
+    font-weight: 700;
+    margin-left: 0.25rem;
+    line-height:1.2;
+  }
 
-.reward-message {
-  margin: 0;
-  color: #9ca3af;
-  font-size: 1rem;
-  line-height:1.4;
-}
+  .reward-message {
+    margin: 0;
+    color: #9ca3af;
+    font-size: 1rem;
+    line-height:1.4;
+  }
 
-/* Partículas flotantes */
-.reward-particles {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 24px;
-  pointer-events: none;
-}
+  .reward-particles {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 24px;
+    pointer-events: none;
+  }
 
-.reward-particle {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: 8px;
-  height: 8px;
-  background: radial-gradient(circle, #ffd700, #ffa500);
-  border-radius: 50%;
-  box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
-  animation: rewardParticleRise forwards;
-  transform: translateX(var(--x)) translateY(var(--y));
-  opacity: 0;
-}
+  .reward-particle {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 8px;
+    height: 8px;
+    background: radial-gradient(circle, #ffd700, #ffa500);
+    border-radius: 50%;
+    box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
+    animation: rewardParticleRise forwards;
+    transform: translateX(var(--x)) translateY(var(--y));
+    opacity: 0;
+  }
 
-/* Anillos */
-.reward-rings {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
+  .reward-rings {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
 
-.reward-ring {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 100px;
-  height: 100px;
-  margin: -50px 0 0 -50px;
-  border: 3px solid rgba(16, 185, 129, 0.6);
-  border-radius: 50%;
-  animation: rewardRingExpand 2s ease-out infinite;
-}
+  .reward-ring {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100px;
+    height: 100px;
+    margin: -50px 0 0 -50px;
+    border: 3px solid rgba(16, 185, 129, 0.6);
+    border-radius: 50%;
+    animation: rewardRingExpand 2s ease-out infinite;
+  }
 
-/* Animaciones del overlay */
-@keyframes rewardFadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes rewardBounceIn {
-  0% { opacity: 0; transform: scale(0.3) rotate(-10deg); }
-  50% { transform: scale(1.05) rotate(2deg); }
-  70% { transform: scale(0.95) rotate(-1deg); }
-  100% { opacity: 1; transform: scale(1) rotate(0); }
-}
-@keyframes rewardCoinFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-15px); } }
-@keyframes rewardCoinRotate { 0% { transform: rotateY(0deg); } 100% { transform: rotateY(360deg); } }
-@keyframes rewardShine {
-  0% { transform: translateX(-200%) rotate(45deg); opacity: 0; }
-  50% { opacity: 1; }
-  100% { transform: translateX(200%) rotate(45deg); opacity: 0; }
-}
-@keyframes rewardParticleRise {
-  0% { opacity: 0; transform: translateX(var(--x)) translateY(0) scale(0); }
-  10% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(var(--x)) translateY(var(--y)) scale(1.5); }
-}
-@keyframes rewardRingExpand {
-  0% { transform: scale(1); opacity: 1; }
-  100% { transform: scale(3); opacity: 0; }
-}
+  @keyframes rewardFadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes rewardBounceIn {
+    0% { opacity: 0; transform: scale(0.3) rotate(-10deg); }
+    50% { transform: scale(1.05) rotate(2deg); }
+    70% { transform: scale(0.95) rotate(-1deg); }
+    100% { opacity: 1; transform: scale(1) rotate(0); }
+  }
+  @keyframes rewardCoinFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-15px); } }
+  @keyframes rewardCoinRotate { 0% { transform: rotateY(0deg); } 100% { transform: rotateY(360deg); } }
+  @keyframes rewardShine {
+    0% { transform: translateX(-200%) rotate(45deg); opacity: 0; }
+    50% { opacity: 1; }
+    100% { transform: translateX(200%) rotate(45deg); opacity: 0; }
+  }
+  @keyframes rewardParticleRise {
+    0% { opacity: 0; transform: translateX(var(--x)) translateY(0) scale(0); }
+    10% { opacity: 1; }
+    100% { opacity: 0; transform: translateX(var(--x)) translateY(var(--y)) scale(1.5); }
+  }
+  @keyframes rewardRingExpand {
+    0% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(3); opacity: 0; }
+  }
+
+  /* ================= ConfirmExitModal ================= */
+
+  .cxm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9998;
+    display: grid;
+    place-items: center;
+    padding:16px;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(4px);
+    animation: cxmFade .2s ease;
+  }
+
+  .cxm-card {
+    width: min(90vw, 360px);
+    background: #ffffff;
+    color: var(--rt-text-main);
+    border-radius: 20px;
+    border: 1px solid var(--rt-card-border);
+    box-shadow:
+      0 30px 80px rgba(0,0,0,.4),
+      0 4px 12px rgba(0,0,0,.15);
+    padding:20px 16px 16px;
+    text-align:center;
+    position:relative;
+    animation: cxmPop .28s cubic-bezier(0.16,1,0.3,1);
+  }
+
+  /* Cinta roja arriba */
+  .cxm-ribbon {
+    position:absolute;
+    top:0;
+    left:0;
+    right:0;
+    background:linear-gradient(90deg,#dc2626,#ef4444);
+    border-radius:20px 20px 0 0;
+    padding:6px 12px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    color:#fff;
+    font-size:.7rem;
+    font-weight:700;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+    box-shadow:0 8px 20px rgba(220,38,38,.4);
+  }
+  .cxm-ribbon-icon{
+    display:flex;
+    line-height:0;
+  }
+  .cxm-ribbon-text{
+    line-height:1.2;
+  }
+
+  /* Icono glow central */
+  .cxm-iconWrap {
+    position:relative;
+    display:flex;
+    justify-content:center;
+    margin-top:28px; /* deja espacio para la cinta */
+    margin-bottom:12px;
+  }
+
+  .cxm-iconAura {
+    position:absolute;
+    width:56px;
+    height:56px;
+    border-radius:9999px;
+    background: radial-gradient(
+      circle at 30% 30%,
+      rgba(251,191,36,0.4),
+      rgba(251,146,60,0) 70%
+    );
+    filter: blur(8px);
+  }
+
+  .cxm-icon {
+    position:relative;
+    width:40px;
+    height:40px;
+    border-radius:12px;
+    background:linear-gradient(135deg,#fff7ed,#ffedd5);
+    border:2px solid #fdba74;
+    box-shadow:0 10px 20px rgba(251,146,60,.4);
+    color:#c2410c;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-weight:700;
+  }
+
+  .cxm-title {
+    margin:0;
+    font-size:1rem;
+    font-weight:700;
+    color:var(--rt-text-main);
+    line-height:1.3;
+  }
+
+  .cxm-msg {
+    margin:8px auto 16px;
+    font-size:.9rem;
+    line-height:1.4;
+    color:var(--rt-text-dim);
+    max-width:260px;
+  }
+
+  .cxm-actions {
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:10px;
+  }
+
+  .cxm-btn-cancel {
+    min-width:110px;
+    justify-content:center;
+    font-size:.85rem;
+  }
+
+  .cxm-btn-confirm {
+    min-width:110px;
+    justify-content:center;
+    font-size:.85rem;
+    background:linear-gradient(90deg,#dc2626,#ef4444);
+    color:#fff;
+    border:none;
+    box-shadow:0 10px 24px rgba(239,68,68,.3);
+  }
+  .cxm-btn-confirm:hover{
+    filter:brightness(1.05);
+  }
+
+  @media(max-width:480px){
+    .cxm-actions {
+      flex-direction:column;
+    }
+    .cxm-btn-cancel,
+    .cxm-btn-confirm {
+      width:100%;
+    }
+  }
+
+  @keyframes cxmFade {
+    from { opacity:0; }
+    to { opacity:1; }
+  }
+
+  @keyframes cxmPop {
+    0%   { opacity:0; transform:scale(.8) translateY(10px); }
+    60%  { opacity:1; transform:scale(1.03) translateY(0); }
+    100% { transform:scale(1); }
+  }
   `}</style>
 );
