@@ -1,6 +1,7 @@
 // src/pages/tareas/renderers/JuegoRenderer.js
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { RotateCcw, Clock, Check, X, Image as ImageIcon, Lightbulb, SkipForward } from "lucide-react";
+const API_BASE = (process.env.REACT_APP_API_URL || "").replace(/\/+$/, "");
 
 
 // ---- Gamified UI (solo estética) ----
@@ -673,136 +674,471 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult }) {
   );
 }
 
-/** ========== ROMPECABEZAS (tiles con swap) ========== */
+
+
+// ===========================================================
+// ================   ROMPECABEZAS (JIGSAW)  =================
+// ===========================================================
 function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) {
-  const url = configuracion?.imagen_url || "";
-  const piezas = configuracion?.piezas || 16; // 9/16/25/36
-  const n = Math.sqrt(piezas) | 0;
-  const valid = n * n === piezas ? n : 4;
+  // 1) Resolver URL de imagen (soporte {media.url} o {imagen_url} y /uploads/…)
+  const rawUrl = (configuracion?.media?.url || configuracion?.imagen_url || "").trim();
+  const imageUrl = rawUrl && rawUrl.startsWith("/uploads") ? `${API_BASE}${rawUrl}` : rawUrl;
 
-  const [tiles, setTiles] = useState(() => {
-    const arr = Array.from({ length: valid * valid }, (_, i) => i); // orden correcto
-    // mezclar
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  });
-  const [select, setSelect] = useState(null);
-  const [finished, setFinished] = useState(null);
+  // 2) Parámetros (piezas debe ser cuadrado perfecto: 9, 16, 25, 36…)
+  const piezas = Number(configuracion?.piezas) > 0 ? Number(configuracion.piezas) : 16;
+  const cols = Math.max(2, Math.round(Math.sqrt(piezas)));
+  const rows = cols;
 
-  const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
-  useEffect(() => {
-    if (tiempoGlobal && timeLeft === 0 && finished == null) {
-      setFinished(false);
-      onResult(false);
-    }
-  }, [tiempoGlobal, timeLeft, finished, onResult]);
+  // 3) Estados base
+  const containerRef = React.useRef(null);
+  const [img, setImg] = React.useState(null);
+  const [containerSize, setContainerSize] = React.useState({ w: 0, h: 0 });
+  const [boardSize, setBoardSize] = React.useState({ w: 0, h: 0 }); // tamaño del lienzo base
+  const [pieces, setPieces] = React.useState([]); // {id, canvas, x, y, tx, ty, w, h, snapped}
+  const [started, setStarted] = React.useState(false);
+  const [solved, setSolved] = React.useState(false);
+  const [drag, setDrag] = React.useState(null); // {id, offsetX, offsetY}
 
-  const solved = tiles.every((v, i) => v === i);
-  useEffect(() => {
-    if (solved && finished == null) {
-      setFinished(true);
-      onResult(true);
-    }
-  }, [solved, finished, onResult]);
+  // 4) Helpers
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 
-  const click = (i) => {
-    if (finished != null) return;
-    if (select == null) setSelect(i);
-    else if (select === i) setSelect(null);
-    else {
-      const copy = [...tiles];
-      [copy[select], copy[i]] = [copy[i], copy[select]];
-      setTiles(copy);
-      setSelect(null);
+  // Genera bordes con pestañas/huecos: +1 pestaña, -1 hueco, 0 borde recto
+  const generateEdgeMap = React.useCallback(() => {
+    // Para que encajen, el borde derecho de (r,c) debe ser el inverso del borde izquierdo de (r,c+1), etc.
+    const edges = []; // edges[r][c] = { top, right, bottom, left } con valores -1, 0, +1
+    for (let r = 0; r < rows; r++) {
+      edges[r] = [];
+      for (let c = 0; c < cols; c++) {
+        const cell = { top: 0, right: 0, bottom: 0, left: 0 };
+        // top
+        if (r === 0) cell.top = 0;
+        else cell.top = -edges[r - 1][c].bottom;
+        // left
+        if (c === 0) cell.left = 0;
+        else cell.left = -edges[r][c - 1].right;
+        // right
+        if (c === cols - 1) cell.right = 0;
+        else cell.right = Math.random() > 0.5 ? 1 : -1;
+        // bottom
+        if (r === rows - 1) cell.bottom = 0;
+        else cell.bottom = Math.random() > 0.5 ? 1 : -1;
+
+        edges[r][c] = cell;
+      }
     }
+    return edges;
+  }, [cols, rows]);
+
+  // Dibuja una pieza con pestañas en un Path2D
+  const buildPiecePath = (pw, ph, tab) => {
+    // pw, ph = ancho/alto pieza base
+    // tab = tamaño de pestaña
+    const p = new Path2D();
+    const K = 0.3; // suavizado
+    // dibujo alrededor: top -> right -> bottom -> left
+    // Cada lado puede: 0 recto, +1 pestaña hacia afuera, -1 hueco hacia adentro
+    const sidePath = (x0, y0, x1, y1, dir) => {
+      // horizontal
+      if (y0 === y1) {
+        const y = y0;
+        const xmid = (x0 + x1) / 2;
+        const dx = (x1 - x0);
+        const sign = Math.sign(dx);
+        const tabDir = dir; // -1 hueco, +1 pestaña
+        const ctrl = tab * K;
+
+        if (dir === 0) {
+          p.lineTo(x1, y1);
+        } else {
+          // hasta antes del medio
+          p.lineTo(xmid - (tab * 0.6) * sign, y);
+          // curva “sale” o “entra”
+          p.bezierCurveTo(
+            xmid - ctrl * sign, y - tabDir * tab,
+            xmid + ctrl * sign, y - tabDir * tab,
+            xmid + (tab * 0.6) * sign, y
+          );
+          // hasta final
+          p.lineTo(x1, y1);
+        }
+      } else {
+        // vertical
+        const x = x0;
+        const ymid = (y0 + y1) / 2;
+        const dy = (y1 - y0);
+        const sign = Math.sign(dy);
+        const tabDir = dir;
+        const ctrl = tab * K;
+
+        if (dir === 0) {
+          p.lineTo(x1, y1);
+        } else {
+          p.lineTo(x, ymid - (tab * 0.6) * sign);
+          p.bezierCurveTo(
+            x - tabDir * tab, ymid - ctrl * sign,
+            x - tabDir * tab, ymid + ctrl * sign,
+            x, ymid + (tab * 0.6) * sign
+          );
+          p.lineTo(x1, y1);
+        }
+      }
+    };
+
+    // inicio
+    p.moveTo(0, 0);
+    return { p, sidePath };
   };
 
-  const size = 360; // px
-  const cell = Math.floor(size / valid);
-
-  const restart = () => {
-    const arr = Array.from({ length: valid * valid }, (_, i) => i);
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    setTiles(arr);
-    setSelect(null);
-    setFinished(null);
+  // Dibuja pieza individual en su canvas con clipping
+  const drawPiece = (canvas, img, sx, sy, sw, sh, shape, scale = 1) => {
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.clip(shape);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    ctx.restore();
+    // borde suave
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(0,0,0,0.25)";
+    ctx.stroke(shape);
+    ctx.restore();
   };
+
+  // Inicializa: cargar imagen + crear piezas
+  React.useEffect(() => {
+    if (!imageUrl) return;
+
+    const image = new Image();
+    image.crossOrigin = "anonymous"; // importante para canvas
+    image.onload = () => {
+      setImg(image);
+    };
+    image.onerror = () => {
+      console.error("No se pudo cargar la imagen del rompecabezas:", imageUrl);
+    };
+    image.src = imageUrl;
+  }, [imageUrl]);
+
+  // Medir container
+  React.useEffect(() => {
+    const measure = () => {
+      if (!containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      setContainerSize({ w: rect.width, h: rect.height });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (containerRef.current) ro.observe(containerRef.current);
+    return () => ro.disconnect();
+  }, []);
+
+  // Construir piezas cuando hay imagen y container
+  React.useEffect(() => {
+    if (!img || !containerSize.w) return;
+
+    // Escalar imagen al ancho disponible, manteniendo aspecto, y capar altura
+    const maxW = Math.min(containerSize.w, 900);
+    const scale = maxW / img.width;
+    const W = Math.round(img.width * scale);
+    const H = Math.round(img.height * scale);
+
+    setBoardSize({ w: W, h: H });
+
+    // Tamaño por celda
+    const pw = Math.round(W / cols);
+    const ph = Math.round(H / rows);
+    const tab = Math.round(Math.min(pw, ph) * 0.25);
+
+    const edges = generateEdgeMap();
+
+    // crear piezas
+    const created = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        // Path de pieza
+        const { p, sidePath } = buildPiecePath(pw, ph, tab);
+        // Top
+        sidePath(0, 0, pw, 0, edges[r][c].top);
+        // Right
+        sidePath(pw, 0, pw, ph, edges[r][c].right);
+        // Bottom
+        sidePath(pw, ph, 0, ph, edges[r][c].bottom);
+        // Left
+        sidePath(0, ph, 0, 0, edges[r][c].left);
+        p.closePath();
+
+        // Canvas de pieza (se agranda un poquito por pestañas)
+        const pad = Math.round(tab * 1.1);
+        const cw = pw + pad * 2;
+        const ch = ph + pad * 2;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+
+        // Dibujar (ajustamos para ver pestañas completas)
+        const ctx = canvas.getContext("2d");
+        ctx.translate(pad, pad);
+
+        // Región de la imagen a recortar
+        const sx = Math.round((c * pw) / scale);
+        const sy = Math.round((r * ph) / scale);
+        const sw = Math.round(pw / scale);
+        const sh = Math.round(ph / scale);
+
+        drawPiece(canvas, img, sx, sy, sw, sh, p, 1);
+
+        // Posición correcta (tx, ty) en el tablero
+        const tx = c * pw - pad;
+        const ty = r * ph - pad;
+
+        // Posición inicial aleatoria alrededor (fuera del tablero) o sobre el tablero
+        const margin = 24;
+        const rx = Math.floor(Math.random() * Math.max(1, containerSize.w - cw - margin));
+        const ry = Math.floor(Math.random() * Math.max(1, Math.max(H + margin, containerSize.h - ch - margin)));
+
+        created.push({
+          id: `${r}-${c}`,
+          r, c,
+          canvas,
+          w: cw, h: ch,
+          tx, ty, // target
+          x: rx, y: ry, // current
+          snapped: false,
+          pad
+        });
+      }
+    }
+
+    // zIndex: última pieza se dibuja arriba
+    setPieces(created);
+    setStarted(false);
+    setSolved(false);
+  }, [img, containerSize.w, containerSize.h, cols, rows, generateEdgeMap]);
+
+  // Iniciar timer si lo hay
+  React.useEffect(() => {
+    if (!started || solved) return;
+    if (!tiempoGlobal) return;
+    let remaining = Number(tiempoGlobal) * 1000;
+    let raf;
+    const tick = (t0) => (t) => {
+      const dt = t - t0;
+      remaining -= dt;
+      if (remaining <= 0) {
+        // tiempo agotado => finalizar
+        setSolved(true);
+        onResult?.({ success: false, tiempoEmpleado: Number(tiempoGlobal), piezas: cols * rows });
+      } else {
+        raf = requestAnimationFrame(tick(t));
+      }
+    };
+    raf = requestAnimationFrame(tick(performance.now()));
+    return () => cancelAnimationFrame(raf);
+  }, [started, solved, tiempoGlobal, cols, rows, onResult]);
+
+  // Dibujo del tablero y piezas en DOM (canvas por pieza)
+  React.useEffect(() => {
+    // Insertar canvas de cada pieza en el DOM
+    const host = containerRef.current?.querySelector(".rpz-pieces");
+    if (!host) return;
+    host.innerHTML = "";
+    const els = [];
+    for (const p of pieces) {
+      const el = p.canvas;
+      el.style.position = "absolute";
+      el.style.left = `${p.x}px`;
+      el.style.top = `${p.y}px`;
+      el.style.cursor = "grab";
+      el.style.touchAction = "none";
+      el.draggable = false;
+      host.appendChild(el);
+      els.push(el);
+    }
+    return () => {
+      for (const el of els) {
+        if (el.parentNode === host) host.removeChild(el);
+      }
+    };
+  }, [pieces]);
+
+  // Eventos de arrastre (interactuamos sobre los canvas de piezas)
+  React.useEffect(() => {
+    const host = containerRef.current?.querySelector(".rpz-pieces");
+    if (!host) return;
+
+    const SNAP = Math.max(10, Math.floor(Math.min(boardSize.w, boardSize.h) * 0.02));
+
+    const findPieceByCanvas = (target) => pieces.find(p => p.canvas === target);
+
+    const onPointerDown = (e) => {
+      const target = e.target;
+      if (!(target instanceof HTMLCanvasElement)) return;
+      e.preventDefault();
+
+      const rect = host.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      const piece = findPieceByCanvas(target);
+      if (!piece || piece.snapped) return;
+
+      const offsetX = px - piece.x;
+      const offsetY = py - piece.y;
+
+      // Llevar la pieza al frente
+      target.style.zIndex = String(100000 + Date.now() % 10000);
+      target.style.cursor = "grabbing";
+
+      setDrag({ id: piece.id, offsetX, offsetY });
+      if (!started) setStarted(true);
+    };
+
+    const onPointerMove = (e) => {
+      if (!drag) return;
+      const piece = pieces.find(p => p.id === drag.id);
+      if (!piece) return;
+
+      const rect = host.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      let nx = px - drag.offsetX;
+      let ny = py - drag.offsetY;
+
+      // Limites suaves
+      nx = clamp(nx, -piece.w, Math.max(boardSize.w, containerSize.w) - piece.w + piece.pad);
+      ny = clamp(ny, -piece.h, Math.max(boardSize.h, containerSize.h) - piece.h + piece.pad);
+
+      piece.x = nx;
+      piece.y = ny;
+      piece.canvas.style.left = `${nx}px`;
+      piece.canvas.style.top = `${ny}px`;
+    };
+
+    const onPointerUp = () => {
+      if (!drag) return;
+
+      const piece = pieces.find(p => p.id === drag.id);
+      if (!piece) { setDrag(null); return; }
+
+      // Snap si está cerca
+      const centerX = piece.x + piece.w / 2;
+      const centerY = piece.y + piece.h / 2;
+      const targetX = piece.tx + piece.w / 2;
+      const targetY = piece.ty + piece.h / 2;
+
+      if (dist(centerX, centerY, targetX, targetY) <= SNAP) {
+        piece.x = piece.tx;
+        piece.y = piece.ty;
+        piece.snapped = true;
+        piece.canvas.style.left = `${piece.tx}px`;
+        piece.canvas.style.top = `${piece.ty}px`;
+        piece.canvas.style.cursor = "default";
+        piece.canvas.style.zIndex = "1";
+      } else {
+        piece.canvas.style.cursor = "grab";
+      }
+
+      setDrag(null);
+
+      // ¿terminado?
+      const allSnapped = pieces.every(p => p.snapped);
+      if (allSnapped && !solved) {
+        setSolved(true);
+        const total = cols * rows;
+        onResult?.({ success: true, piezas: total });
+      }
+    };
+
+    // Soporte mouse + touch (unificamos a pointer* si quieres; aquí separados por simpleza)
+    host.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("mousemove", onPointerMove);
+    window.addEventListener("mouseup", onPointerUp);
+
+    host.addEventListener("touchstart", (e) => {
+      if (e.target instanceof HTMLCanvasElement) {
+        const t = e.touches[0];
+        if (!t) return;
+        const fake = { target: e.target, clientX: t.clientX, clientY: t.clientY, preventDefault(){} };
+        onPointerDown(fake);
+      }
+    }, { passive: false });
+
+    window.addEventListener("touchmove", (e) => {
+      if (!drag) return;
+      const t = e.touches[0];
+      if (!t) return;
+      const fake = { clientX: t.clientX, clientY: t.clientY };
+      onPointerMove(fake);
+    }, { passive: false });
+
+    window.addEventListener("touchend", onPointerUp, { passive: false });
+
+    return () => {
+      host.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("mousemove", onPointerMove);
+      window.removeEventListener("mouseup", onPointerUp);
+      // touch
+      // Nota: removemos con onPointer* indirecto — si quisieras exactitud,
+      // define funciones nombradas para add/remove.
+    };
+  }, [pieces, drag, boardSize, containerSize, solved, cols, rows, onResult]);
 
   return (
-    <>
-      {instrucciones && <p style={{ color: "#374151" }}>{instrucciones}</p>}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
-        <ImageIcon size={16} />
-        <span>{valid}×{valid}</span>
-        {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
-      </div>
-
+    <div className="rpz-wrap">
+      {instrucciones && (
+        <div className="rpz-instrucciones">
+          {instrucciones}
+        </div>
+      )}
       <div
+        ref={containerRef}
+        className="rpz-container"
         style={{
-          width: size,
-          height: size,
+          position: "relative",
+          width: "100%",
+          minHeight: Math.max(420, boardSize.h + 120),
           borderRadius: 12,
           border: "1px solid #e5e7eb",
-          overflow: "hidden",
-          display: "grid",
-          gridTemplateColumns: `repeat(${valid}, 1fr)`,
-          userSelect: "none"
+          background: "linear-gradient(180deg, #f8fafc, #eef2f7)"
         }}
       >
-        {tiles.map((piece, idx) => {
-          const row = Math.floor(piece / valid);
-          const col = piece % valid;
-          const selected = select === idx;
-          return (
-            <button
-              key={idx}
-              onClick={() => click(idx)}
-              style={{
-                width: cell,
-                height: cell,
-                border: "1px solid #e5e7eb",
-                padding: 0,
-                backgroundImage: url ? `url(${url})` : "linear-gradient(135deg,#e5e7eb,#f3f4f6)",
-                backgroundSize: `${valid * 100}% ${valid * 100}%`,
-                transition: "transform .12s ease, box-shadow .2s ease",
-                transform: selected ? "scale(.96)" : "none",
-                boxShadow: selected ? "0 0 0 3px rgba(14,165,233,.35) inset" : "none",
-                backgroundPosition: `${(col / (valid - 1)) * 100}% ${(row / (valid - 1)) * 100}%`,
-                outline: selected ? "3px solid #0ea5e9" : "none",
-                cursor: "pointer",
-              }}
-              title={`Pieza ${piece + 1}`}
-            />
-          );
-        })}
+        {/* Tablero base (solo marco) */}
+        <div
+          className="rpz-board"
+          style={{
+            position: "absolute",
+            left: 12,
+            right: 12,
+            top: 12,
+            width: boardSize.w ? `${boardSize.w}px` : "auto",
+            height: boardSize.h ? `${boardSize.h}px` : "auto",
+            margin: "0 auto",
+            borderRadius: 10,
+            border: "2px dashed rgba(0,0,0,0.1)",
+            background: img ? `url("${imageUrl}") center/contain no-repeat` : "rgba(0,0,0,0.03)"
+          }}
+        />
+        {/* Piezas absolutas */}
+        <div className="rpz-pieces" style={{ position: "absolute", inset: 0 }} />
       </div>
-
-      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <button
-          type="button"
-          onClick={() => { setFinished(false); onResult(false); }}
-          style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", background: "white", cursor: "pointer" }}
-        >
-          Rendirse
-        </button>
-        <button
-          type="button"
-          onClick={restart} className="primary" style={{ padding: "8px 12px", borderRadius: 8, border: "none", color: "white", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
-        >
-          <RotateCcw size={16} /> Reiniciar
-        </button>
-      </div>
-
-      <Info ok={finished} />
-    </>
+      <style>{`
+        .rpz-wrap { display: grid; gap: 10px; }
+        .rpz-instrucciones { padding: 10px 12px; background:#fff; border:1px solid #edf0f3; border-radius:10px; font-size:.95rem; color:#374151; }
+        .rpz-container canvas { user-select: none; }
+        @media (max-width: 768px){
+          .rpz-instrucciones { font-size:.9rem; }
+        }
+      `}</style>
+    </div>
   );
 }
+
 
 /** ========== CRUCIGRAMA (con tablero, foco fluido y answers para onResult) ========== */
 function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult }) {
