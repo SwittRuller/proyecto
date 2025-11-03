@@ -1,4 +1,3 @@
-// src/pages/ComponenteTareas.js
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
@@ -14,7 +13,7 @@ import {
   HelpCircle,
   Gamepad2,
   Info,
-  ChevronRight
+  ChevronRight,
 } from "lucide-react";
 import TareasModal, { StartActivityButton } from "../components/tareas/tareasmodal";
 import StreakModal from "../components/gamification/StreakModal";
@@ -89,7 +88,9 @@ const ComponenteTareas = () => {
         if (isMounted) setLoading(false);
       }
     })();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [codigoCurso, fetchCourses, getCourseStructureStudent]);
 
   const selectedComponent = useMemo(() => {
@@ -170,9 +171,16 @@ const ComponenteTareas = () => {
     [collectTaskActivities, curso, isElementCompleted]
   );
 
-  const getActivityProgress = useCallback(
+  const getActivityCountsAndProgress = useCallback(
     (tarea) => {
-      if (!curso || !tarea) return { completed: 0, total: 0, counts: { preguntas: 0, juegos: 0 } };
+      if (!curso || !tarea) {
+        return {
+          completed: 0,
+          total: 0,
+          counts: { preguntas: 0, juegos: 0 },
+        };
+      }
+
       const actividades = collectTaskActivities(tarea);
 
       const counts = actividades.reduce(
@@ -188,13 +196,20 @@ const ComponenteTareas = () => {
         const { completed, total } = getTaskActivityProgress(curso.id, tarea.id, actividades);
         return { completed, total, counts };
       } catch {
-        const completedCount = actividades.filter((a) => isElementCompleted(curso.id, a.id)).length;
-        return { completed: completedCount, total: actividades.length, counts };
+        const completedCount = actividades.filter((a) =>
+          isElementCompleted(curso.id, a.id)
+        ).length;
+        return {
+          completed: completedCount,
+          total: actividades.length,
+          counts,
+        };
       }
     },
     [curso, collectTaskActivities, getTaskActivityProgress, isElementCompleted]
   );
 
+  // progreso real del componente (para el ring grande)
   const calculateRealProgress = useCallback(
     (item) => (curso ? getElementProgress(curso.id, item.id) : 0),
     [curso, getElementProgress]
@@ -221,7 +236,8 @@ const ComponenteTareas = () => {
     return () => cancelAnimationFrame(raf);
   }, [componentProgress, ringValue]);
 
-  const isCompletedItem = (item) => (curso && item ? isElementCompleted(curso.id, item.id) : false);
+  const isCompletedItem = (item) =>
+    curso && item ? isElementCompleted(curso.id, item.id) : false;
 
   /* ===== Siguiente componente ===== */
   const componentsFlat = useMemo(() => {
@@ -245,36 +261,101 @@ const ComponenteTareas = () => {
     navigate(`/curso/${codigoCurso}/tarea/${nextComponent.id}`);
   }, [navigate, codigoCurso, nextComponent]);
 
-  /* ===== Handlers tareas ===== */
-  const openTaskModal = useCallback((tarea) => {
-    if (!tarea) return;
-    const actividadesVM = buildActividadesVM(tarea);
-    setTaskModal({ open: true, tarea, actividades: actividadesVM });
-  }, [buildActividadesVM]);
+  /* ===== Abrir modal de una tarea ===== */
+  const openTaskModal = useCallback(
+    (tarea) => {
+      if (!tarea) return;
+      const actividadesVM = buildActividadesVM(tarea);
+      setTaskModal({
+        open: true,
+        tarea,
+        actividades: actividadesVM,
+      });
+    },
+    [buildActividadesVM]
+  );
 
-  const closeTaskModal = useCallback(() => setTaskModal({ open: false, tarea: null, actividades: [] }), []);
+  const closeTaskModal = useCallback(
+    () =>
+      setTaskModal({
+        open: false,
+        tarea: null,
+        actividades: [],
+      }),
+    []
+  );
 
+  /* ===== Calcular si una tarea YA estaba completada ===== */
+  const wasTaskCompletedBefore = useCallback(
+    (tarea) => {
+      if (!tarea || !curso) return false;
+
+      const { completed, total } = getActivityCountsAndProgress(tarea);
+      const tareaProgress = studentProgress[curso.id]?.[tarea.id];
+
+      const doneNow =
+        isCompletedItem(tarea) ||
+        (!!total && completed === total) ||
+        !!tareaProgress?.fecha_completado;
+
+      return !!doneNow;
+    },
+    [curso, studentProgress, getActivityCountsAndProgress, isCompletedItem]
+  );
+
+  /* ===== Iniciar tarea =====
+     Siempre inicia en modo "start".
+     Mandamos alreadyCompleted para que ResolverTarea no vuelva a dar monedas ni bloquear confirmExit.
+
+     ⚠️ COMODINES:
+     Antes: initComodinIfAbsent(tarea.id)
+     Ahora: los comodines pertenecen al COMPONENTE completo.
+     Entonces, si el componente tiene id=selectedComponent.id,
+     usamos ese id como "llave" de los 3 comodines compartidos.
+  */
   const handleStartTask = useCallback(
     async (tarea, mode = "start") => {
       if (!tarea) return;
-      try { await initComodinIfAbsent?.(tarea.id); } catch { /* no-op */ }
+
+      // ✅ Inicializar comodines a nivel de componente, no de tarea
+      try {
+        if (selectedComponent?.id) {
+          await initComodinIfAbsent?.(selectedComponent.id);
+          // Ejemplo esperado en el contexto:
+          // initComodinIfAbsent guarda algo tipo:
+          //   comodines[componentId] = { restantes: 3 }
+          // si no existía todavía.
+        }
+      } catch {
+        /* no-op si falla init del comodín */
+      }
+
       const actividadesVM = buildActividadesVM(tarea);
+      const alreadyCompleted = wasTaskCompletedBefore(tarea);
+
       navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
-        state: { cursoId: curso?.id, componentId: selectedComponent?.id, tarea, actividades: actividadesVM, mode },
+        state: {
+          cursoId: curso?.id,
+          componentId: selectedComponent?.id, // 👈 MUY IMPORTANTE para ResolverTarea
+          tarea,
+          actividades: actividadesVM,
+          mode, // "start"
+          alreadyCompleted,
+        },
       });
     },
-    [navigate, codigoCurso, curso?.id, selectedComponent?.id, buildActividadesVM, initComodinIfAbsent]
+    [
+      navigate,
+      codigoCurso,
+      curso?.id,
+      selectedComponent?.id,
+      buildActividadesVM,
+      initComodinIfAbsent,
+      wasTaskCompletedBefore,
+    ]
   );
 
-  const handleReviewTask = useCallback((tarea) => {
-    if (!tarea) return;
-    const actividadesVM = buildActividadesVM(tarea);
-    navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
-      state: { cursoId: curso?.id, componentId: selectedComponent?.id, tarea, actividades: actividadesVM, mode: "review" },
-    });
-  }, [navigate, codigoCurso, curso?.id, selectedComponent?.id, buildActividadesVM]);
-
-  // Ripple en botones
+  // ripple visual en botones
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -297,7 +378,9 @@ const ComponenteTareas = () => {
 
   /* ===== Navegación a store ===== */
   const handleGoStore = useCallback(() => {
-    navigate(`/curso/${codigoCurso}/store`, { state: { from: location } });
+    navigate(`/curso/${codigoCurso}/store`, {
+      state: { from: location },
+    });
   }, [navigate, codigoCurso, location]);
 
   /* ===== Render ===== */
@@ -318,9 +401,10 @@ const ComponenteTareas = () => {
     );
   }
 
-  const tareas = selectedComponent.children?.filter((t) => t.tipo === "tarea") || [];
+  const tareas =
+    selectedComponent.children?.filter((t) => t.tipo === "tarea") || [];
 
-  // tilt card (desactivado en mobile)
+  // tilt card (solo desktop)
   const handleCardMouseMove = (e) => {
     if (window.matchMedia("(max-width: 767px)").matches) return;
     const card = e.currentTarget;
@@ -335,29 +419,15 @@ const ComponenteTareas = () => {
     card.style.setProperty("--rx", `0deg`);
     card.style.setProperty("--ry", `0deg`);
   };
-  const handleCardClick = (tarea) => (e) => {
-    if (e.target.closest(".btn") || e.target.closest("[data-stop-card-click]")) return;
-    const tareaProgress = studentProgress[curso.id]?.[tarea.id];
-    const isDone =
-      isCompletedItem(tarea) ||
-      !!tareaProgress?.fecha_completado;
-    if (isDone) {
-      handleReviewTask(tarea);
-    } else {
-      openTaskModal(tarea);
-    }
-  };
-
-  const stopCardClick = (e) => {
-    e.stopPropagation();
-  };
 
   return (
     <div ref={rootRef} className="task-page">
-
       {/* ===== TOP NAV (sticky en mobile) ===== */}
       <header className="task-topbar">
-        <button onClick={() => navigate(`/curso/${codigoCurso}`)} className="back-button">
+        <button
+          onClick={() => navigate(`/curso/${codigoCurso}`)}
+          className="back-button"
+        >
           <ArrowLeft className="w-4 h-4" />
           <span className="hide-xs">Volver</span>
         </button>
@@ -389,7 +459,6 @@ const ComponenteTareas = () => {
           <h2 className="component-title">{selectedComponent.nombre}</h2>
 
           <div className="hero-stats-mobile">
-            {/* En móvil mostramos stats en columna debajo del título */}
             <div className="hero-ring-mini">
               <ProgressRing size={110} stroke={8} value={ringValue} label="Progreso" glow />
             </div>
@@ -423,7 +492,7 @@ const ComponenteTareas = () => {
         {tareas.length > 0 ? (
           <div className="tasks-grid">
             {tareas.map((tarea, idx) => {
-              const { completed, total, counts } = getActivityProgress(tarea);
+              const { completed, total, counts } = getActivityCountsAndProgress(tarea);
               const tareaProgress = studentProgress[curso.id]?.[tarea.id];
               const done =
                 isCompletedItem(tarea) ||
@@ -434,10 +503,11 @@ const ComponenteTareas = () => {
                 <article
                   key={tarea.id}
                   className={`task-card ${done ? "completed shine" : ""}`}
-                  style={{ animationDelay: `${idx * 40}ms` }}
+                  style={{
+                    animationDelay: `${idx * 40}ms`,
+                  }}
                   onMouseMove={handleCardMouseMove}
                   onMouseLeave={handleCardLeave}
-                  onClick={handleCardClick(tarea)}
                 >
                   {done && <div className="ribbon-done">Completada</div>}
 
@@ -457,12 +527,18 @@ const ComponenteTareas = () => {
 
                         <div className="task-chips">
                           {counts.preguntas > 0 && (
-                            <span className="chip chip-q" title={`${counts.preguntas} pregunta(s)`}>
+                            <span
+                              className="chip chip-q"
+                              title={`${counts.preguntas} pregunta(s)`}
+                            >
                               <HelpCircle className="w-3 h-3" /> {counts.preguntas}
                             </span>
                           )}
                           {counts.juegos > 0 && (
-                            <span className="chip chip-g" title={`${counts.juegos} juego(s)`}>
+                            <span
+                              className="chip chip-g"
+                              title={`${counts.juegos} juego(s)`}
+                            >
                               <Gamepad2 className="w-3 h-3" /> {counts.juegos}
                             </span>
                           )}
@@ -478,38 +554,29 @@ const ComponenteTareas = () => {
                           <Clock className="w-3 h-3" />
                           <span>
                             Completada el{" "}
-                            {new Date(tareaProgress.fecha_completado).toLocaleDateString()}
+                            {new Date(
+                              tareaProgress.fecha_completado
+                            ).toLocaleDateString()}
                           </span>
                         </div>
                       )}
 
                       <div className="task-actions">
-                        {done ? (
-                          <button
-                            className="btn btn-dark"
-                            onClick={(e) => { e.stopPropagation(); handleReviewTask(tarea); }}
-                            title="Revisar tarea"
-                          >
-                            <Info className="w-4 h-4" /> Revisar
-                          </button>
-                        ) : (
-                          <div data-stop-card-click onClick={stopCardClick}>
-                            <StartActivityButton
-                              onStart={() => handleStartTask(tarea)}
-                              label="Iniciar actividad"
-                            />
-                          </div>
-                        )}
+                        {/* Siempre dejar intentar / repetir */}
+                        <div data-stop-card-click>
+                          <StartActivityButton
+                            onStart={() => handleStartTask(tarea, "start")}
+                            label={done ? "Intentar de nuevo" : "Iniciar actividad"}
+                          />
+                        </div>
 
-                        {!done && (
-                          <button
-                            className="btn btn-ghost"
-                            onClick={(e) => { e.stopPropagation(); openTaskModal(tarea); }}
-                            title="Ver detalles"
-                          >
-                            <Info className="w-4 h-4" /> Detalles
-                          </button>
-                        )}
+                        <button
+                          className="btn btn-ghost"
+                          onClick={() => openTaskModal(tarea)}
+                          title="Ver detalles"
+                        >
+                          <Info className="w-4 h-4" /> Detalles
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -531,14 +598,13 @@ const ComponenteTareas = () => {
         onClose={closeTaskModal}
         tarea={taskModal.tarea}
         actividades={taskModal.actividades}
-        onStart={() => handleStartTask(taskModal.tarea)}
+        onStart={() => handleStartTask(taskModal.tarea, "start")}
       />
       <StreakModal
         open={openStreak}
         onClose={() => setOpenStreak(false)}
         totalDays={100}
       />
-
       {/* ===== Styles ===== */}
       <style>{`
 :root{
@@ -727,7 +793,6 @@ img, svg {
   }
 }
 
-/* en pantallas medianas, el centro del topbar se vuelve más pro */
 @media(min-width:768px){
   .task-topbar{
     min-height:56px;
@@ -750,7 +815,7 @@ img, svg {
   }
 }
 
-/* ===== HERO CARD ===== */
+/* ===== HERO ===== */
 .hero-card{
   background: linear-gradient(180deg,#ffffff 0%,#f8faff 100%);
   border:1px solid #e5e7eb;
@@ -790,7 +855,6 @@ img, svg {
   max-width:100%;
 }
 
-/* ring chico */
 .hero-ring-mini{
   display:flex;
   align-items:center;
@@ -807,7 +871,6 @@ img, svg {
   max-width:100%;
 }
 
-/* desktop: hero se vuelve 2 columnas */
 @media(min-width:768px){
   .hero-card{
     grid-template-columns: 1fr auto;
@@ -970,10 +1033,9 @@ img, svg {
   box-shadow:0 2px 8px rgba(0,0,0,.04);
   transition: box-shadow .15s ease, transform .15s ease;
   animation: cardIn .35s both;
-  cursor:pointer;
+  cursor:default; /* <- ya no parece todo clickable */
   max-width:100%;
   overflow:hidden;
-  /* en mobile, sin tilt loco */
   transform: none;
   --rx: 0deg;
   --ry: 0deg;
@@ -989,6 +1051,8 @@ img, svg {
 .task-card.completed{
   background-image:linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%);
   border-color:#8bd48f;
+  /* más espacio arriba para que la cinta no se monte en el título */
+  padding-top: calc(var(--pad) + 16px);
 }
 .task-card.completed.shine::before{
   content:"";
@@ -1006,17 +1070,20 @@ img, svg {
   100%{ transform: translateX(150%);}
 }
 
+/* cinta de completada reposicionada arriba-derecha */
 .ribbon-done{
   position:absolute;
-  bottom:8px;
+  top:8px;
   right:8px;
   background:#16a34a;
   color:#fff;
-  padding:2px 8px;
+  padding:3px 8px;
   border-radius:9999px;
   font-size:.7rem;
   font-weight:600;
   box-shadow:0 1px 4px rgba(0,0,0,.12);
+  line-height:1.2;
+  pointer-events:none;
 }
 
 /* fila interna */

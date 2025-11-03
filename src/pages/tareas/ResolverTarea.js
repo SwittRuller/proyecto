@@ -1,4 +1,5 @@
-// src/pages/tareas/ResolverTarea.jsx
+"use client";
+
 import React, {
   useCallback,
   useEffect,
@@ -176,36 +177,45 @@ export default function ResolverTarea() {
   const [loading, setLoading] = useState(true);
   const [curso, setCurso] = useState(null);
   const [tarea, setTarea] = useState(null);
-  const [componentId, setComponentId] = useState(location.state?.componentId ?? null);
+
+  // componente dueño (para volver y para comodines compartidos entre tareas del mismo componente)
+  const [componentId, setComponentId] = useState(
+    location.state?.componentId ?? null
+  );
+
   const [nextTask, setNextTask] = useState(null);
 
-  // Estado actividades
+  // actividades de la tarea
   const [activities, setActivities] = useState([]);
   const [queue, setQueue] = useState([]);
   const [results, setResults] = useState({});
 
-  // Control envío/completado
+  // control envío / completado
   const hasLoadedRef = useRef(false);
   const sentCompletionRef = useRef(false);
+  const [completionSent, setCompletionSent] = useState(false);
   const [startedAt] = useState(() => new Date());
   const [sending, setSending] = useState(false);
 
-  // Recompensa
+  // recompensa
   const [showReward, setShowReward] = useState(false);
   const [coinsEarned, setCoinsEarned] = useState(0);
 
-  // Confirmar salida
+  // confirmar salida
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
 
-  // Popstate listener solo 1 vez
+  // listeners popstate
   const popSetupRef = useRef(false);
 
-  // Para saber si ya aceptó irse de verdad (para no volver a bloquear)
+  // marca: usuario realmente ya aceptó irse
   const isTryingHardLeaveRef = useRef(false);
 
-  // Modo navegación
+  // modo navegación
   const navMode = location.state?.mode; // "start" | "review"
   const isReview = navMode === "review";
+
+  // bandera: la tarea YA estaba completa antes de entrar
+  const wasCompletedBefore = location.state?.alreadyCompleted ?? false;
 
   /* ========= helpers ========= */
   const toStr = (v) => {
@@ -218,9 +228,15 @@ export default function ResolverTarea() {
     }
   };
   const norm = (s) =>
-    toStr(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
-  const toArray = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
-  const isPlainObject = (x) => x != null && typeof x === "object" && !Array.isArray(x);
+    toStr(s)
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .trim()
+      .toLowerCase();
+  const toArray = (v) =>
+    Array.isArray(v) ? v : v == null || v === "" ? [] : [v];
+  const isPlainObject = (x) =>
+    x != null && typeof x === "object" && !Array.isArray(x);
 
   const normalizeAnswerByType = (tipo, raw) => {
     const t = (tipo || "").toLowerCase();
@@ -277,7 +293,9 @@ export default function ResolverTarea() {
     if (t === "opcion_multiple") {
       const exp = expected?.correcta ?? expected;
       if (exp == null || exp === "") return null;
-      const left = Number.isNaN(Number(respuesta)) ? String(respuesta) : Number(respuesta);
+      const left = Number.isNaN(Number(respuesta))
+        ? String(respuesta)
+        : Number(respuesta);
       const right = Number.isNaN(Number(exp)) ? String(exp) : Number(exp);
       return left === right;
     }
@@ -314,7 +332,8 @@ export default function ResolverTarea() {
   const buildSubmissionPayload = (cursoId, tareaIdNum, acts, resMap) => {
     const answers = acts.map((a) => {
       const r = resMap[a.id] || {};
-      const tipo = r?.meta?.tipo_pregunta || a?.tipo_pregunta || a?.tipo || "pregunta";
+      const tipo =
+        r?.meta?.tipo_pregunta || a?.tipo_pregunta || a?.tipo || "pregunta";
       const rawAnswer = r?.answer ?? null;
       const respuesta = normalizeAnswerByType(tipo, rawAnswer);
       const rawId = a.estructura_pregunta_id ?? a.id;
@@ -343,6 +362,7 @@ export default function ResolverTarea() {
 
   const collectTaskActivities = useCallback((tareaObj) => {
     if (!tareaObj) return [];
+    // caso árbol nuevo
     const childActs = Array.isArray(tareaObj.children)
       ? tareaObj.children.filter((ch) => ch?.tipo === "actividad")
       : [];
@@ -350,10 +370,13 @@ export default function ResolverTarea() {
       return childActs.map((a) => ({
         ...a,
         tipo: "actividad",
-        tipo_actividad: a.tipo_actividad ?? (a.tipo === "juego" ? "juego" : "pregunta"),
+        tipo_actividad:
+          a.tipo_actividad ?? (a.tipo === "juego" ? "juego" : "pregunta"),
         _label: a.tipo_actividad === "juego" ? "Juego" : "Pregunta",
       }));
     }
+
+    // compatibilidad vieja
     const list = [];
     if (Array.isArray(tareaObj.preguntas)) {
       tareaObj.preguntas.forEach((p, idx) => {
@@ -386,7 +409,9 @@ export default function ResolverTarea() {
     for (const n of struct) {
       for (const m of n.children || []) {
         for (const comp of m.children || []) {
-          if ((comp.children || []).some((t) => String(t.id) === String(tid))) {
+          if (
+            (comp.children || []).some((t) => String(t.id) === String(tid))
+          ) {
             return comp.id;
           }
         }
@@ -415,20 +440,29 @@ export default function ResolverTarea() {
 
   /* ====================== envío/completado ====================== */
   const sendTaskCompletion = useCallback(async () => {
-    if (!curso || !tarea || !reportTaskCompletion) return;
+    if (!curso || !tarea || !reportTaskCompletion) return null;
 
     const finishedAt = new Date();
-    const answersPayload = buildSubmissionPayload(curso.id, tarea.id, activities, results);
+    const answersPayload = buildSubmissionPayload(
+      curso.id,
+      tarea.id,
+      activities,
+      results
+    );
 
     const metaWrap = {
       ...answersPayload,
       started_at: startedAt.toISOString(),
       finished_at: finishedAt.toISOString(),
-      meta: { from: "ResolverTarea.jsx", user_agent: navigator?.userAgent ?? "" },
+      meta: {
+        from: "ResolverTarea.jsx",
+        user_agent: navigator?.userAgent ?? "",
+      },
     };
 
     const r = await reportTaskCompletion(metaWrap);
     sentCompletionRef.current = true;
+    setCompletionSent(true); // <- importante para desbloquear salida
     return r;
   }, [curso, tarea, activities, results, reportTaskCompletion, startedAt]);
 
@@ -507,21 +541,24 @@ export default function ResolverTarea() {
   // auto-report + refresco post-completado
   useEffect(() => {
     if (!done || isReview) return;
-    if (sentCompletionRef.current) return;
+    if (completionSent) return;
+    if (wasCompletedBefore) return;
     if (!curso || !tarea) return;
 
     (async () => {
       try {
         setSending(true);
 
-        // reportar
         const result = await sendTaskCompletion();
 
-        // refrescar submission => modo revisión instantánea
+        // 🔁 refrescar submission => para mostrar revisión inmediata
         if (getTaskSubmission) {
           try {
             const submission = await getTaskSubmission(curso.id, Number(tareaId));
-            if (Array.isArray(submission?.answers) && submission.answers.length) {
+            if (
+              Array.isArray(submission?.answers) &&
+              submission.answers.length
+            ) {
               const map = {};
               activities.forEach((a) => {
                 const s =
@@ -555,15 +592,38 @@ export default function ResolverTarea() {
                 };
               });
 
-              setResults(map);
-              setQueue([]); // ya no quedan pendientes
+              // 🔄 MERGE SIN PERDER CORRECT
+              // Si el frontend ya marcó una actividad como correcta (por ejemplo un juego),
+              // NO dejamos que el servidor la "baje" a incorrecta/null.
+              setResults((prev) => {
+                const merged = { ...prev };
+                for (const [id, entry] of Object.entries(map)) {
+                  const prevEntry = prev[id] || {};
+                  merged[id] = {
+                    ...prevEntry,
+                    ...entry,
+                    correct: prevEntry.correct || entry.correct,
+                    // si ya teníamos attempts previos, mantenlos
+                    attempts:
+                      prevEntry.attempts ??
+                      entry.attempts ??
+                      1,
+                  };
+                }
+                return merged;
+              });
+
+              // ya no quedan pendientes en la cola visual
+              setQueue([]);
             }
           } catch (e) {
-            console.warn("No se pudo actualizar la revisión con getTaskSubmission:", e);
+            console.warn(
+              "No se pudo actualizar la revisión con getTaskSubmission:",
+              e
+            );
           }
         }
 
-        // Mostrar overlay recompensa solo si aplica
         const coins =
           (typeof result?.utmcoins_ganadas === "number" && result.utmcoins_ganadas) ||
           (typeof result?.coins === "number" && result.coins) ||
@@ -573,7 +633,9 @@ export default function ResolverTarea() {
         const firstTime =
           typeof result?.primera_vez === "boolean"
             ? result.primera_vez
-            : (typeof result?.first_time === "boolean" ? result.first_time : true);
+            : typeof result?.first_time === "boolean"
+            ? result.first_time
+            : true;
 
         if (coins > 0 && firstTime) {
           setCoinsEarned(coins);
@@ -585,7 +647,18 @@ export default function ResolverTarea() {
         setSending(false);
       }
     })();
-  }, [done, isReview, curso, tarea, sendTaskCompletion, getTaskSubmission, activities, tareaId]);
+  }, [
+    done,
+    isReview,
+    completionSent,
+    wasCompletedBefore,
+    curso,
+    tarea,
+    sendTaskCompletion,
+    getTaskSubmission,
+    activities,
+    tareaId,
+  ]);
 
   /* ============================ carga inicial ============================ */
   useEffect(() => {
@@ -595,51 +668,79 @@ export default function ResolverTarea() {
     (async () => {
       setLoading(true);
       try {
-        const courseData = await fetchCourses({ search: codigoCurso });
-        const foundCourse = courseData.courses.find((c) => c.codigo_curso === codigoCurso);
+        // 1. Buscar curso por código
+        const courseData = await fetchCourses({
+          search: codigoCurso,
+        });
+        const foundCourse = courseData.courses.find(
+          (c) => c.codigo_curso === codigoCurso
+        );
         if (!foundCourse) throw new Error("Curso no encontrado");
 
         setCurso(foundCourse);
 
+        // 2. Traer estructura estudiante
         const structureData = await getCourseStructureStudent(foundCourse.id);
         const struct = structureData.structure || [];
 
+        // 3. Localizar la tarea dentro del árbol
         const tid = isNaN(Number(tareaId)) ? tareaId : Number(tareaId);
         const tareaNode = struct
           .flatMap((n) => n.children || [])
           .flatMap((m) => m.children || [])
           .flatMap((comp) => comp.children || [])
-          .find((t) => String(t.id) === String(tid) && t.tipo === "tarea");
+          .find(
+            (t) => String(t.id) === String(tid) && t.tipo === "tarea"
+          );
 
         if (!tareaNode) throw new Error("Tarea no encontrada");
 
         setTarea(tareaNode);
+
+        // 4. Actividades de la tarea
         const acts = collectTaskActivities(tareaNode);
         setActivities(acts);
 
+        // 5. ID del componente padre
         const compId = findComponentIdForTask(struct, tid);
-        setComponentId(compId);
+        setComponentId((prevVal) => prevVal ?? compId);
 
-        // siguiente tarea
+        // 6. Encontrar siguiente tarea en el mismo componente
         let next = null;
         try {
+          const ownerCompId = componentId ?? compId;
+
           const compNode = struct
             .flatMap((n) => n.children || [])
             .flatMap((m) => m.children || [])
-            .find((c) => c.id === compId);
-          const tareasList = (compNode?.children || []).filter((t) => t.tipo === "tarea");
-          const idx = tareasList.findIndex((t) => String(t.id) === String(tid));
+            .find((c) => String(c.id) === String(ownerCompId));
+
+          const tareasList = (compNode?.children || []).filter(
+            (t) => t.tipo === "tarea"
+          );
+
+          const idx = tareasList.findIndex(
+            (t) => String(t.id) === String(tid)
+          );
+
           if (idx >= 0 && idx + 1 < tareasList.length) {
             next = tareasList[idx + 1];
           }
         } catch {}
+
         setNextTask(next);
 
-        // modo review
+        // 7. Si estamos en modo Revisión, precargamos respuestas
         if (isReview && getTaskSubmission) {
           try {
-            const submission = await getTaskSubmission(foundCourse.id, Number(tareaId));
-            if (Array.isArray(submission?.answers) && submission.answers.length) {
+            const submission = await getTaskSubmission(
+              foundCourse.id,
+              Number(tareaId)
+            );
+            if (
+              Array.isArray(submission?.answers) &&
+              submission.answers.length
+            ) {
               const map = {};
               acts.forEach((a) => {
                 const s =
@@ -674,7 +775,7 @@ export default function ResolverTarea() {
               });
 
               setResults(map);
-              setQueue([]); // review mode
+              setQueue([]); // review mode => no cola
               setLoading(false);
               return;
             }
@@ -683,7 +784,7 @@ export default function ResolverTarea() {
           }
         }
 
-        // modo start normal
+        // 8. Modo normal (start): inicializar resultados + cola
         const init = {};
         acts.forEach((a) => {
           init[a.id] = {
@@ -700,7 +801,7 @@ export default function ResolverTarea() {
         setResults(init);
         setQueue(initialQueue);
       } catch (e) {
-        // silencioso
+        console.error(e);
       } finally {
         setLoading(false);
       }
@@ -746,7 +847,10 @@ export default function ResolverTarea() {
     let mo;
     if ("MutationObserver" in window) {
       mo = new MutationObserver(assess);
-      mo.observe(container, { childList: true, subtree: true });
+      mo.observe(container, {
+        childList: true,
+        subtree: true,
+      });
     }
 
     return () => {
@@ -756,7 +860,15 @@ export default function ResolverTarea() {
       if (mo) mo.disconnect();
       imgs.forEach((img) => img.removeEventListener("load", onImgLoad));
     };
-  }, [loading, activities.length, queue.length, results, sending, isReview, setFooterVisible]);
+  }, [
+    loading,
+    activities.length,
+    queue.length,
+    results,
+    sending,
+    isReview,
+    setFooterVisible,
+  ]);
 
   useEffect(
     () => () => {
@@ -765,14 +877,39 @@ export default function ResolverTarea() {
     [setFooterVisible]
   );
 
-  /* ============================== Navegación protegida ============================== */
+  // ============================== SALIDA / BLOQUEO ==============================
+  // estado global que dice “ya puedes irte sin modal”
+  const [canLeaveSafely, setCanLeaveSafely] = useState(
+    isReview || wasCompletedBefore || false
+  );
 
-  // salida final real (antes era handleBackToComponent)
-  const proceedLeave = useCallback(async () => {
-    // marcamos que ya aceptó salir
+  // update canLeaveSafely cuando cambian condiciones
+  useEffect(() => {
+    if (isReview || wasCompletedBefore || done || completionSent) {
+      setCanLeaveSafely(true);
+      setConfirmExitOpen(false);
+    }
+  }, [isReview, wasCompletedBefore, done, completionSent]);
+
+  // ref en vivo para listeners
+  const canLeaveSafelyRef = useRef(canLeaveSafely);
+  useEffect(() => {
+    canLeaveSafelyRef.current = canLeaveSafely;
+  }, [canLeaveSafely]);
+
+  // acción final de salida
+  const leaveNow = useCallback(async () => {
     isTryingHardLeaveRef.current = true;
 
-    if (!isReview && done && !sentCompletionRef.current && curso && tarea) {
+    // si terminaste pero faltaba mandar completion, lo mandamos antes de irnos
+    if (
+      !isReview &&
+      done &&
+      !completionSent &&
+      !wasCompletedBefore &&
+      curso &&
+      tarea
+    ) {
       try {
         setSending(true);
         await sendTaskCompletion();
@@ -782,13 +919,17 @@ export default function ResolverTarea() {
     }
 
     if (componentId) {
-      navigate(`/curso/${codigoCurso}/tarea/${componentId}`, { replace: true });
+      navigate(`/curso/${codigoCurso}/tarea/${componentId}`, {
+        replace: true,
+      });
     } else {
       navigate(-1);
     }
   }, [
     isReview,
     done,
+    completionSent,
+    wasCompletedBefore,
     curso,
     tarea,
     componentId,
@@ -797,12 +938,16 @@ export default function ResolverTarea() {
     sendTaskCompletion,
   ]);
 
-  // intento de salir (muestra modal)
+  // cuando el usuario intenta salir (botón Volver, cerrar overlay, etc)
   const attemptLeave = useCallback(() => {
-    setConfirmExitOpen(true);
-  }, []);
+    if (canLeaveSafelyRef.current) {
+      leaveNow();
+    } else {
+      setConfirmExitOpen(true);
+    }
+  }, [leaveNow]);
 
-  // Bloqueo botón "atrás" del navegador usando history.pushState + popstate
+  // bloquear botón atrás del navegador
   useEffect(() => {
     if (popSetupRef.current) return;
     popSetupRef.current = true;
@@ -815,12 +960,16 @@ export default function ResolverTarea() {
 
     pushBlockState();
 
-    const onPopState = (ev) => {
-      // si ya aceptó salir, no bloqueamos
+    const onPopState = () => {
       if (isTryingHardLeaveRef.current) {
         return;
       }
-      // usuario intentó atrás => abrimos modal y volvemos a reinsertar bloqueo
+
+      if (canLeaveSafelyRef.current) {
+        leaveNow();
+        return;
+      }
+
       setConfirmExitOpen(true);
       pushBlockState();
     };
@@ -830,34 +979,23 @@ export default function ResolverTarea() {
     return () => {
       window.removeEventListener("popstate", onPopState);
     };
-  }, []);
+  }, [leaveNow]);
 
-  // Bloqueo recargar / cerrar pestaña (beforeunload)
+  // bloqueo recargar / cerrar pestaña SOLO si aún no puede irse
   useEffect(() => {
-    const shouldBlock = () => {
-      // caso 1: no ha terminado toda la tarea
-      if (!done) return true;
-      // caso 2: terminó pero aún NO reportamos completion
-      if (done && !sentCompletionRef.current) return true;
-      // caso 3: ya se envió completion => no bloquear
-      return false;
-    };
-
     const handleBeforeUnload = (event) => {
-      // si ya aceptó irse conscientemente (proceedLeave) no bloqueamos
       if (isTryingHardLeaveRef.current) return;
-      if (!shouldBlock()) return;
-
-      // Esto dispara el diálogo nativo del browser:
-      event.preventDefault();
-      event.returnValue = "";
+      if (!canLeaveSafelyRef.current) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
     };
-  }, [done]);
+  }, []);
 
   /* ============================== interacción ============================== */
   const currentIndex = queue[0] ?? null;
@@ -911,22 +1049,30 @@ export default function ResolverTarea() {
     if (isReview) return;
     const init = {};
     activities.forEach((a) => {
-      init[a.id] = { correct: false, attempts: 0, answer: null, meta: null };
+      init[a.id] = {
+        correct: false,
+        attempts: 0,
+        answer: null,
+        meta: null,
+      };
     });
     setResults(init);
     setQueue(activities.map((_, idx) => idx));
     sentCompletionRef.current = false;
+    setCompletionSent(false);
   }, [activities, isReview]);
-
-  const handleReview = () => {
-    navigate(location.pathname, { state: { mode: "review" } });
-  };
 
   const handleGoNextTask = useCallback(
     async () => {
       if (isReview || !nextTask) return;
       try {
-        if (done && !sentCompletionRef.current && curso && tarea) {
+        if (
+          done &&
+          !completionSent &&
+          !wasCompletedBefore &&
+          curso &&
+          tarea
+        ) {
           setSending(true);
           await sendTaskCompletion();
         }
@@ -934,10 +1080,19 @@ export default function ResolverTarea() {
         setSending(false);
       }
       const targetUrl = `/curso/${codigoCurso}/tarea/${nextTask.id}/resolver`;
-      // ir directamente (full redirect)
       window.location.assign(targetUrl);
     },
-    [isReview, nextTask, done, curso, tarea, sendTaskCompletion, codigoCurso]
+    [
+      isReview,
+      nextTask,
+      done,
+      completionSent,
+      wasCompletedBefore,
+      curso,
+      tarea,
+      sendTaskCompletion,
+      codigoCurso,
+    ]
   );
 
   /* ============================== Render ============================== */
@@ -960,7 +1115,11 @@ export default function ResolverTarea() {
 
       {/* Header móvil con botón volver y título corto */}
       <div className="rt-header-mobile">
-        <button onClick={attemptLeave} disabled={sending} className="rt-btn rt-btn-back">
+        <button
+          onClick={attemptLeave}
+          disabled={sending}
+          className="rt-btn rt-btn-back"
+        >
           <ArrowLeft size={16} />
           <span>{sending ? "Guardando…" : "Volver"}</span>
         </button>
@@ -979,7 +1138,11 @@ export default function ResolverTarea() {
         <aside className="rt-sidebar">
           {/* Topbar / volver (desktop) */}
           <div className="rt-topbar">
-            <button onClick={attemptLeave} disabled={sending} className="rt-btn rt-btn-back">
+            <button
+              onClick={attemptLeave}
+              disabled={sending}
+              className="rt-btn rt-btn-back"
+            >
               <ArrowLeft size={16} />
               <span>{sending ? "Guardando…" : "Volver"}</span>
             </button>
@@ -992,7 +1155,9 @@ export default function ResolverTarea() {
               {tarea.nombre}
               {isReview ? " — Revisión" : ""}
             </h2>
-            {tarea.descripcion && <p className="rt-desc">{tarea.descripcion}</p>}
+            {tarea.descripcion && (
+              <p className="rt-desc">{tarea.descripcion}</p>
+            )}
           </div>
 
           {/* Progreso */}
@@ -1005,18 +1170,27 @@ export default function ResolverTarea() {
                   / {total} {isReview ? "contestadas" : "correctas"}
                 </span>
               </div>
-              <div className={`rt-badge ${done ? "rt-badge-success" : ""}`}>{pct}%</div>
+              <div className={`rt-badge ${done ? "rt-badge-success" : ""}`}>
+                {pct}%
+              </div>
             </div>
 
             <div className="rt-progress">
-              <div className="rt-progress-bar" style={{ width: `${pct}%` }} />
+              <div
+                className="rt-progress-bar"
+                style={{
+                  width: `${pct}%`,
+                }}
+              />
               <div className="rt-progress-stripes" />
             </div>
 
             {/* Dots */}
             <div className="rt-dots">
               {activities.map((a, i) => {
-                const r = results[a.id] || { correct: false };
+                const r = results[a.id] || {
+                  correct: false,
+                };
                 const isCurrent = !isReview && i === (queue[0] ?? null);
                 return (
                   <div
@@ -1064,7 +1238,9 @@ export default function ResolverTarea() {
               {tarea.nombre}
               {isReview ? " — Revisión" : ""}
             </h2>
-            {tarea.descripcion && <p className="rt-desc">{tarea.descripcion}</p>}
+            {tarea.descripcion && (
+              <p className="rt-desc">{tarea.descripcion}</p>
+            )}
           </div>
 
           {/* Progreso */}
@@ -1077,17 +1253,26 @@ export default function ResolverTarea() {
                   / {total} {isReview ? "contestadas" : "correctas"}
                 </span>
               </div>
-              <div className={`rt-badge ${done ? "rt-badge-success" : ""}`}>{pct}%</div>
+              <div className={`rt-badge ${done ? "rt-badge-success" : ""}`}>
+                {pct}%
+              </div>
             </div>
 
             <div className="rt-progress">
-              <div className="rt-progress-bar" style={{ width: `${pct}%` }} />
+              <div
+                className="rt-progress-bar"
+                style={{
+                  width: `${pct}%`,
+                }}
+              />
               <div className="rt-progress-stripes" />
             </div>
 
             <div className="rt-dots">
               {activities.map((a, i) => {
-                const r = results[a.id] || { correct: false };
+                const r = results[a.id] || {
+                  correct: false,
+                };
                 const isCurrent = !isReview && i === (queue[0] ?? null);
                 return (
                   <div
@@ -1148,16 +1333,13 @@ export default function ResolverTarea() {
                   >
                     Volver al Componente
                   </button>
-                  <button
-                    onClick={handleReview}
-                    className="rt-btn rt-btn-primary rt-btn-inline"
-                  >
-                    Revisar
-                  </button>
                 </div>
 
                 <div className="rt-restart-zone">
-                  <button onClick={restartAll} className="rt-btn rt-btn-ghost">
+                  <button
+                    onClick={restartAll}
+                    className="rt-btn rt-btn-ghost"
+                  >
                     Reintentar toda la tarea
                   </button>
                 </div>
@@ -1187,7 +1369,8 @@ export default function ResolverTarea() {
           onBack={attemptLeave}
           onNext={handleGoNextTask}
           hasNext={!!nextTask && !isReview}
-          onClose={() => setShowReward(false)}
+          /* al cerrar con la X también vuelve */
+          onClose={attemptLeave}
         />
       )}
 
@@ -1205,7 +1388,7 @@ export default function ResolverTarea() {
         onCancel={() => setConfirmExitOpen(false)}
         onConfirm={async () => {
           setConfirmExitOpen(false);
-          await proceedLeave();
+          await leaveNow();
         }}
       />
 
@@ -1297,13 +1480,17 @@ function ReviewAnswers({ activities, results }) {
                 <div className="rt-review-val">{showAnswer}</div>
               </div>
               <div className="rt-review-col">
-                <div className="rt-eyebrow rt-eyebrow-blue">Respuesta correcta</div>
+                <div className="rt-eyebrow rt-eyebrow-blue">
+                  Respuesta correcta
+                </div>
                 <div className="rt-review-val">{showExpected}</div>
               </div>
 
               {r.meta?.explicacion && (
                 <div className="rt-explain">
-                  <div className="rt-eyebrow rt-eyebrow-blue">Explicación</div>
+                  <div className="rt-eyebrow rt-eyebrow-blue">
+                    Explicación
+                  </div>
                   <div className="rt-explain-text">{r.meta.explicacion}</div>
                 </div>
               )}
@@ -1396,7 +1583,7 @@ const RT_STYLES = (
     min-height: 0;
   }
 
-  /* MAIN CONTENT (preguntas / actividad) -> derecha */
+  /* MAIN CONTENT */
   .rt-main {
     grid-column: 2;
     grid-row: 1;
@@ -1409,7 +1596,7 @@ const RT_STYLES = (
     min-width: 0;
   }
 
-  /* SIDEBAR (progreso, volver, etc.) -> izquierda */
+  /* SIDEBAR */
   .rt-sidebar {
     grid-column: 1;
     grid-row: 1;
@@ -1738,7 +1925,6 @@ const RT_STYLES = (
     color: #9ca3af;
   }
 
-  /* Override botones dentro del dark box */
   .rt-done-dark .rt-btn-light{
     background:rgba(255,255,255,0.08);
     border:1px solid rgba(255,255,255,0.2);
@@ -1825,17 +2011,11 @@ const RT_STYLES = (
 
   /* =================== RESPONSIVE =================== */
 
-  /* desktop: ocultar header móvil y bloque móvil */
   @media (min-width: 768px){
-    .rt-header-mobile {
-      display:none;
-    }
-    .rt-mobileProgress{
-      display:none;
-    }
+    .rt-header-mobile { display:none; }
+    .rt-mobileProgress{ display:none; }
   }
 
-  /* móvil: sidebar se oculta, info pasa arriba */
   @media (max-width: 767px){
     .rt-container {
       grid-template-columns: 1fr;
@@ -1869,7 +2049,6 @@ const RT_STYLES = (
     }
   }
 
-  /* REVIEW GRID en desktop: 2 col */
   @media (min-width: 640px){
     .rt-review-grid {
       grid-template-columns: 1fr 1fr;
@@ -1879,7 +2058,6 @@ const RT_STYLES = (
     }
   }
 
-  /* Ajustes mobile caja Completada */
   @media (max-width:480px){
     .rt-done-dark{
       padding:16px;
@@ -1901,7 +2079,6 @@ const RT_STYLES = (
     }
   }
 
-  /* ================= Animaciones barra progreso ================= */
   @keyframes rtGrow { from { width:0 } to { width: var(--rt-pct,100%) } }
   @keyframes rtMove { 0%{ background-position:0 0 } 100%{ background-position:40px 0 } }
 
@@ -2123,7 +2300,6 @@ const RT_STYLES = (
     animation: cxmPop .28s cubic-bezier(0.16,1,0.3,1);
   }
 
-  /* Cinta roja arriba */
   .cxm-ribbon {
     position:absolute;
     top:0;
@@ -2151,12 +2327,11 @@ const RT_STYLES = (
     line-height:1.2;
   }
 
-  /* Icono glow central */
   .cxm-iconWrap {
     position:relative;
     display:flex;
     justify-content:center;
-    margin-top:28px; /* deja espacio para la cinta */
+    margin-top:28px;
     margin-bottom:12px;
   }
 

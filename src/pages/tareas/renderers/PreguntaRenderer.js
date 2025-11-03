@@ -821,6 +821,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
       question?.parent_id ??
         question?.tarea_id ??
         question?.estructura_id ??
+        question?.componente_id ??   // <---- agregado
         question?.grupo_id ??
         question?.curso_id
     );
@@ -829,6 +830,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
     question?.parent_id,
     question?.tarea_id,
     question?.estructura_id,
+    question?.componente_id,        // <---- agregado
     question?.grupo_id,
     question?.curso_id,
   ]);
@@ -1126,9 +1128,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
         </div>
       </div>
 
-      {/* Modales estado comodines
-         IMPORTANTÍSIMO: ahora VAN FUERA del panel para que no se recorten
-         y ocupen toda la pantalla en el celu. */}
+      {/* Modales estado comodines */}
       <SaltarBloqueadoModal
         open={showSaltarBloqueadoModal}
         onClose={() => setShowSaltarBloqueadoModal(false)}

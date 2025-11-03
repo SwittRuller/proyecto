@@ -1725,12 +1725,17 @@ export const funcionService = {
   },
 
   // Inicializar comodines si no existen
-  async initComodinIfAbsent(tareaId) {
-    return authenticatedRequest(`/api/courses/tasks/${encodeURIComponent(tareaId)}/comodines/init`, {
-      method: 'POST',
-      body: JSON.stringify({}) // cuerpo vacío (no se necesita más)
-    });
+  async initComodinIfAbsent(componenteId) {
+    return authenticatedRequest(
+      `/api/courses/componentes/${encodeURIComponent(componenteId)}/comodines/init`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}) // podemos mandar vacío; el backend usa default=3
+      }
+    );
   },
+
+
   // Estado de comodines de una tarea
   async getComodinesState(tareaId) {
     const qs = new URLSearchParams({ tarea_id: String(Number(tareaId)) }).toString();

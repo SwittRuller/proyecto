@@ -1067,12 +1067,14 @@ export const FuncionProvider = ({ children }) => {
     return saldo >= Number(price || 0);
   }, [utmCoins]);
 
-  const initComodinIfAbsent = useCallback(async (tareaId) => {
-    const res = await funcionService.initComodinIfAbsent(tareaId);
-    // tras inicializar comodines, puede que el saldo cambie
+  const initComodinIfAbsent = useCallback(async (componenteId) => {
+    const res = await funcionService.initComodinIfAbsent(componenteId);
+    // puede que en algún momento los comodines den coins u otra cosa,
+    // así que refrescamos monedas por si acaso
     await refreshUTMCoins();
     return res;
   }, [refreshUTMCoins]);
+
 
   const getComodinesState = useCallback(async (tareaId) => {
     const data = await funcionService.getComodinesState(tareaId);
