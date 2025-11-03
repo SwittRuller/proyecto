@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react"
 import { X, Save } from "lucide-react"
+import { limitAndValidate, validateTextFields } from "../utils/formFieldRules.js" 
+// ⬆ ajusta el path si este archivo no está en /components
 
 /* ========= CSS embebido (inyectado una sola vez) ========= */
 const MODAL_CSS = `
@@ -109,6 +111,24 @@ const MODAL_CSS = `
   color:#b91c1c; font-weight:700; font-size:.825rem;
 }
 
+/* Contador + error en una misma fila */
+.field-footer-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  margin-top:4px;
+  min-height:18px;
+  font-size:12px;
+  line-height:1.2;
+}
+.char-count{
+  margin-left:auto;
+  color:#6b7280;
+  font-size:12px;
+  line-height:1.2;
+  font-variant-numeric:tabular-nums;
+}
+
 /* Checkbox */
 .checkbox-group{ margin-top:4px; }
 .checkbox-label{ display:flex; align-items:center; gap:10px; user-select:none; }
@@ -180,15 +200,15 @@ const StructureFormModal = ({
     descripcion: "",
     activo: true,
     objetivos: "",
-    // 🪙 recompensa (solo aplica para tareas; 20 por defecto)
-    utmcoins_recompensa: 20,
+    utmcoins_recompensa: 20, // solo para tarea
   })
+
   const [formErrors, setFormErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => { injectModalStylesOnce() }, [])
 
-  // Actualiza al abrir
+  // Al abrir el modal, popular datos existentes
   useEffect(() => {
     if (isOpen) {
       setFormData((prev) => ({
@@ -197,38 +217,69 @@ const StructureFormModal = ({
         descripcion: selectedItem?.descripcion || "",
         activo: selectedItem?.activo !== false,
         objetivos: selectedItem?.objetivos || "",
-        // Cargar recompensa si es tarea; si no existe, 20
         utmcoins_recompensa:
           itemType === "tarea"
-            ? (Number.isFinite(Number(selectedItem?.utmcoins_recompensa))
-                ? Number(selectedItem.utmcoins_recompensa)
-                : 20)
+            ? (
+                Number.isFinite(Number(selectedItem?.utmcoins_recompensa))
+                  ? Number(selectedItem.utmcoins_recompensa)
+                  : 20
+              )
             : 20,
       }))
       setFormErrors({})
     }
   }, [isOpen, selectedItem, itemType])
 
-  const handleFormChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }))
-    if (formErrors[field]) setFormErrors((prev) => ({ ...prev, [field]: null }))
+  // Manejo de cambios con límites centralizados
+  const handleFormChange = (field, rawValue) => {
+    // Campos de texto limitados: nombre y descripcion
+    if (field === "nombre" || field === "descripcion") {
+      const { value, error } = limitAndValidate(field, rawValue)
+      setFormData((prev) => ({ ...prev, [field]: value }))
+      setFormErrors((prev) => ({ ...prev, [field]: error || "" }))
+      return
+    }
+
+    // Recompensa UTMCoins (sólo tarea)
+    if (field === "utmcoins_recompensa") {
+      setFormData((prev) => ({ ...prev, [field]: rawValue }))
+      // validación básica en vivo
+      const v = Number(rawValue)
+      setFormErrors((prev) => ({
+        ...prev,
+        utmcoins_recompensa:
+          !Number.isFinite(v) || v < 0
+            ? "La recompensa debe ser un número mayor o igual a 0"
+            : "",
+      }))
+      return
+    }
+
+    // Checkbox activo + objetivos libre
+    setFormData((prev) => ({ ...prev, [field]: rawValue }))
+    if (formErrors[field]) {
+      setFormErrors((prev) => ({ ...prev, [field]: "" }))
+    }
   }
 
+  // Validación completa al enviar
   const validateForm = () => {
-    const errors = {}
-    if (!formData.nombre.trim()) errors.nombre = "El nombre es requerido"
-    if (!formData.descripcion.trim()) errors.descripcion = "La descripción es requerida"
+    // 1. usar helper global para nombre/descripcion
+    const baseErrors = validateTextFields({
+      nombre: formData.nombre,
+      descripcion: formData.descripcion,
+    })
 
-    // validar recompensa cuando es tarea
+    // 2. validar recompensa solo si es tarea
     if (itemType === "tarea") {
       const v = Number(formData.utmcoins_recompensa)
       if (!Number.isFinite(v) || v < 0) {
-        errors.utmcoins_recompensa = "La recompensa debe ser un número mayor o igual a 0"
+        baseErrors.utmcoins_recompensa = "La recompensa debe ser un número mayor o igual a 0"
       }
     }
 
-    setFormErrors(errors)
-    return Object.keys(errors).length === 0
+    setFormErrors(baseErrors)
+    return Object.keys(baseErrors).length === 0
   }
 
   const handleSubmit = async (e) => {
@@ -236,8 +287,9 @@ const StructureFormModal = ({
     if (!validateForm()) return
     setSubmitting(true)
     try {
-      // construir payload; no incluimos ningún campo de “duración”
+      // armar payload limpio
       const payload = { ...formData }
+
       if (itemType === "tarea") {
         payload.utmcoins_recompensa = Math.max(
           0,
@@ -257,7 +309,10 @@ const StructureFormModal = ({
 
   if (!isOpen) return null
 
-  const title = `${selectedItem ? "Editar" : "Agregar"} ${itemType.charAt(0).toUpperCase() + itemType.slice(1)}`
+  const title =
+    (selectedItem ? "Editar " : "Agregar ") +
+    itemType.charAt(0).toUpperCase() +
+    itemType.slice(1)
 
   return (
     <div className="modal-overlay" onClick={onClose} aria-hidden>
@@ -276,6 +331,7 @@ const StructureFormModal = ({
         </div>
 
         <form onSubmit={handleSubmit} className="structure-form">
+          {/* ===== NOMBRE ===== */}
           <div className="form-group">
             <label htmlFor="nombre">Nombre *</label>
             <input
@@ -285,11 +341,18 @@ const StructureFormModal = ({
               onChange={(e) => handleFormChange("nombre", e.target.value)}
               placeholder={`Nombre del ${itemType}`}
               className={formErrors.nombre ? "input-error" : ""}
+              maxLength={40}
               autoFocus
             />
-            {formErrors.nombre && <div className="error-text">{formErrors.nombre}</div>}
+            <div className="field-footer-row">
+              {formErrors.nombre && <div className="error-text">{formErrors.nombre}</div>}
+              <small className="char-count">
+                {(formData.nombre?.length || 0)}/40
+              </small>
+            </div>
           </div>
 
+          {/* ===== DESCRIPCIÓN ===== */}
           <div className="form-group">
             <label htmlFor="descripcion">Descripción *</label>
             <textarea
@@ -299,10 +362,19 @@ const StructureFormModal = ({
               placeholder={`Descripción del ${itemType}`}
               rows={3}
               className={formErrors.descripcion ? "input-error" : ""}
+              maxLength={100}
             />
-            {formErrors.descripcion && <div className="error-text">{formErrors.descripcion}</div>}
+            <div className="field-footer-row">
+              {formErrors.descripcion && (
+                <div className="error-text">{formErrors.descripcion}</div>
+              )}
+              <small className="char-count">
+                {(formData.descripcion?.length || 0)}/100
+              </small>
+            </div>
           </div>
 
+          {/* ===== OBJETIVOS (libre, sin contador) ===== */}
           <div className="form-group">
             <label htmlFor="objetivos">Objetivos</label>
             <textarea
@@ -314,7 +386,7 @@ const StructureFormModal = ({
             />
           </div>
 
-          {/* SOLO para tareas: recompensa en UTMCoins */}
+          {/* ===== UTMCOINS SOLO SI ES TAREA ===== */}
           {itemType === "tarea" && (
             <div className="form-group">
               <label htmlFor="utmcoins_recompensa">UTMCoins por completarla</label>
@@ -334,6 +406,7 @@ const StructureFormModal = ({
             </div>
           )}
 
+          {/* ===== ACTIVO ===== */}
           <div className="form-group checkbox-group">
             <label className="checkbox-label">
               <input
@@ -345,6 +418,7 @@ const StructureFormModal = ({
             </label>
           </div>
 
+          {/* ===== ACCIONES ===== */}
           <div className="form-actions">
             <button
               type="button"

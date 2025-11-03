@@ -32,7 +32,6 @@ const mergeResolvedQuestions = (data = {}) => {
   return candidates.map(toStudentQ);
 };
 
-
 /**
  * Tipos soportados (enum):
  * 'seleccion_multiple' | 'emparejamiento' | 'ordenamiento'
@@ -116,7 +115,6 @@ const NivelTest = () => {
       const data = await getPresentationQuestions(presentacionId);
       setMeta(data.presentacion);
 
-
       // ▶️ Si el intento ya terminó, mostrar directamente el resultado y salir
       if (data.presentacion?.estado && data.presentacion.estado !== 'en_progreso') {
         const resultFromMeta = normalizeResult({
@@ -139,6 +137,7 @@ const NivelTest = () => {
         setSecondsLeft(null); // evita que corra el countdown / auto-finish
         return;               // el finally de abajo hará setLoading(false)
       }
+
       // --- Tiempo desde servidor (NO reiniciar el contador)
       const dl = data.presentacion?.deadlineAt || data.presentacion?.fecha_limite;
       const nowSrv = data.presentacion?.serverNow;
@@ -440,45 +439,49 @@ const NivelTest = () => {
   return (
     <div className="test-container">
       <header className="test-header">
-        <div>
+        <div className="th-left">
           <h1>Test del Nivel</h1>
           <p className="muted">Responde y envía. No hay pistas ni retroalimentación.</p>
         </div>
-        <div className="test-meta">
-          {meta?.tiempoLimiteMin ? (
-            <div className={`timer ${secondsLeft <= 30 ? 'warn' : ''}`}>
-              <Clock size={18} /> <span>{formatTime(secondsLeft)}</span>
-            </div>
-          ) : null}
-          <div className="chips">
-            <span className="chip">{answeredCount}/{total} respondidas</span>
-            {meta?.porcentajeAprobacion ? (
-              <span className="chip">Aprobación: {meta.porcentajeAprobacion}%</span>
-            ) : null}
-            {coinInfo.ready && (
-              <span
-                className={`chip ${coinInfo.eligible ? 'chip-win' : 'chip-lock'}`}
-                title={
-                  coinInfo.eligible
-                    ? (coinInfo.premio > 0
-                      ? `Si apruebas, ganas ${coinInfo.premio} UTMCoins`
-                      : 'Si apruebas, ganas UTMCoins')
-                    : 'Este intento no otorga UTMCoins'
-                }
-              >
-                {coinInfo.eligible
-                  ? (coinInfo.premio > 0 ? `Con UTMCoins (+${coinInfo.premio})` : 'Con UTMCoins')
-                  : 'Sin UTMCoins'}
-              </span>
-            )}
-          </div>
-        </div>
 
-        <div className="global-progress">
-          <div className="gp-track">
-            <div className="gp-fill" style={{ width: `${progressPct}%` }} />
+        <div className="th-right">
+          <div className="test-meta">
+            {meta?.tiempoLimiteMin ? (
+              <div className={`timer ${secondsLeft <= 30 ? 'warn' : ''}`}>
+                <Clock size={18} /> <span>{formatTime(secondsLeft)}</span>
+              </div>
+            ) : null}
+
+            <div className="chips">
+              <span className="chip">{answeredCount}/{total} respondidas</span>
+              {meta?.porcentajeAprobacion ? (
+                <span className="chip">Aprobación: {meta.porcentajeAprobacion}%</span>
+              ) : null}
+              {coinInfo.ready && (
+                <span
+                  className={`chip ${coinInfo.eligible ? 'chip-win' : 'chip-lock'}`}
+                  title={
+                    coinInfo.eligible
+                      ? (coinInfo.premio > 0
+                        ? `Si apruebas, ganas ${coinInfo.premio} UTMCoins`
+                        : 'Si apruebas, ganas UTMCoins')
+                      : 'Este intento no otorga UTMCoins'
+                  }
+                >
+                  {coinInfo.eligible
+                    ? (coinInfo.premio > 0 ? `Con UTMCoins (+${coinInfo.premio})` : 'Con UTMCoins')
+                    : 'Sin UTMCoins'}
+                </span>
+              )}
+            </div>
           </div>
-          <span className="gp-label">{progressPct}% completado</span>
+
+          <div className="global-progress">
+            <div className="gp-track">
+              <div className="gp-fill" style={{ width: `${progressPct}%` }} />
+            </div>
+            <span className="gp-label">{progressPct}% completado</span>
+          </div>
         </div>
       </header>
 
@@ -507,6 +510,7 @@ const NivelTest = () => {
             <span className="q-index">Pregunta {index + 1} de {total}</span>
             <span className="q-type">{labelTipo(current.tipo)}</span>
           </div>
+
           <h3 className="q-title">{current.enunciado}</h3>
 
           <PreguntaExamTestRenderer
@@ -518,7 +522,7 @@ const NivelTest = () => {
 
           <div className="q-actions sticky">
             <button className="btn ghost" onClick={handlePrev} disabled={isFirst}>
-              <ChevronLeft size={18} /> Anterior
+              <ChevronLeft size={18} /> <span className="btn-label">Anterior</span>
             </button>
 
             <div className="q-actions-center">
@@ -532,7 +536,15 @@ const NivelTest = () => {
               onClick={() => (isLast ? handleFinish(false) : handleNext())}
               disabled={submitting}
             >
-              {isLast ? (<><Send size={18} /> Enviar Test</>) : (<>Siguiente <ChevronRight size={18} /></>)}
+              {isLast ? (
+                <>
+                  <Send size={18} /> <span className="btn-label">Enviar Test</span>
+                </>
+              ) : (
+                <>
+                  <span className="btn-label">Siguiente</span> <ChevronRight size={18} />
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -557,60 +569,333 @@ const labelTipo = (t) => {
 };
 
 const css = `
-.test-container{ max-width: 980px; margin: 0 auto; padding: 18px; }
-.test-header{ display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom: 12px; }
-.test-header h1{ margin:0; font-size: 1.4rem; color:#0b3b7a; }
-.muted{ color:#6b7280; }
-.muted.small{ font-size:.85rem; }
-.test-meta{ display:flex; align-items:center; gap:10px; }
-.timer{ display:flex; align-items:center; gap:6px; font-weight:700; border:1px solid #e5e7eb; border-radius:999px; padding:6px 10px; background:#fff; }
-.timer.warn{ color:#b91c1c; border-color:#fecaca; background:#fff1f2; }
-.chips{ display:flex; gap:8px; }
-.chip{ border:1px solid #e5e7eb; border-radius:999px; padding:6px 10px; font-weight:600; background:#fff; }
+.test-container{
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 18px;
+}
+.test-header{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:16px;
+  margin-bottom: 12px;
+  flex-wrap:wrap;
+}
+.th-left{
+  min-width:0;
+  flex:1 1 auto;
+}
+.th-right{
+  min-width:0;
+  flex:1 1 auto;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.test-header h1{
+  margin:0;
+  font-size: clamp(1.1rem, 0.4vw + 1rem, 1.4rem);
+  color:#0b3b7a;
+  font-weight: 700;
+}
+.muted{
+  color:#6b7280;
+}
+.muted.small{
+  font-size:.85rem;
+}
+.test-meta{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  gap:10px 12px;
+}
+.timer{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-weight:700;
+  border:1px solid #e5e7eb;
+  border-radius:999px;
+  padding:6px 10px;
+  background:#fff;
+  font-size:.9rem;
+  line-height:1.2;
+}
+.timer.warn{
+  color:#b91c1c;
+  border-color:#fecaca;
+  background:#fff1f2;
+}
+.chips{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.chip{
+  border:1px solid #e5e7eb;
+  border-radius:999px;
+  padding:6px 10px;
+  font-weight:600;
+  background:#fff;
+  font-size:.8rem;
+  line-height:1.2;
+  white-space:nowrap;
+}
 
-.global-progress{ margin-top:10px; display:flex; align-items:center; gap:10px; }
-.gp-track{ flex:1; background:#f2f4f7; border-radius:999px; height:10px; overflow:hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.04); }
-.gp-fill{ height:100%; width:0; background:#2563eb; transition: width .35s ease; }
-.gp-label{ font-size:.85rem; color:#6b7280; min-width:110px; text-align:right; }
+/* progreso global */
+.global-progress{
+  margin-top:4px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.gp-track{
+  flex:1;
+  background:#f2f4f7;
+  border-radius:999px;
+  height:10px;
+  overflow:hidden;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.04);
+  min-width:120px;
+}
+.gp-fill{
+  height:100%;
+  width:0;
+  background:#2563eb;
+  transition: width .35s ease;
+}
+.gp-label{
+  font-size:.85rem;
+  color:#6b7280;
+  min-width:max-content;
+  text-align:right;
+}
 
-.nav-questions{ display:flex; flex-wrap:wrap; gap:6px; margin: 10px 0 14px; }
-.nav-dot{ width:36px; height:36px; border-radius:10px; border:1px solid #e5e7eb; background:#fff; font-weight:700; transition: all .2s ease; }
-.nav-dot:hover{ transform: translateY(-2px); box-shadow:0 6px 18px rgba(0,0,0,.06); }
-.nav-dot.active{ border-color:#c7d2fe; background:#eef2ff; color:#3730a3; }
-.nav-dot.done{ border-color:#bbf7d0; background:#ecfdf5; color:#065f46; }
+/* nav preguntas */
+.nav-questions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin: 10px 0 14px;
+  max-width:100%;
+}
+.nav-dot{
+  width:36px;
+  height:36px;
+  border-radius:10px;
+  border:1px solid #e5e7eb;
+  background:#fff;
+  font-weight:700;
+  transition: all .2s ease;
+  font-size:.9rem;
+  line-height:36px;
+  text-align:center;
+  flex:0 0 auto;
+}
+.nav-dot:hover{
+  transform: translateY(-2px);
+  box-shadow:0 6px 18px rgba(0,0,0,.06);
+}
+.nav-dot.active{
+  border-color:#c7d2fe;
+  background:#eef2ff;
+  color:#3730a3;
+}
+.nav-dot.done{
+  border-color:#bbf7d0;
+  background:#ecfdf5;
+  color:#065f46;
+}
 
-.question-card{ background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:18px; box-shadow:0 8px 28px rgba(0,0,0,.06); }
-.q-head{ display:flex; align-items:center; justify-content:space-between; color:#6b7280; font-size:.9rem; gap:10px; }
-.q-index{ font-weight:700; color:#111827; }
-.q-type{ border:1px dashed #e5e7eb; padding:4px 8px; border-radius:999px; background:#fff; font-weight:600; }
-.q-title{ margin: 10px 0 14px; color:#0f172a; }
+/* tarjeta pregunta */
+.question-card{
+  background:#fff;
+  border:1px solid #e5e7eb;
+  border-radius:16px;
+  padding:18px;
+  box-shadow:0 8px 28px rgba(0,0,0,.06);
+}
+.q-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  color:#6b7280;
+  font-size:.9rem;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.q-index{
+  font-weight:700;
+  color:#111827;
+}
+.q-type{
+  border:1px dashed #e5e7eb;
+  padding:4px 8px;
+  border-radius:999px;
+  background:#fff;
+  font-weight:600;
+  font-size:.8rem;
+  line-height:1.2;
+}
+.q-title{
+  margin: 10px 0 14px;
+  color:#0f172a;
+  font-size: clamp(1rem, .3vw + .9rem, 1.05rem);
+  line-height:1.4;
+}
+.options{
+  display:grid;
+  gap:10px;
+}
+.option{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  border:1px solid #e5e7eb;
+  padding:12px;
+  border-radius:12px;
+  background:#fff;
+  transition:.2s;
+  line-height:1.4;
+}
+.option:hover{
+  border-color:#c7d2fe;
+  background:#f8fafc;
+}
+.open-input{
+  width:100%;
+  min-height: 120px;
+  padding:12px;
+  border:1px solid #e5e7eb;
+  border-radius:12px;
+  font-size:1rem;
+  line-height:1.4;
+}
 
-.options{ display:grid; gap:10px; }
-.option{ display:flex; align-items:center; gap:10px; border:1px solid #e5e7eb; padding:12px; border-radius:12px; background:#fff; transition:.2s; }
-.option:hover{ border-color:#c7d2fe; background:#f8fafc; }
-.open-input{ width:100%; min-height: 120px; padding:12px; border:1px solid #e5e7eb; border-radius:12px; }
+/* acciones pregunta */
+.q-actions{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-top: 16px;
+}
+.q-actions.sticky{
+  position: sticky;
+  bottom: 12px;
+  background:linear-gradient(180deg, rgba(255,255,255,.65), #fff);
+  padding:10px;
+  border-radius:14px;
+  border:1px solid #e5e7eb;
+  z-index:10;
+}
+.q-actions-center{
+  flex:1;
+  display:flex;
+  justify-content:center;
+}
 
-.q-actions{ display:flex; align-items:center; gap:10px; margin-top: 16px; }
-.q-actions.sticky{ position: sticky; bottom: 12px; background:linear-gradient(180deg, rgba(255,255,255,.65), #fff); padding:10px; border-radius:14px; border:1px solid #e5e7eb; }
-.q-actions-center{ flex:1; display:flex; justify-content:center; }
+/* botones */
+.btn{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:10px 14px;
+  border-radius:12px;
+  border:1px solid #e5e7eb;
+  background:#fff;
+  cursor:pointer;
+  transition:.2s;
+  font-size:.9rem;
+  font-weight:600;
+  line-height:1.2;
+}
+.btn-label{
+  white-space:nowrap;
+}
+.btn:hover{
+  transform: translateY(-1px);
+  box-shadow:0 10px 24px rgba(0,0,0,.06);
+}
+.btn.ghost{
+  background:#fff;
+}
+.btn.primary{
+  background:#2563eb;
+  color:#fff;
+  border-color:#2563eb;
+}
+.btn.primary.send{
+  background:#0f766e;
+  border-color:#0f766e;
+}
+.btn:disabled{
+  opacity:.6;
+  cursor:not-allowed;
+}
 
-.btn{ display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; border:1px solid #e5e7eb; background:#fff; cursor:pointer; transition:.2s; }
-.btn:hover{ transform: translateY(-1px); box-shadow:0 10px 24px rgba(0,0,0,.06); }
-.btn.ghost{ background:#fff; }
-.btn.primary{ background:#2563eb; color:#fff; border-color:#2563eb; }
-.btn.primary.send{ background:#0f766e; border-color:#0f766e; }
-.btn:disabled{ opacity:.6; cursor:not-allowed; }
+/* resultado */
+.result-card{
+  text-align:center;
+  background:#fff;
+  border:1px solid #e5e7eb;
+  border-radius:16px;
+  padding: 28px;
+  max-width:560px;
+  margin: 40px auto;
+  box-shadow:0 10px 30px rgba(0,0,0,.08);
+}
+.result-card h2{
+  margin: 8px 0 10px;
+  color:#0b3b7a;
+  font-size:1.2rem;
+  font-weight:700;
+}
+.big-score{
+  font-size:48px;
+  font-weight:900;
+  color:#111827;
+  line-height:1;
+  margin: 10px 0 6px;
+}
+.big-score span{
+  display:inline-block;
+  padding:6px 12px;
+  border-radius:12px;
+  background:#eef2ff;
+  color:#3730a3;
+  border:1px solid #c7d2fe;
+}
+.result-grid{
+  display:grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap:10px;
+  margin-top:12px;
+}
+.result-grid > div{
+  background:#fff;
+  border:1px solid #e5e7eb;
+  border-radius:12px;
+  padding:10px;
+}
+.result-grid b{
+  display:block;
+  font-size:1.1rem;
+}
+.result-grid span{
+  color:#6b7280;
+  font-size:.85rem;
+}
+.ok{
+  color:#065f46;
+}
+.fail{
+  color:#b91c1c;
+}
 
-.result-card{ text-align:center; background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding: 28px; max-width:560px; margin: 40px auto; box-shadow:0 10px 30px rgba(0,0,0,.08); }
-.result-card h2{ margin: 8px 0 10px; color:#0b3b7a; }
-.big-score{ font-size:48px; font-weight:900; color:#111827; line-height:1; margin: 10px 0 6px; }
-.big-score span{ display:inline-block; padding:6px 12px; border-radius:12px; background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe; }
-.result-grid{ display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:10px; margin-top:12px; }
-.result-grid > div{ background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:10px; }
-.result-grid b{ display:block; font-size:1.1rem; }
-.result-grid span{ color:#6b7280; font-size:.85rem; }
-.ok{ color:#065f46; }
-.fail{ color:#b91c1c; }
+/* chips UTMCoins */
 .chip-win{
   border-color:#b7e4c7;
   background:#ecfdf5;
@@ -624,15 +909,273 @@ const css = `
   font-weight:700;
 }
 
-.skeleton{ background: linear-gradient(90deg,#f2f3f5 25%, #f6f7f9 37%, #f2f3f5 63%); background-size: 400% 100%; animation: shimmer 1.4s infinite; border-radius: 14px; }
-.skeleton.title{ height: 28px; }
-.skeleton.row{ height: 18px; }
-.skeleton.card{ height: 200px; }
-@keyframes shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+/* loader */
+.skeleton{
+  background: linear-gradient(90deg,#f2f3f5 25%, #f6f7f9 37%, #f2f3f5 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 14px;
+}
+.skeleton.title{ height: 28px; max-width:320px; margin-bottom:12px; }
+.skeleton.row{ height: 18px; max-width:200px; margin-bottom:12px; }
+.skeleton.card{ height: 200px; max-width:100%; }
+@keyframes shimmer {
+  0% { background-position: 200% 0 }
+  100% { background-position: -200% 0 }
+}
 
+/* ==== Extras responsive específicos de los tipos de pregunta ==== */
+
+/* Ordenamiento */
+.ordenamiento-head{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-bottom:8px;
+  align-items:center;
+}
+.ordenamiento-list{
+  list-style:none;
+  padding:0;
+  margin:0;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.ordenamiento-item{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.ordenamiento-rank{
+  background:#eef2ff;
+  color:#3730a3;
+  padding:4px 8px;
+  border-radius:6px;
+  font-size:12px;
+  min-width:28px;
+  text-align:center;
+  font-weight:600;
+}
+.ordenamiento-text{
+  flex:1;
+  border:1px solid #e5e7eb;
+  border-radius:8px;
+  padding:10px;
+  background:#fff;
+  font-size:.9rem;
+  line-height:1.4;
+}
+.ordenamiento-buttons{
+  display:flex;
+  gap:6px;
+}
+
+/* Completar */
+.completar-wrap{
+  display:grid;
+  gap:8px;
+}
+.completar-input{
+  width:100%;
+  min-width:0;
+  padding:6px 10px;
+  border-radius:8px;
+  border:1px solid #e5e7eb;
+  font-size:1rem;
+  line-height:1.4;
+}
+
+/* Emparejamiento */
+.match-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+  align-items:start;
+}
+.match-grid-colhead{
+  font-weight:600;
+  color:#374151;
+  font-size:.9rem;
+  line-height:1.3;
+}
+.match-grid-leftcell{
+  padding:10px;
+  border:1px solid #e5e7eb;
+  border-radius:8px;
+  background:#f8fafc;
+  font-size:.9rem;
+  line-height:1.4;
+}
+.match-grid-select{
+  width:100%;
+  padding:10px;
+  border-radius:8px;
+  border:1px solid #e5e7eb;
+  background:#fff;
+  font-size:.9rem;
+  line-height:1.3;
+}
+
+/* ================== MEDIA QUERIES ================== */
+
+/* Tablets */
 @media (max-width: 860px){
-  .test-header{ flex-direction:column; }
-  .result-grid{ grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .test-header{
+    flex-direction:column;
+    align-items:flex-start;
+  }
+  .th-right{
+    width:100%;
+  }
+  .result-grid{
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+}
+
+/* Celulares grandes */
+@media (max-width: 600px){
+  .test-container{
+    padding:16px 12px 80px; /* deja espacio para bottom bar fija */
+  }
+
+  .test-header{
+    gap:12px;
+    margin-bottom:16px;
+  }
+
+  .test-meta{
+    gap:8px;
+  }
+
+  .chips{
+    row-gap:6px;
+  }
+
+  .global-progress{
+    gap:8px;
+  }
+
+  .gp-label{
+    font-size:.75rem;
+  }
+
+  .nav-questions{
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
+    padding-bottom:4px;
+  }
+  .nav-dot{
+    width:32px;
+    height:32px;
+    line-height:32px;
+    font-size:.8rem;
+    border-radius:8px;
+    flex:0 0 auto;
+  }
+
+  .question-card{
+    padding:14px 14px 90px; /* espacio bottom bar */
+    border-radius:14px;
+  }
+
+  .q-head{
+    font-size:.8rem;
+    flex-direction:row;
+    row-gap:4px;
+  }
+
+  .q-type{
+    font-size:.7rem;
+    padding:4px 8px;
+  }
+
+  .q-title{
+    font-size:1rem;
+  }
+
+  /* bottom bar fija tipo dock */
+  .q-actions.sticky{
+    position:fixed;
+    left:0;
+    right:0;
+    bottom:0;
+    max-width:980px;
+    margin:0 auto;
+    border-radius:16px 16px 0 0;
+    box-shadow:0 -8px 30px rgba(0,0,0,.12);
+    border:1px solid #e5e7eb;
+    background:#fff;
+    background:linear-gradient(180deg, rgba(255,255,255,.9) 0%, #fff 40%);
+    padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+    z-index:1000;
+    gap:12px;
+  }
+
+  .btn{
+    flex:1;
+    justify-content:center;
+    min-height:44px;
+    font-size:.9rem;
+  }
+  .q-actions{
+    flex-wrap:wrap;
+  }
+  .q-actions-center{
+    order:3;
+    flex-basis:100%;
+    justify-content:center;
+    font-size:.8rem;
+  }
+
+  /* Emparejamiento: 1 columna en móvil */
+  .match-grid{
+    grid-template-columns:1fr;
+  }
+  .match-grid-colhead{
+    font-size:.8rem;
+  }
+
+  /* Completar: inputs full width */
+  .completar-input{
+    width:100%;
+    min-width:0;
+  }
+
+  /* Ordenamiento: fila se apila cuando no cabe */
+  .ordenamiento-item{
+    align-items:flex-start;
+  }
+  .ordenamiento-buttons{
+    flex-wrap:nowrap;
+  }
+
+  /* Oculta label larga del progreso si el espacio es MUY chico */
+  .gp-label{
+    flex-basis:100%;
+    text-align:left;
+  }
+}
+
+/* Celulares muy pequeños */
+@media (max-width: 400px){
+  .timer{
+    font-size:.8rem;
+    padding:4px 8px;
+  }
+  .chip{
+    font-size:.7rem;
+    padding:4px 8px;
+  }
+  .btn-label{
+    font-size:.8rem;
+  }
+  .gp-label{
+    display:none;
+  }
 }
 `;
 

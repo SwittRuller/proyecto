@@ -230,18 +230,22 @@ function ChromeLayout() {
 
   // Rutas donde NO debe existir footer
   const HIDE_FOOTER_PATTERNS = [
+    "/login"
+  ]
+
+  const HIDE_HEADER_FOOTER = [
     "/curso/:codigoCurso/tarea/:tareaId/resolver",
     "/curso/:codigoCurso/tarea/:tareaId/resolver/*",
-    "/login"
   ]
 
   const { pathname } = useLocation()
 
   // Verificamos si el path actual coincide con alguno
   const hideFooterByRoute = HIDE_FOOTER_PATTERNS.some((p) => matchPath({ path: p, end: false }, pathname))
+  const hideFooterHeaderByRoute = HIDE_HEADER_FOOTER.some((p) => matchPath({ path: p, end: false }, pathname))
 
   const showFooter = footerVisible && !hideFooterByRoute
-  const showHeader = headerVisible
+  const showHeader = headerVisible && !hideFooterHeaderByRoute
 
   return (
     <div className="app" style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
