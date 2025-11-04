@@ -246,7 +246,12 @@ const Store = () => {
         </div>
       ) : filtered.length ? (
         <div className="grid">
-          {filtered.map((it) => <ItemCard key={it.id} it={it} />)}
+          {filtered.map((it, idx) => (
+            <ItemCard
+              key={`item-${String(it.id ?? it.nombre ?? 'x')}-${idx}`}
+              it={it}
+            />
+          ))}
         </div>
       ) : (
         <div className="empty">
@@ -261,14 +266,19 @@ const Store = () => {
         <section className="orders">
           <h3>Últimas compras</h3>
           <ul className="order-list">
-            {orders.map((o) => (
-              <li key={o.id} className="order-item">
+            {orders.map((o, idx) => (
+              <li
+                key={`ord-${String(o.id ?? o.item_id ?? 'x')}-${String(o.fecha_compra ?? o.created_at ?? o.ts ?? 't')}-${idx}`}
+                className="order-item"
+              >
                 <div className="oi-left">
-                  <ShoppingCart size={16} /> <strong>{o.item_nombre || o.itemName}</strong>
-                  <span className="muted">×{o.cantidad || o.qty}</span>
+                  <ShoppingCart size={16} /> <strong>{o.item_nombre || o.itemName || `Item ${idx + 1}`}</strong>
+                  <span className="muted">×{o.cantidad || o.qty || 1}</span>
                 </div>
                 <div className="oi-right">
-                  <Coins size={14} /> {pretty(o.total_coins || o.totalCoins || (toNumber(o.precio_coins) * toNumber(o.cantidad)))}
+                  <Coins size={14} /> {pretty(
+                    o.total_coins ?? o.totalCoins ?? (toNumber(o.precio_coins) * toNumber(o.cantidad ?? 1))
+                  )}
                 </div>
               </li>
             ))}

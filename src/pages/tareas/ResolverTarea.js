@@ -456,15 +456,18 @@ export default function ResolverTarea() {
       results
     );
 
-    const metaWrap = {
-      ...answersPayload,
-      started_at: startedAt.toISOString(),
-      finished_at: finishedAt.toISOString(),
-      meta: {
-        from: "ResolverTarea.jsx",
-        user_agent: navigator?.userAgent ?? "",
-      },
-    };
+   const metaWrap = {
+  ...answersPayload,
+  started_at: startedAt.toISOString(),
+  finished_at: finishedAt.toISOString(),
+
+  component_id: componentId ?? null, // 👈 NUEVO
+
+  meta: {
+    from: "ResolverTarea.jsx",
+    user_agent: navigator?.userAgent ?? "",
+  },
+};
 
     const r = await reportTaskCompletion(metaWrap);
     sentCompletionRef.current = true;
