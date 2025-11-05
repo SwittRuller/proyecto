@@ -1059,7 +1059,7 @@ const handlePickMedia = (file) => {
     { value: "memorama", label: "Memorama", icon: "🧠" },
     { value: "crucigrama", label: "Crucigrama", icon: "📝" },
     { value: "sopa_letras", label: "Sopa de Letras", icon: "🔤" },
-    { value: "rompecabezas", label: "Rompecabezas", icon: "🧩" },
+    // { value: "rompecabezas", label: "Rompecabezas", icon: "🧩" },
     { value: "ahorcado", label: "Ahorcado", icon: "🎯" }
   ];
 

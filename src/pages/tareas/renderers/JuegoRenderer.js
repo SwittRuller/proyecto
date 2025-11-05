@@ -1,10 +1,34 @@
 // src/pages/tareas/renderers/JuegoRenderer.js
-import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { RotateCcw, Clock, Check, X, Image as ImageIcon, Lightbulb, SkipForward } from "lucide-react";
-const API_BASE = (process.env.REACT_APP_API_URL || "").replace(/\/+$/, "");
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+} from "react";
+import {
+  RotateCcw,
+  Clock,
+  Check,
+  X,
+  Image as ImageIcon,
+  Lightbulb,
+  SkipForward,
+  Coins,
+} from "lucide-react";
+import { useFuncion } from "../../../context/FuncionContext";
+
+// Soporta CRA (REACT_APP_*) y Vite (VITE_*)
+const API_BASE =
+  (typeof process !== "undefined" &&
+    (process.env.REACT_APP_API_URL || process.env.VITE_API_URL)) || "";
 
 
-// ---- Gamified UI (solo estética) ----
+
+
+/* =====================================================================
+   ESTILOS UNIFICADOS (tema claro, mismos tokens que PreguntaRenderer)
+   ===================================================================== */
 const GAMI_STYLES = (
   <style>{`
   :root{
@@ -106,6 +130,19 @@ const FLIP_STYLES = (
   `}</style>
 );
 
+// Pequeño helper opcional por si te sirve en otras partes:
+const resolveUploadUrl = (raw = "") => {
+  let url = String(raw || "").trim();
+  if (!url) return "";
+  // normaliza "uploads/..." -> "/uploads/..."
+  if (/^uploads\//i.test(url)) url = `/${url}`;
+  if (url.startsWith("/uploads")) {
+    return API_BASE ? `${API_BASE}${url}` : `${window.location.origin}${url}`;
+  }
+  return url;
+};
+
+
 /* ============================================================
    Helpers visuales
    ============================================================ */
@@ -169,21 +206,21 @@ function useCountdown(seconds, active) {
 function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
   if (!open) return null;
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"16px" }}>
-      <div style={{ background:"white", borderRadius:16, padding:24, width:"min(480px,100%)", boxShadow:"0 20px 50px rgba(0,0,0,0.3)", textAlign:"center", maxWidth:"480px" }}>
-        <div style={{ fontSize:44, marginBottom:16 }}>⚠️</div>
-        <div style={{ fontSize:"1rem", fontWeight:700, marginBottom:8, color:"#dc2626", textAlign:"center" }}>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
+      <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(480px,100%)", boxShadow: "0 20px 50px rgba(0,0,0,0.3)", textAlign: "center", maxWidth: "480px" }}>
+        <div style={{ fontSize: 44, marginBottom: 16 }}>⚠️</div>
+        <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 8, color: "#dc2626", textAlign: "center" }}>
           ¿Saltar juego bloqueado?
         </div>
-        <p style={{ fontSize:".9rem", lineHeight:1.5, color:"#4b5563", textAlign:"center", marginBottom:20 }}>
+        <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 20 }}>
           Si saltas este juego mientras está bloqueado, <b>todas las preguntas de la tarea quedarán bloqueadas</b> hasta que uses un comodín.
         </p>
-        <div style={{ background:"#dbeafe", padding:"12px", borderRadius:8, marginBottom:20, border:"1px solid #3b82f6", fontSize:13, lineHeight:1.5, color:"#1e40af", fontWeight:500, textAlign:"left" }}>
+        <div style={{ background: "#dbeafe", padding: "12px", borderRadius: 8, marginBottom: 20, border: "1px solid #3b82f6", fontSize: 13, lineHeight: 1.5, color: "#1e40af", fontWeight: 500, textAlign: "left" }}>
           💡 <b>Recomendación:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear sin afectar las demás actividades.
         </div>
-        <div style={{ display:"flex", flexWrap:"wrap", gap:12, justifyContent:"center" }}>
-          <button onClick={onClose} style={{ ...BTN_GHOST, padding:"10px 20px" }}>Cancelar</button>
-          <button onClick={onConfirm} style={{ padding:"10px 20px", borderRadius:10, background:"#dc2626", color:"#fff", fontWeight:600, border:"0", cursor:"pointer", fontSize:14, lineHeight:1.2 }}>Saltar y bloquear todo</button>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
+          <button onClick={onClose} style={{ ...BTN_GHOST, padding: "10px 20px" }}>Cancelar</button>
+          <button onClick={onConfirm} style={{ padding: "10px 20px", borderRadius: 10, background: "#dc2626", color: "#fff", fontWeight: 600, border: "0", cursor: "pointer", fontSize: 14, lineHeight: 1.2 }}>Saltar y bloquear todo</button>
         </div>
       </div>
     </div>
@@ -192,17 +229,17 @@ function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
 function NoComodinesModal({ open, onClose }) {
   if (!open) return null;
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"16px" }}>
-      <div style={{ background:"white", borderRadius:16, padding:24, width:"min(420px,100%)", boxShadow:"0 12px 36px rgba(0,0,0,0.2)", textAlign:"center", maxWidth:"420px" }}>
-        <div style={{ fontSize:"1rem", fontWeight:700, marginBottom:12, color:"#dc2626", textAlign:"center" }}>⚠️ Comodines agotados</div>
-        <p style={{ fontSize:".9rem", lineHeight:1.5, color:"#4b5563", textAlign:"center", marginBottom:16 }}>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
+      <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(420px,100%)", boxShadow: "0 12px 36px rgba(0,0,0,0.2)", textAlign: "center", maxWidth: "420px" }}>
+        <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 12, color: "#dc2626", textAlign: "center" }}>⚠️ Comodines agotados</div>
+        <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 16 }}>
           Has consumido tus 3 comodines para esta tarea. <b>Pista</b> y <b>Reintentar</b> quedan bloqueados.
         </p>
-        <div style={{ background:"#fef3c7", padding:"12px", borderRadius:8, marginBottom:16, border:"1px solid #f59e0b", color:"#92400e", fontSize:14, fontWeight:500, display:"flex", alignItems:"center", gap:8, justifyContent:"center" }}>
+        <div style={{ background: "#fef3c7", padding: "12px", borderRadius: 8, marginBottom: 16, border: "1px solid #f59e0b", color: "#92400e", fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}>
           <Coins size={18} />
           <span>Sin posibilidad de ganar UTM Coins</span>
         </div>
-        <button onClick={onClose} style={{ ...BTN_GHOST, background:"#111827", color:"#fff", border:"1px solid #111827", fontWeight:600 }}>Continuar</button>
+        <button onClick={onClose} style={{ ...BTN_GHOST, background: "#111827", color: "#fff", border: "1px solid #111827", fontWeight: 600 }}>Continuar</button>
       </div>
     </div>
   );
@@ -210,17 +247,17 @@ function NoComodinesModal({ open, onClose }) {
 function SinGananciasModal({ open, onClose }) {
   if (!open) return null;
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"16px" }}>
-      <div style={{ background:"white", borderRadius:16, padding:24, width:"min(480px,100%)", boxShadow:"0 20px 50px rgba(0,0,0,0.3)", textAlign:"center", maxWidth:"480px" }}>
-        <div style={{ fontSize:48, marginBottom:16 }}>🪙</div>
-        <div style={{ fontSize:"1rem", fontWeight:700, marginBottom:8, color:"#dc2626", textAlign:"center" }}>Sin UTM Coins para esta tarea</div>
-        <p style={{ fontSize:".9rem", lineHeight:1.5, color:"#4b5563", textAlign:"center", marginBottom:20 }}>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
+      <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(480px,100%)", boxShadow: "0 20px 50px rgba(0,0,0,0.3)", textAlign: "center", maxWidth: "480px" }}>
+        <div style={{ fontSize: 48, marginBottom: 16 }}>🪙</div>
+        <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 8, color: "#dc2626", textAlign: "center" }}>Sin UTM Coins para esta tarea</div>
+        <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 20 }}>
           Has agotado tus 3 comodines. Puedes continuar, pero <b>no ganarás UTM Coins</b> por las respuestas correctas.
         </p>
-        <div style={{ background:"#fef3c7", padding:"16px", borderRadius:12, marginBottom:24, border:"1px solid #f59e0b", color:"#92400e", fontSize:14, textAlign:"left", lineHeight:1.5 }}>
+        <div style={{ background: "#fef3c7", padding: "16px", borderRadius: 12, marginBottom: 24, border: "1px solid #f59e0b", color: "#92400e", fontSize: 14, textAlign: "left", lineHeight: 1.5 }}>
           💡 <b>Consejo:</b> En tu próxima tarea tendrás 3 comodines nuevos.
         </div>
-        <button onClick={onClose} style={{ padding:"12px 24px", borderRadius:12, background:"#dc2626", color:"#fff", cursor:"pointer", fontSize:16, fontWeight:600, border:"0", lineHeight:1.2 }}>
+        <button onClick={onClose} style={{ padding: "12px 24px", borderRadius: 12, background: "#dc2626", color: "#fff", cursor: "pointer", fontSize: 16, fontWeight: 600, border: "0", lineHeight: 1.2 }}>
           Entendido, continuar
         </button>
       </div>
@@ -313,7 +350,7 @@ function Panel({ title, subtitle, right, sinGanancias, children }) {
 export default function JuegoRenderer({ game, onResult, onSkip }) {
   const { getComodinesState, useComodin: callComodin } = useFuncion();
 
-  const tipo = game?.tipo_juego || "memorama";
+  const tipo = String(game?.tipo_juego || "memorama").toLowerCase().trim();
   const instrucciones = game?.instrucciones || game?.descripcion;
   const tiempoLimite = game?.tiempo_limite_segundos ?? null;
   const puntos = game?.puntuacion_maxima ?? 100;
@@ -497,13 +534,13 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <Memorama key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
     );
   }
-  /* === Trivia eliminado === */
+
   if (tipo === "ahorcado") {
     return (
       <Panel {...panelProps}>
@@ -523,7 +560,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <Ahorcado key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -549,7 +586,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <Rompecabezas key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -558,22 +595,25 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
 
   if (tipo === "crucigrama") {
     return (
-      <Panel title={title} subtitle="Juego: Crucigrama" right={headerRight}>
-        <ControlesJuego
-          comodines={comodines}
-          onPista={pedirPista}
-          onReintentar={reintentar}
-          onSaltar={saltar}
-          busy={busy}
-        />
-        {/* Nuevo renderer con tablero */}
-        <CrucigramaGrid
-          key={resetKey}
-          configuracion={game?.configuracion}
-          tiempoGlobal={tiempoLimite}
-          instrucciones={instrucciones}
-          onResult={onResult}
-        />
+      <Panel {...panelProps}>
+        <ControlesJuego comodines={comodines} onPista={pedirPista} onReintentar={reintentar} onSaltar={handleSaltar} busy={busy} />
+
+        {locked && !bloqueadoGlobal && !sinComodines && (
+          <div className="gami-locked-block"><X size={16} /><div><b>Respuesta incorrecta.</b> Usa <b>Pista</b> o <b>Reiniciar</b> para continuar.</div></div>
+        )}
+        {bloqueadoGlobal && !sinComodines && (
+          <div className="gami-locked-global">
+            <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
+            <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
+          </div>
+        )}
+        {mostrarPista && hintText && (
+          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
+        )}
+
+        <CrucigramaGrid key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
+        <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
+        <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
     );
   }
@@ -597,7 +637,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <SopaLetrasGrid key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -612,7 +652,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         <button onClick={() => handleChildResult(true)} style={BTN_PRIMARY}>Marcar Correcto</button>
         <button onClick={() => handleChildResult(false)} style={BTN_DANGER}>Marcar Incorrecto</button>
       </div>
-      <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+      <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
       <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
       <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
     </Panel>
@@ -634,7 +674,7 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked
       cards.push({ id: `${pid}-q`, pairId: pid, text: p.pregunta, kind: "Q" });
       cards.push({ id: `${pid}-r`, pairId: pid, text: p.respuesta, kind: "R" });
     });
-    for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+    for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[cards[i], cards[j]] = [cards[j], cards[i]]; }
     return cards;
   }, []);
 
@@ -724,6 +764,8 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked
   );
 }
 
+
+
 /* ============================================================
    AHORCADO
    ============================================================ */
@@ -769,15 +811,15 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
 
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight:1.4, marginBottom:12 }}>{instrucciones}</p> : null}
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight:1.3, color: "#374151", fontWeight:500 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500 }}>
         <span>Errores: {fails}/{intentosMax}</span>
         {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
 
       {current.pista ? (
-        <div style={{ fontStyle: "italic", color: "#6b7280", fontSize: ".8rem", lineHeight:1.4, marginBottom: 12 }}>
+        <div style={{ fontStyle: "italic", color: "#6b7280", fontSize: ".8rem", lineHeight: 1.4, marginBottom: 12 }}>
           Pista: {current.pista}
         </div>
       ) : null}
@@ -796,7 +838,7 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
               padding: "8px 10px", borderRadius: 8, border: "1px solid #e5e7eb",
               background: guessed.has(normalize(l)) ? "#f3f4f6" : "#fff",
               cursor: finished != null || locked ? "not-allowed" : "pointer",
-              minWidth: 36, color: "#1f2937", fontWeight: 600, fontSize: ".9rem", lineHeight:1.2,
+              minWidth: 36, color: "#1f2937", fontWeight: 600, fontSize: ".9rem", lineHeight: 1.2,
               boxShadow: "0 1px 2px rgba(0,0,0,.04) inset", opacity: locked ? .6 : 1
             }}
           >
@@ -818,17 +860,23 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
   );
 }
 
-
-
 // ===========================================================
 // ================   ROMPECABEZAS (JIGSAW)  =================
 // ===========================================================
-function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) {
-  // 1) Resolver URL de imagen (soporte {media.url} o {imagen_url} y /uploads/…)
-  const rawUrl = (configuracion?.media?.url || configuracion?.imagen_url || "").trim();
-  const imageUrl = rawUrl && rawUrl.startsWith("/uploads") ? `${API_BASE}${rawUrl}` : rawUrl;
+function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
+  // 1) URL de imagen (acepta varias variantes)
+const rawUrl =
+  [
+    configuracion?.media?.url,
+    configuracion?.imagen_url,
+    configuracion?.image_url,
+    configuracion?.imageUrl,
+    configuracion?.img_url,
+    configuracion?.url,
+  ].find((u) => typeof u === "string" && u.trim()) || "";
+const imageUrl = resolveUploadUrl(rawUrl);
 
-  // 2) Parámetros (piezas debe ser cuadrado perfecto: 9, 16, 25, 36…)
+  // 2) Parámetros (piezas cuadradas: 9, 16, 25, 36…)
   const piezas = Number(configuracion?.piezas) > 0 ? Number(configuracion.piezas) : 16;
   const cols = Math.max(2, Math.round(Math.sqrt(piezas)));
   const rows = cols;
@@ -837,7 +885,7 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
   const containerRef = React.useRef(null);
   const [img, setImg] = React.useState(null);
   const [containerSize, setContainerSize] = React.useState({ w: 0, h: 0 });
-  const [boardSize, setBoardSize] = React.useState({ w: 0, h: 0 }); // tamaño del lienzo base
+  const [boardSize, setBoardSize] = React.useState({ w: 0, h: 0 });
   const [pieces, setPieces] = React.useState([]); // {id, canvas, x, y, tx, ty, w, h, snapped}
   const [started, setStarted] = React.useState(false);
   const [solved, setSolved] = React.useState(false);
@@ -847,74 +895,52 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
   const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 
-  // Genera bordes con pestañas/huecos: +1 pestaña, -1 hueco, 0 borde recto
+  // Mapa de pestañas/huecos para que encajen
   const generateEdgeMap = React.useCallback(() => {
-    // Para que encajen, el borde derecho de (r,c) debe ser el inverso del borde izquierdo de (r,c+1), etc.
-    const edges = []; // edges[r][c] = { top, right, bottom, left } con valores -1, 0, +1
+    const edges = [];
     for (let r = 0; r < rows; r++) {
       edges[r] = [];
       for (let c = 0; c < cols; c++) {
         const cell = { top: 0, right: 0, bottom: 0, left: 0 };
-        // top
-        if (r === 0) cell.top = 0;
-        else cell.top = -edges[r - 1][c].bottom;
-        // left
-        if (c === 0) cell.left = 0;
-        else cell.left = -edges[r][c - 1].right;
-        // right
-        if (c === cols - 1) cell.right = 0;
-        else cell.right = Math.random() > 0.5 ? 1 : -1;
-        // bottom
-        if (r === rows - 1) cell.bottom = 0;
-        else cell.bottom = Math.random() > 0.5 ? 1 : -1;
-
+        if (r === 0) cell.top = 0; else cell.top = -edges[r - 1][c].bottom;
+        if (c === 0) cell.left = 0; else cell.left = -edges[r][c - 1].right;
+        if (c === cols - 1) cell.right = 0; else cell.right = Math.random() > 0.5 ? 1 : -1;
+        if (r === rows - 1) cell.bottom = 0; else cell.bottom = Math.random() > 0.5 ? 1 : -1;
         edges[r][c] = cell;
       }
     }
     return edges;
   }, [cols, rows]);
 
-  // Dibuja una pieza con pestañas en un Path2D
   const buildPiecePath = (pw, ph, tab) => {
-    // pw, ph = ancho/alto pieza base
-    // tab = tamaño de pestaña
     const p = new Path2D();
-    const K = 0.3; // suavizado
-    // dibujo alrededor: top -> right -> bottom -> left
-    // Cada lado puede: 0 recto, +1 pestaña hacia afuera, -1 hueco hacia adentro
+    const K = 0.3;
     const sidePath = (x0, y0, x1, y1, dir) => {
-      // horizontal
-      if (y0 === y1) {
+      if (y0 === y1) { // horizontal
         const y = y0;
         const xmid = (x0 + x1) / 2;
-        const dx = (x1 - x0);
+        const dx = x1 - x0;
         const sign = Math.sign(dx);
-        const tabDir = dir; // -1 hueco, +1 pestaña
+        const tabDir = dir;
         const ctrl = tab * K;
-
         if (dir === 0) {
           p.lineTo(x1, y1);
         } else {
-          // hasta antes del medio
           p.lineTo(xmid - (tab * 0.6) * sign, y);
-          // curva “sale” o “entra”
           p.bezierCurveTo(
             xmid - ctrl * sign, y - tabDir * tab,
             xmid + ctrl * sign, y - tabDir * tab,
             xmid + (tab * 0.6) * sign, y
           );
-          // hasta final
           p.lineTo(x1, y1);
         }
-      } else {
-        // vertical
+      } else { // vertical
         const x = x0;
         const ymid = (y0 + y1) / 2;
-        const dy = (y1 - y0);
+        const dy = y1 - y0;
         const sign = Math.sign(dy);
         const tabDir = dir;
         const ctrl = tab * K;
-
         if (dir === 0) {
           p.lineTo(x1, y1);
         } else {
@@ -928,13 +954,10 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
         }
       }
     };
-
-    // inicio
     p.moveTo(0, 0);
     return { p, sidePath };
   };
 
-  // Dibuja pieza individual en su canvas con clipping
   const drawPiece = (canvas, img, sx, sy, sw, sh, shape, scale = 1) => {
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -943,7 +966,6 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
     ctx.clip(shape);
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
     ctx.restore();
-    // borde suave
     ctx.save();
     ctx.scale(scale, scale);
     ctx.lineWidth = 2;
@@ -952,20 +974,24 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
     ctx.restore();
   };
 
-  // Inicializa: cargar imagen + crear piezas
+  // Cargar imagen
   React.useEffect(() => {
-    if (!imageUrl) return;
+  if (!imageUrl) return;
 
-    const image = new Image();
-    image.crossOrigin = "anonymous"; // importante para canvas
-    image.onload = () => {
-      setImg(image);
-    };
-    image.onerror = () => {
-      console.error("No se pudo cargar la imagen del rompecabezas:", imageUrl);
-    };
-    image.src = imageUrl;
-  }, [imageUrl]);
+  // 1er intento: con CORS (para no “manchar” el canvas)
+  const img1 = new Image();
+  img1.crossOrigin = "anonymous";
+  img1.onload = () => setImg(img1);
+  img1.onerror = () => {
+    // Reintento sin CORS (seguirá funcionando porque no usamos getImageData/toDataURL)
+    const img2 = new Image();
+    img2.onload = () => setImg(img2);
+    img2.onerror = () => console.error("No se pudo cargar la imagen del rompecabezas:", imageUrl);
+    img2.src = imageUrl;
+  };
+  img1.src = imageUrl;
+}, [imageUrl]);
+
 
   // Medir container
   React.useEffect(() => {
@@ -980,42 +1006,32 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
     return () => ro.disconnect();
   }, []);
 
-  // Construir piezas cuando hay imagen y container
+  // Construir piezas cuando hay imagen
   React.useEffect(() => {
     if (!img || !containerSize.w) return;
 
-    // Escalar imagen al ancho disponible, manteniendo aspecto, y capar altura
     const maxW = Math.min(containerSize.w, 900);
     const scale = maxW / img.width;
     const W = Math.round(img.width * scale);
     const H = Math.round(img.height * scale);
-
     setBoardSize({ w: W, h: H });
 
-    // Tamaño por celda
     const pw = Math.round(W / cols);
     const ph = Math.round(H / rows);
     const tab = Math.round(Math.min(pw, ph) * 0.25);
 
     const edges = generateEdgeMap();
 
-    // crear piezas
     const created = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        // Path de pieza
         const { p, sidePath } = buildPiecePath(pw, ph, tab);
-        // Top
         sidePath(0, 0, pw, 0, edges[r][c].top);
-        // Right
         sidePath(pw, 0, pw, ph, edges[r][c].right);
-        // Bottom
         sidePath(pw, ph, 0, ph, edges[r][c].bottom);
-        // Left
         sidePath(0, ph, 0, 0, edges[r][c].left);
         p.closePath();
 
-        // Canvas de pieza (se agranda un poquito por pestañas)
         const pad = Math.round(tab * 1.1);
         const cw = pw + pad * 2;
         const ch = ph + pad * 2;
@@ -1024,11 +1040,9 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
         canvas.width = cw;
         canvas.height = ch;
 
-        // Dibujar (ajustamos para ver pestañas completas)
         const ctx = canvas.getContext("2d");
         ctx.translate(pad, pad);
 
-        // Región de la imagen a recortar
         const sx = Math.round((c * pw) / scale);
         const sy = Math.round((r * ph) / scale);
         const sw = Math.round(pw / scale);
@@ -1036,11 +1050,9 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
 
         drawPiece(canvas, img, sx, sy, sw, sh, p, 1);
 
-        // Posición correcta (tx, ty) en el tablero
         const tx = c * pw - pad;
         const ty = r * ph - pad;
 
-        // Posición inicial aleatoria alrededor (fuera del tablero) o sobre el tablero
         const margin = 24;
         const rx = Math.floor(Math.random() * Math.max(1, containerSize.w - cw - margin));
         const ry = Math.floor(Math.random() * Math.max(1, Math.max(H + margin, containerSize.h - ch - margin)));
@@ -1051,20 +1063,19 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
           canvas,
           w: cw, h: ch,
           tx, ty, // target
-          x: rx, y: ry, // current
+          x: rx, y: ry, // actual
           snapped: false,
           pad
         });
       }
     }
 
-    // zIndex: última pieza se dibuja arriba
     setPieces(created);
     setStarted(false);
     setSolved(false);
   }, [img, containerSize.w, containerSize.h, cols, rows, generateEdgeMap]);
 
-  // Iniciar timer si lo hay
+  // Timer global (si aplica)
   React.useEffect(() => {
     if (!started || solved) return;
     if (!tiempoGlobal) return;
@@ -1074,20 +1085,18 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
       const dt = t - t0;
       remaining -= dt;
       if (remaining <= 0) {
-        // tiempo agotado => finalizar
         setSolved(true);
-        onResult?.({ success: false, tiempoEmpleado: Number(tiempoGlobal), piezas: cols * rows });
+        onResult?.(false); // <- ADAPTADO: boolean para tu renderer nuevo
       } else {
         raf = requestAnimationFrame(tick(t));
       }
     };
     raf = requestAnimationFrame(tick(performance.now()));
     return () => cancelAnimationFrame(raf);
-  }, [started, solved, tiempoGlobal, cols, rows, onResult]);
+  }, [started, solved, tiempoGlobal, onResult]);
 
-  // Dibujo del tablero y piezas en DOM (canvas por pieza)
+  // Montar los canvas de piezas
   React.useEffect(() => {
-    // Insertar canvas de cada pieza en el DOM
     const host = containerRef.current?.querySelector(".rpz-pieces");
     if (!host) return;
     host.innerHTML = "";
@@ -1097,29 +1106,27 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
       el.style.position = "absolute";
       el.style.left = `${p.x}px`;
       el.style.top = `${p.y}px`;
-      el.style.cursor = "grab";
+      el.style.cursor = locked || p.snapped ? "default" : "grab";
       el.style.touchAction = "none";
       el.draggable = false;
       host.appendChild(el);
       els.push(el);
     }
     return () => {
-      for (const el of els) {
-        if (el.parentNode === host) host.removeChild(el);
-      }
+      for (const el of els) if (el.parentNode === host) host.removeChild(el);
     };
-  }, [pieces]);
+  }, [pieces, locked]);
 
-  // Eventos de arrastre (interactuamos sobre los canvas de piezas)
+  // Drag & drop (respeta "locked")
   React.useEffect(() => {
     const host = containerRef.current?.querySelector(".rpz-pieces");
     if (!host) return;
 
     const SNAP = Math.max(10, Math.floor(Math.min(boardSize.w, boardSize.h) * 0.02));
-
     const findPieceByCanvas = (target) => pieces.find(p => p.canvas === target);
 
     const onPointerDown = (e) => {
+      if (locked || solved) return;
       const target = e.target;
       if (!(target instanceof HTMLCanvasElement)) return;
       e.preventDefault();
@@ -1134,7 +1141,6 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
       const offsetX = px - piece.x;
       const offsetY = py - piece.y;
 
-      // Llevar la pieza al frente
       target.style.zIndex = String(100000 + Date.now() % 10000);
       target.style.cursor = "grabbing";
 
@@ -1154,7 +1160,6 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
       let nx = px - drag.offsetX;
       let ny = py - drag.offsetY;
 
-      // Limites suaves
       nx = clamp(nx, -piece.w, Math.max(boardSize.w, containerSize.w) - piece.w + piece.pad);
       ny = clamp(ny, -piece.h, Math.max(boardSize.h, containerSize.h) - piece.h + piece.pad);
 
@@ -1166,11 +1171,9 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
 
     const onPointerUp = () => {
       if (!drag) return;
-
       const piece = pieces.find(p => p.id === drag.id);
       if (!piece) { setDrag(null); return; }
 
-      // Snap si está cerca
       const centerX = piece.x + piece.w / 2;
       const centerY = piece.y + piece.h / 2;
       const targetX = piece.tx + piece.w / 2;
@@ -1190,29 +1193,27 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
 
       setDrag(null);
 
-      // ¿terminado?
       const allSnapped = pieces.every(p => p.snapped);
       if (allSnapped && !solved) {
         setSolved(true);
-        const total = cols * rows;
-        onResult?.({ success: true, piezas: total });
+        onResult?.(true); // <- ADAPTADO: boolean
       }
     };
 
-    // Soporte mouse + touch (unificamos a pointer* si quieres; aquí separados por simpleza)
+    // mouse
     host.addEventListener("mousedown", onPointerDown);
     window.addEventListener("mousemove", onPointerMove);
     window.addEventListener("mouseup", onPointerUp);
-
+    // touch
     host.addEventListener("touchstart", (e) => {
+      if (locked || solved) return;
       if (e.target instanceof HTMLCanvasElement) {
         const t = e.touches[0];
         if (!t) return;
-        const fake = { target: e.target, clientX: t.clientX, clientY: t.clientY, preventDefault(){} };
+        const fake = { target: e.target, clientX: t.clientX, clientY: t.clientY, preventDefault() { } };
         onPointerDown(fake);
       }
     }, { passive: false });
-
     window.addEventListener("touchmove", (e) => {
       if (!drag) return;
       const t = e.touches[0];
@@ -1220,26 +1221,22 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
       const fake = { clientX: t.clientX, clientY: t.clientY };
       onPointerMove(fake);
     }, { passive: false });
-
     window.addEventListener("touchend", onPointerUp, { passive: false });
 
     return () => {
       host.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("mousemove", onPointerMove);
       window.removeEventListener("mouseup", onPointerUp);
-      // touch
-      // Nota: removemos con onPointer* indirecto — si quisieras exactitud,
-      // define funciones nombradas para add/remove.
+      window.removeEventListener("touchmove", onPointerMove);
+      window.removeEventListener("touchend", onPointerUp);
     };
-  }, [pieces, drag, boardSize, containerSize, solved, cols, rows, onResult]);
+  }, [pieces, drag, boardSize, containerSize, solved, cols, rows, onResult, locked]);
 
   return (
     <div className="rpz-wrap">
-      {instrucciones && (
-        <div className="rpz-instrucciones">
-          {instrucciones}
-        </div>
-      )}
+      {instrucciones ? (
+        <div className="rpz-instrucciones">{instrucciones}</div>
+      ) : null}
       <div
         ref={containerRef}
         className="rpz-container"
@@ -1249,10 +1246,11 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
           minHeight: Math.max(420, boardSize.h + 120),
           borderRadius: 12,
           border: "1px solid #e5e7eb",
-          background: "linear-gradient(180deg, #f8fafc, #eef2f7)"
+          background: "linear-gradient(180deg, #f8fafc, #eef2f7)",
+          opacity: locked ? 0.6 : 1
         }}
       >
-        {/* Tablero base (solo marco) */}
+        {/* Tablero fantasma de referencia */}
         <div
           className="rpz-board"
           style={{
@@ -1268,7 +1266,7 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
             background: img ? `url("${imageUrl}") center/contain no-repeat` : "rgba(0,0,0,0.03)"
           }}
         />
-        {/* Piezas absolutas */}
+        {/* Piezas en posicionamiento absoluto */}
         <div className="rpz-pieces" style={{ position: "absolute", inset: 0 }} />
       </div>
       <style>{`
@@ -1284,84 +1282,54 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult }) 
 }
 
 
-/** ========== CRUCIGRAMA (con tablero, foco fluido y answers para onResult) ========== */
-function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult }) {
+/** ========== CRUCIGRAMA (tablero + foco, adaptado a locked) ========== */
+function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
   // --- Normalizadores ---
   const toLetters = (s = "") =>
-    String(s)
-      .toUpperCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^A-ZÑ]/g, "");
-
-  const canonical = (s = "") => toLetters(s).replace(/\s+/g, ""); // sin espacios
+    String(s).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-ZÑ]/g, "");
+  const canonical = (s = "") => toLetters(s).replace(/\s+/g, "");
 
   // --- Entradas (nuevo y legacy) ---
   const words = useMemo(() => {
-    // Nuevo
     if (Array.isArray(configuracion?.entradas) && configuracion.entradas.length) {
-      return configuracion.entradas
-        .map((e, i) => ({
-          id: e.id ?? i + 1,
-          clue: String(e.pista || "").trim(),
-          answerRaw: String(e.respuesta || "").trim(),
-          answer: canonical(e.respuesta || ""),
-        }))
-        .filter((w) => w.answer.length >= 2);
+      return configuracion.entradas.map((e, i) => ({
+        id: e.id ?? i + 1,
+        clue: String(e.pista || "").trim(),
+        answerRaw: String(e.respuesta || "").trim(),
+        answer: canonical(e.respuesta || "")
+      })).filter(w => w.answer.length >= 2);
     }
-    // Legacy
     if (Array.isArray(configuracion?.palabras) && configuracion.palabras.length) {
-      return configuracion.palabras
-        .map((p, i) => ({
-          id: p.id ?? i + 1,
-          clue: String(p.pista || p.concepto || p.clue || "").trim(),
-          answerRaw: String(p.respuesta || p.palabra || p.answer || "").trim(),
-          answer: canonical(p.respuesta || p.palabra || p.answer || ""),
-        }))
-        .filter((w) => w.answer.length >= 2);
+      return configuracion.palabras.map((p, i) => ({
+        id: p.id ?? i + 1,
+        clue: String(p.pista || p.concepto || p.clue || "").trim(),
+        answerRaw: String(p.respuesta || p.palabra || p.answer || "").trim(),
+        answer: canonical(p.respuesta || p.palabra || p.answer || "")
+      })).filter(w => w.answer.length >= 2);
     }
     return [];
   }, [configuracion]);
 
-  
-  // --- Generador de crucigrama (greedy con intersecciones) ---
+  // --- Generación greedy de crucigrama ---
   const buildCrossword = useCallback((inp) => {
     if (!inp.length) return { cells: new Map(), placed: [], minR: 0, maxR: -1, minC: 0, maxC: -1 };
 
     const pool = [...inp].sort((a, b) => b.answer.length - a.answer.length);
-
     const cells = new Map();
     const placed = [];
-
-    const key = (r, c) => `${r},${c}`;
-    const get = (r, c) => cells.get(key(r, c));
-    const set = (r, c, ch) => cells.set(key(r, c), ch);
-    const has = (r, c) => cells.has(key(r, c));
+    const K = (r, c) => `${r},${c}`;
+    const get = (r, c) => cells.get(K(r, c));
+    const set = (r, c, ch) => cells.set(K(r, c), ch);
+    const has = (r, c) => cells.has(K(r, c));
 
     const aroundFreeFor = (r, c, dir) => {
-      if (dir === "A") {
-        const up = get(r - 1, c),
-          dn = get(r + 1, c);
-        return up == null && dn == null;
-      } else {
-        const lf = get(r, c - 1),
-          rg = get(r, c + 1);
-        return lf == null && rg == null;
-      }
+      if (dir === "A") return get(r - 1, c) == null && get(r + 1, c) == null;
+      return get(r, c - 1) == null && get(r, c + 1) == null;
     };
-
     const endsFree = (r, c, dir, len) => {
-      if (dir === "A") {
-        const left = get(r, c - 1);
-        const right = get(r, c + len);
-        return left == null && right == null;
-      } else {
-        const up = get(r - 1, c);
-        const down = get(r + len, c);
-        return up == null && down == null;
-      }
+      if (dir === "A") return get(r, c - 1) == null && get(r, c + len) == null;
+      return get(r - 1, c) == null && get(r + len, c) == null;
     };
-
     const canPlace = (r0, c0, dir, text) => {
       const len = text.length;
       for (let i = 0; i < len; i++) {
@@ -1373,26 +1341,14 @@ function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
         if (!isOverlap && !aroundFreeFor(r, c, dir)) return null;
       }
       if (!endsFree(r0, c0, dir, len)) return null;
-
       const out = [];
-      for (let i = 0; i < len; i++) {
-        out.push({ r: dir === "A" ? r0 : r0 + i, c: dir === "A" ? c0 + i : c0, ch: text[i] });
-      }
+      for (let i = 0; i < len; i++) out.push({ r: dir === "A" ? r0 : r0 + i, c: dir === "A" ? c0 + i : c0, ch: text[i] });
       return out;
     };
 
-    // Primera palabra horizontal en 0,0
     const first = pool.shift();
     for (let i = 0; i < first.answer.length; i++) set(0, i, first.answer[i]);
-    placed.push({
-      id: first.id,
-      clue: first.clue,
-      answer: first.answer,
-      answerRaw: first.answerRaw,
-      dir: "A",
-      start: { r: 0, c: 0 },
-      cells: Array.from({ length: first.answer.length }, (_, i) => ({ r: 0, c: i })),
-    });
+    placed.push({ id: first.id, clue: first.clue, answer: first.answer, answerRaw: first.answerRaw, dir: "A", start: { r: 0, c: 0 }, cells: Array.from({ length: first.answer.length }, (_, i) => ({ r: 0, c: i })) });
 
     const allKeysByLetter = () => {
       const map = new Map();
@@ -1423,59 +1379,38 @@ function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
       }
       if (!best) {
         let baseR = 2;
-        outer: for (;; baseR += 2) {
+        for (; ; baseR += 2) {
           const path = canPlace(baseR, 0, "A", w.answer);
-          if (path) {
-            best = { score: 0, dir: "A", r0: baseR, c0: 0, path };
-            break outer;
-          }
+          if (path) { best = { score: 0, dir: "A", r0: baseR, c0: 0, path }; break; }
           if (baseR > 200) break;
         }
       }
       if (!best) return false;
       for (const p of best.path) set(p.r, p.c, p.ch);
-      placed.push({
-        id: w.id,
-        clue: w.clue,
-        answer: w.answer,
-        answerRaw: w.answerRaw,
-        dir: best.dir,
-        start: { r: best.r0, c: best.c0 },
-        cells: best.path.map(({ r, c }) => ({ r, c })),
-      });
+      placed.push({ id: w.id, clue: w.clue, answer: w.answer, answerRaw: w.answerRaw, dir: best.dir, start: { r: best.r0, c: best.c0 }, cells: best.path.map(({ r, c }) => ({ r, c })) });
       return true;
     };
 
     for (const w of pool) tryPlaceWord(w);
 
-    let minR = Infinity,
-      maxR = -Infinity,
-      minC = Infinity,
-      maxC = -Infinity;
+    let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
     for (const k of cells.keys()) {
       const [r, c] = k.split(",").map(Number);
-      minR = Math.min(minR, r);
-      maxR = Math.max(maxR, r);
-      minC = Math.min(minC, c);
-      maxC = Math.max(maxC, c);
+      minR = Math.min(minR, r); maxR = Math.max(maxR, r);
+      minC = Math.min(minC, c); maxC = Math.max(maxC, c);
     }
-    if (!isFinite(minR)) {
-      minR = 0;
-      maxR = -1;
-      minC = 0;
-      maxC = -1;
-    }
+    if (!isFinite(minR)) { minR = 0; maxR = -1; minC = 0; maxC = -1; }
 
     return { cells, placed, minR, maxR, minC, maxC };
   }, []);
 
   const { cells, placed, minR, maxR, minC, maxC } = useMemo(() => buildCrossword(words), [words, buildCrossword]);
-
   const rows = Math.max(0, maxR - minR + 1);
   const cols = Math.max(0, maxC - minC + 1);
 
   const K = (r, c) => `${r},${c}`;
   const has = (r, c) => cells.has(K(r, c));
+
   const numbers = new Map();
   let counter = 1;
   for (let r = minR; r <= maxR; r++) {
@@ -1487,74 +1422,34 @@ function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
     }
   }
 
-  // === Entradas del usuario por celda ===
+  // Entradas por celda
   const [inputs, setInputs] = useState(() => {
     const m = new Map();
-    for (let r = minR; r <= maxR; r++) {
-      for (let c = minC; c <= maxC; c++) {
-        if (has(r, c)) m.set(K(r, c), "");
-      }
-    }
+    for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) if (has(r, c)) m.set(K(r, c), "");
     return m;
   });
   useEffect(() => {
     const m = new Map();
-    for (let r = minR; r <= maxR; r++) {
-      for (let c = minC; c <= maxC; c++) {
-        if (has(r, c)) m.set(K(r, c), "");
-      }
-    }
+    for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) if (has(r, c)) m.set(K(r, c), "");
     setInputs(m);
-  }, [minR, maxR, minC, maxC]); // reset si cambia el layout
+  }, [minR, maxR, minC, maxC]); // reset si re-genera
 
-  // === Foco/cursor fluido ===
+  // Foco fluido
   const inputRefs = useRef(new Map());
-  const focusCell = (r, c) => {
-    const el = inputRefs.current.get(K(r, c));
-    if (el) {
-      el.focus();
-      el.select();
-    }
-  };
-
-  // Selección activa
   const [sel, setSel] = useState(null); // {r,c,dir:'A'|'D'}
-  useEffect(() => {
-    if (sel) focusCell(sel.r, sel.c);
-  }, [sel]); // <- foco siempre en la celda seleccionada
+  const focusCell = (r, c) => { const el = inputRefs.current.get(K(r, c)); if (el) { el.focus(); el.select(); } };
+  useEffect(() => { if (sel) focusCell(sel.r, sel.c); }, [sel]);
 
   const indexByCell = useMemo(() => {
     const m = new Map();
-    for (const w of placed) {
-      for (const cell of w.cells) {
-        const k = K(cell.r, cell.c);
-        const slot = m.get(k) || {};
-        if (w.dir === "A") slot.across = w;
-        else slot.down = w;
-        m.set(k, slot);
-      }
+    for (const w of placed) for (const cell of w.cells) {
+      const key = K(cell.r, cell.c);
+      const slot = m.get(key) || {};
+      if (w.dir === "A") slot.across = w; else slot.down = w;
+      m.set(key, slot);
     }
     return m;
   }, [placed]);
-
-  // Palabras resueltas y celdas resueltas
-const solvedWordIds = useMemo(() => {
-  const ok = new Set();
-  for (const w of placed) {
-    const typed = w.cells.map(({ r, c }) => (inputs.get(`${r},${c}`) || "").toUpperCase()).join("");
-    if (typed && typed.length === w.answer.length && typed === w.answer) ok.add(w.id);
-  }
-  return ok;
-}, [inputs, placed]);
-
-const solvedCells = useMemo(() => {
-  const s = new Set();
-  for (const w of placed) {
-    if (solvedWordIds.has(w.id)) w.cells.forEach(({ r, c }) => s.add(`${r},${c}`));
-  }
-  return s;
-}, [solvedWordIds, placed]);
-
 
   const selectDefault = (r, c) => {
     const slot = indexByCell.get(K(r, c)) || {};
@@ -1564,32 +1459,17 @@ const solvedCells = useMemo(() => {
   };
   const toggleDirAt = (r, c) => {
     const slot = indexByCell.get(K(r, c)) || {};
-    if (slot.across && slot.down) {
-      setSel((prev) => ({ r, c, dir: prev?.dir === "A" ? "D" : "A" }));
-    } else if (slot.across) setSel({ r, c, dir: "A" });
+    if (slot.across && slot.down) setSel(prev => ({ r, c, dir: prev?.dir === "A" ? "D" : "A" }));
+    else if (slot.across) setSel({ r, c, dir: "A" });
     else if (slot.down) setSel({ r, c, dir: "D" });
   };
-
   const wordPath = (r, c, dir) => {
-    let rr = r,
-      cc = c;
-    const stepR = dir === "A" ? 0 : -1;
-    const stepC = dir === "A" ? -1 : 0;
-    while (has(rr + stepR, cc + stepC)) {
-      rr += stepR;
-      cc += stepC;
-    }
-    const fwR = dir === "A" ? 0 : 1;
-    const fwC = dir === "A" ? 1 : 0;
-    const path = [];
-    while (has(rr, cc)) {
-      path.push({ r: rr, c: cc });
-      rr += fwR;
-      cc += fwC;
-    }
+    let rr = r, cc = c; const stepR = dir === "A" ? 0 : -1; const stepC = dir === "A" ? -1 : 0;
+    while (has(rr + stepR, cc + stepC)) { rr += stepR; cc += stepC; }
+    const fwR = dir === "A" ? 0 : 1; const fwC = dir === "A" ? 1 : 0;
+    const path = []; while (has(rr, cc)) { path.push({ r: rr, c: cc }); rr += fwR; cc += fwC; }
     return path;
   };
-
   const move = (r, c, dir, delta) => {
     const path = wordPath(r, c, dir);
     const idx = path.findIndex((p) => p.r === r && p.c === c);
@@ -1598,24 +1478,19 @@ const solvedCells = useMemo(() => {
   };
 
   const setChar = (r, c, ch) => {
+    if (locked) return;
     const val = toLetters(ch).slice(-1);
-    setInputs((prev) => {
-      const m = new Map(prev);
-      m.set(K(r, c), val || "");
-      return m;
-    });
+    setInputs(prev => { const m = new Map(prev); m.set(K(r, c), val || ""); return m; });
   };
 
-  // === Compleción y envío de answers al onResult ===
+  // Comprobación
   const allFilledCorrect = useMemo(() => {
     if (rows === 0 || cols === 0) return false;
-    for (let r = minR; r <= maxR; r++) {
-      for (let c = minC; c <= maxC; c++) {
-        if (!has(r, c)) continue;
-        const expected = cells.get(K(r, c));
-        const typed = (inputs.get(K(r, c)) || "").toUpperCase();
-        if (typed !== expected) return false;
-      }
+    for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) {
+      if (!has(r, c)) continue;
+      const expected = cells.get(K(r, c));
+      const typed = (inputs.get(K(r, c)) || "").toUpperCase();
+      if (typed !== expected) return false;
     }
     return true;
   }, [inputs, cells, minR, maxR, minC, maxC, rows, cols]);
@@ -1637,10 +1512,10 @@ const solvedCells = useMemo(() => {
         length: w.answer.length,
       };
     });
-    const correctCount = answers.filter((a) => a.correct).length;
+    const correctCount = answers.filter(a => a.correct).length;
     return {
       tipo: "crucigrama",
-      answers,                 // <-- evita "No hay respuestas válidas para enviar"
+      answers,
       correctCount,
       total: answers.length,
       time_spent_seconds: secondsSpent(),
@@ -1654,7 +1529,7 @@ const solvedCells = useMemo(() => {
     if (allFilledCorrect && finished == null) {
       const details = buildAnswerSummary(true);
       setFinished(true);
-      onResult(true, details);
+      onResult?.(true, details); // el renderer nuevo usará solo el boolean
     }
   }, [allFilledCorrect, finished, onResult]); // eslint-disable-line
 
@@ -1664,159 +1539,77 @@ const solvedCells = useMemo(() => {
     if (tiempoGlobal && timeLeft === 0 && finished == null) {
       const details = buildAnswerSummary(false);
       setFinished(false);
-      onResult(false, details);
+      onResult?.(false, details);
     }
   }, [tiempoGlobal, timeLeft, finished, onResult]); // eslint-disable-line
 
-  // === Estilos de celda y contenedor del tablero (separación visual) ===
-  const cellStyle = {
-    width: 36,
-    height: 36,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRight: "1px solid #e5e7eb",
-    borderBottom: "1px solid #e5e7eb",
-    position: "relative",
-  };
-  const inputStyle = {
-    width: "100%",
-    height: "100%",
-    border: "none",
-    textAlign: "center",
-    fontWeight: 700,
-    fontSize: 16,
-    outline: "none",
-    textTransform: "uppercase",
-    background: "transparent",
-    color: "#111827",
-    cursor: "text",
-  };
+  // Estilos
+  const cellStyle = { width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" };
+  const inputStyle = { width: "100%", height: "100%", border: "none", textAlign: "center", fontWeight: 700, fontSize: 16, outline: "none", textTransform: "uppercase", background: "transparent", color: "#111827" };
 
   return (
     <>
-      {instrucciones && <p style={{ color: "#374151" }}>{instrucciones}</p>}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8, flexWrap: "wrap" }}>
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8, flexWrap: "wrap", fontSize: ".85rem", color: "#374151" }}>
         <span>Palabras: {placed.length}</span>
         {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
 
       <div className="grid grid-cols-12 gap-4">
-        {/* === Tablero (con wrapper acolchado para no pegarse al panel) === */}
+        {/* Tablero */}
         <div className="col-span-12 lg:col-span-7" style={{ overflowX: "auto" }}>
-          <div
-            style={{
-              display: "inline-block",
-              padding: 12,
-              borderRadius: 12,
-              border: "1px solid #e5e7eb",
-              background: "#ffffff",
-              boxShadow: "0 1px 2px rgba(0,0,0,.04)",
-            }}
-          >
+          <div style={{ display: "inline-block", padding: 12, borderRadius: 12, border: "3px solid #067e08ff", background: "#cce2d9ff", boxShadow: "0 1px 2px rgba(0,0,0,.04)", opacity: locked ? .6 : 1 }}>
             {rows > 0 ? (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: `repeat(${cols}, 36px)`,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 8,
-                  overflow: "hidden",
-                  userSelect: "none",
-                }}
-              >
+              <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 36px)`, border: "3px solid #067e08ff", borderRadius: 8, overflow: "hidden", userSelect: "none" }}>
                 {Array.from({ length: rows * cols }, (_, i) => {
                   const r = minR + Math.floor(i / cols);
                   const c = minC + (i % cols);
                   const hasLetter = has(r, c);
-
-                  if (!hasLetter) {
-                    return (
-                      <div
-                        key={`${r},${c}`}
-                        style={{
-                          width: 36,
-                          height: 36,
-                          background: "transparent",
-                          border: "none",
-                          pointerEvents: "none",
-                        }}
-                      />
-                    );
-                  }
-
+                  if (!hasLetter) return <div key={`${r},${c}`} style={{ width: 36, height: 36, background: "transparent", border: "none", pointerEvents: "none" }} />;
 
                   const num = numbers.get(K(r, c));
                   const isSel = sel && sel.r === r && sel.c === c;
-                  const path = sel ? wordPath(sel.r, sel.c, sel.dir) : [];
+                  const path = sel ? ((d) => { let rr = sel.r, cc = sel.c, stepR = d === "A" ? 0 : -1, stepC = d === "A" ? -1 : 0; while (has(rr + stepR, cc + stepC)) { rr += stepR; cc += stepC; } const fwR = d === "A" ? 0 : 1, fwC = d === "A" ? 1 : 0; const arr = []; while (has(rr, cc)) { arr.push({ r: rr, c: cc }); rr += fwR; cc += fwC; } return arr; })(sel.dir) : [];
                   const inActiveWord = path.some((p) => p.r === r && p.c === c);
-                  const keyCell = `${r},${c}`;
-                  const isSolved = solvedCells.has(keyCell);
-                  const hasUp = has(r - 1, c);
-                  const hasLeft = has(r, c - 1);
-
-
+                  const keyCell = K(r, c);
+                  const expected = cells.get(keyCell);
+                  const given = (inputs.get(keyCell) || "").toUpperCase();
+                  const correct = given && given === expected;
 
                   return (
                     <div
                       key={`${r},${c}`}
                       style={{
                         ...cellStyle,
-                        background: inActiveWord ? "#e0f2fe" : "white",
+                        background: correct ? "#dcfce7" : inActiveWord ? "#e0f2fe" : "white",
                         outline: isSel ? "2px solid #0ea5e9" : "none",
                         outlineOffset: -2,
                         borderRight: "1px solid #e5e7eb",
-                        borderBottom: "1px solid #e5e7eb",
-                        borderTop: hasUp ? "none" : "1px solid #e5e7eb",
-                        borderLeft: hasLeft ? "none" : "1px solid #e5e7eb",
+                        borderBottom: "1px solid #e5e7eb"
                       }}
                       onClick={() => selectDefault(r, c)}
                     >
-                      {num ? (
-                        <div style={{ position: "absolute", top: 2, left: 4, fontSize: 10, color: "#6b7280" }}>{num}</div>
-                      ) : null}
+                      {num ? <div style={{ position: "absolute", top: 2, left: 4, fontSize: 10, color: "#6b7280" }}>{num}</div> : null}
                       <input
-                        ref={(el) => {
-                          if (el) inputRefs.current.set(K(r, c), el);
-                          else inputRefs.current.delete(K(r, c));
-                        }}
-                        value={inputs.get(K(r, c)) || ""}
-                        readOnly={isSolved}
-                        disabled={isSolved}
+                        ref={(el) => { if (el) inputRefs.current.set(K(r, c), el); else inputRefs.current.delete(K(r, c)); }}
+                        value={inputs.get(keyCell) || ""}
+                        readOnly={locked}
+                        disabled={locked}
                         onChange={(e) => setChar(r, c, e.target.value)}
                         onFocus={() => selectDefault(r, c)}
                         onKeyDown={(e) => {
+                          if (locked) return;
                           const here = sel && sel.r === r && sel.c === c ? sel : { r, c, dir: indexByCell.get(K(r, c))?.across ? "A" : "D" };
                           const dir = here.dir;
-
-                          if (/^[a-zA-ZñÑ]$/.test(e.key)) {
-                            setChar(r, c, e.key);
-                            setTimeout(() => move(r, c, dir, 1), 0);
-                          } else if (e.key === "Backspace") {
-                            if ((inputs.get(K(r, c)) || "") === "") {
-                              setTimeout(() => move(r, c, dir, -1), 0);
-                            } else {
-                              setChar(r, c, "");
-                            }
-                          } else if (e.key === " " || e.key === "Tab") {
-                            e.preventDefault();
-                            toggleDirAt(r, c);
-                          } else if (e.key === "ArrowRight") {
-                            e.preventDefault(); move(r, c, "A", 1);
-                          } else if (e.key === "ArrowLeft") {
-                            e.preventDefault(); move(r, c, "A", -1);
-                          } else if (e.key === "ArrowDown") {
-                            e.preventDefault(); move(r, c, "D", 1);
-                          } else if (e.key === "ArrowUp") {
-                            e.preventDefault(); move(r, c, "D", -1);
-                          }
+                          if (/^[a-zA-ZñÑ]$/.test(e.key)) { setChar(r, c, e.key); setTimeout(() => move(r, c, dir, 1), 0); }
+                          else if (e.key === "Backspace") { if ((inputs.get(keyCell) || "") === "") setTimeout(() => move(r, c, dir, -1), 0); else setChar(r, c, ""); }
+                          else if (e.key === " " || e.key === "Tab") { e.preventDefault(); toggleDirAt(r, c); }
+                          else if (e.key === "ArrowRight") { e.preventDefault(); move(r, c, "A", 1); }
+                          else if (e.key === "ArrowLeft") { e.preventDefault(); move(r, c, "A", -1); }
+                          else if (e.key === "ArrowDown") { e.preventDefault(); move(r, c, "D", 1); }
+                          else if (e.key === "ArrowUp") { e.preventDefault(); move(r, c, "D", -1); }
                         }}
-                        style={{
-                          ...inputStyle,
-                          color: isSolved ? "#065f46" : "#111827",
-                          fontWeight: isSolved ? 800 : 700,
-                          cursor: isSolved ? "default" : "text",
-                        }}
+                        style={inputStyle}
                         maxLength={1}
                       />
                     </div>
@@ -1829,69 +1622,42 @@ const solvedCells = useMemo(() => {
           </div>
         </div>
 
-        {/* === Pistas === */}
+        {/* Pistas */}
         <div className="col-span-12 lg:col-span-5">
           <h3 style={{ fontWeight: 700, marginBottom: 6 }}>Pistas</h3>
           <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
+            {/* Horizontales */}
             <div>
               <div style={{ fontWeight: 600, marginBottom: 6 }}>Horizontales</div>
               <ul style={{ display: "grid", gap: 6 }}>
-                {placed
-                  .filter((w) => w.dir === "A")
-                  .sort((a, b) => numbers.get(K(a.start.r, a.start.c)) - numbers.get(K(b.start.r, b.start.c)))
-                  .map((w) => (
-                    <li key={`A-${numbers.get(K(w.start.r, w.start.c))}`} style={{ fontSize: 14, color: "#111827" }}>
-                      <span style={{ fontWeight: 700, marginRight: 6 }}>{numbers.get(K(w.start.r, w.start.c))}.</span>
-                      <button
-                        type="button"
-                        onClick={() => setSel({ r: w.start.r, c: w.start.c, dir: "A" })}
-                        style={{ border: "none", background: "transparent", textAlign: "left", cursor: "pointer", padding: 0 }}
-                        title={`Longitud: ${w.answer.length}`}
-                      >
-                        {w.clue || "(sin pista)"} <span style={{ color: "#6b7280" }}>({w.answer.length})</span>
-                      </button>
-                    </li>
-                  ))}
+                {placed.filter(w => w.dir === "A").map((w) => {
+                  const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
+                  return <li key={w.id}><b>{number}.</b> {w.clue}</li>;
+                })}
               </ul>
             </div>
+            {/* Verticales */}
             <div>
               <div style={{ fontWeight: 600, marginBottom: 6 }}>Verticales</div>
               <ul style={{ display: "grid", gap: 6 }}>
-                {placed
-                  .filter((w) => w.dir === "D")
-                  .sort((a, b) => numbers.get(K(a.start.r, a.start.c)) - numbers.get(K(b.start.r, b.start.c)))
-                  .map((w) => (
-                    <li key={`D-${numbers.get(K(w.start.r, w.start.c))}`} style={{ fontSize: 14, color: "#111827" }}>
-                      <span style={{ fontWeight: 700, marginRight: 6 }}>{numbers.get(K(w.start.r, w.start.c))}.</span>
-                      <button
-                        type="button"
-                        onClick={() => setSel({ r: w.start.r, c: w.start.c, dir: "D" })}
-                        style={{ border: "none", background: "transparent", textAlign: "left", cursor: "pointer", padding: 0 }}
-                        title={`Longitud: ${w.answer.length}`}
-                      >
-                        {w.clue || "(sin pista)"} <span style={{ color: "#6b7280" }}>({w.answer.length})</span>
-                      </button>
-                    </li>
-                  ))}
+                {placed.filter(w => w.dir === "D").map((w) => {
+                  const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
+                  return <li key={w.id}><b>{number}.</b> {w.clue}</li>;
+                })}
               </ul>
             </div>
           </div>
         </div>
       </div>
-
-      {/* Controles inferiores (opcional) */}
-
-      <Info ok={finished} />
     </>
   );
 }
 
 
-
-
-/** ========== SOPA DE LETRAS (PREGUNTAS → RESPUESTAS EN TABLERO) ========== */
-function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }) {
-  // Normalizadores
+/* ============================================================
+   SOPA DE LETRAS
+   ============================================================ */
+function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
   const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZÑ";
   const normClean = (s = "") => String(s).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-ZÑ]/g, "");
 
@@ -2070,9 +1836,9 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
 
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight:1.4, marginBottom:12 }}>{instrucciones}</p> : null}
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
 
-      <div style={{ fontSize: ".8rem", lineHeight:1.3, color: "#374151", fontWeight:500, marginBottom:12, display: "flex", flexWrap: "wrap", gap: 12 }}>
+      <div style={{ fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500, marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 12 }}>
         <span>Resueltas: {foundFlags.filter(Boolean).length}/{rawItems.length}</span>
         {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
@@ -2111,7 +1877,7 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
                       fontWeight: 700, letterSpacing: 1, cursor: locked ? "not-allowed" : "pointer",
                       borderRight: "1px solid #e5e7eb", borderBottom: "1px solid #e5e7eb",
                       background: selected ? "#bfdbfe" : isPermanent ? "#bbf7d0" : "#fff",
-                      color: "#111827", fontSize: ".9rem", lineHeight:1.2, boxSizing: "border-box",
+                      color: "#111827", fontSize: ".9rem", lineHeight: 1.2, boxSizing: "border-box",
                       opacity: locked ? .6 : 1
                     }}
                     title={`${r + 1}, ${c + 1}`}
@@ -2125,7 +1891,7 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult }
         </div>
 
         <div className="sopa-right" style={{ width: "100%" }}>
-          <h3 style={{ fontWeight: 600, marginBottom: 8, color: "#0f172a", fontSize: ".9rem", lineHeight:1.4 }}>Preguntas</h3>
+          <h3 style={{ fontWeight: 600, marginBottom: 8, color: "#0f172a", fontSize: ".9rem", lineHeight: 1.4 }}>Preguntas</h3>
           {rawItems.map((it, i) => {
             const ok = !!foundFlags[i];
             return (
