@@ -185,21 +185,21 @@ function useCountdown(seconds, active) {
 function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
   if (!open) return null;
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"16px" }}>
-      <div style={{ background:"white", borderRadius:16, padding:24, width:"min(480px,100%)", boxShadow:"0 20px 50px rgba(0,0,0,0.3)", textAlign:"center", maxWidth:"480px" }}>
-        <div style={{ fontSize:44, marginBottom:16 }}>⚠️</div>
-        <div style={{ fontSize:"1rem", fontWeight:700, marginBottom:8, color:"#dc2626", textAlign:"center" }}>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
+      <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(480px,100%)", boxShadow: "0 20px 50px rgba(0,0,0,0.3)", textAlign: "center", maxWidth: "480px" }}>
+        <div style={{ fontSize: 44, marginBottom: 16 }}>⚠️</div>
+        <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 8, color: "#dc2626", textAlign: "center" }}>
           ¿Saltar juego bloqueado?
         </div>
-        <p style={{ fontSize:".9rem", lineHeight:1.5, color:"#4b5563", textAlign:"center", marginBottom:20 }}>
+        <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 20 }}>
           Si saltas este juego mientras está bloqueado, <b>todas las preguntas de la tarea quedarán bloqueadas</b> hasta que uses un comodín.
         </p>
-        <div style={{ background:"#dbeafe", padding:"12px", borderRadius:8, marginBottom:20, border:"1px solid #3b82f6", fontSize:13, lineHeight:1.5, color:"#1e40af", fontWeight:500, textAlign:"left" }}>
+        <div style={{ background: "#dbeafe", padding: "12px", borderRadius: 8, marginBottom: 20, border: "1px solid #3b82f6", fontSize: 13, lineHeight: 1.5, color: "#1e40af", fontWeight: 500, textAlign: "left" }}>
           💡 <b>Recomendación:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear sin afectar las demás actividades.
         </div>
-        <div style={{ display:"flex", flexWrap:"wrap", gap:12, justifyContent:"center" }}>
-          <button onClick={onClose} style={{ ...BTN_GHOST, padding:"10px 20px" }}>Cancelar</button>
-          <button onClick={onConfirm} style={{ padding:"10px 20px", borderRadius:10, background:"#dc2626", color:"#fff", fontWeight:600, border:"0", cursor:"pointer", fontSize:14, lineHeight:1.2 }}>Saltar y bloquear todo</button>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
+          <button onClick={onClose} style={{ ...BTN_GHOST, padding: "10px 20px" }}>Cancelar</button>
+          <button onClick={onConfirm} style={{ padding: "10px 20px", borderRadius: 10, background: "#dc2626", color: "#fff", fontWeight: 600, border: "0", cursor: "pointer", fontSize: 14, lineHeight: 1.2 }}>Saltar y bloquear todo</button>
         </div>
       </div>
     </div>
@@ -208,17 +208,17 @@ function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
 function NoComodinesModal({ open, onClose }) {
   if (!open) return null;
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"16px" }}>
-      <div style={{ background:"white", borderRadius:16, padding:24, width:"min(420px,100%)", boxShadow:"0 12px 36px rgba(0,0,0,0.2)", textAlign:"center", maxWidth:"420px" }}>
-        <div style={{ fontSize:"1rem", fontWeight:700, marginBottom:12, color:"#dc2626", textAlign:"center" }}>⚠️ Comodines agotados</div>
-        <p style={{ fontSize:".9rem", lineHeight:1.5, color:"#4b5563", textAlign:"center", marginBottom:16 }}>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
+      <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(420px,100%)", boxShadow: "0 12px 36px rgba(0,0,0,0.2)", textAlign: "center", maxWidth: "420px" }}>
+        <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 12, color: "#dc2626", textAlign: "center" }}>⚠️ Comodines agotados</div>
+        <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 16 }}>
           Has consumido tus 3 comodines para esta tarea. <b>Pista</b> y <b>Reintentar</b> quedan bloqueados.
         </p>
-        <div style={{ background:"#fef3c7", padding:"12px", borderRadius:8, marginBottom:16, border:"1px solid #f59e0b", color:"#92400e", fontSize:14, fontWeight:500, display:"flex", alignItems:"center", gap:8, justifyContent:"center" }}>
+        <div style={{ background: "#fef3c7", padding: "12px", borderRadius: 8, marginBottom: 16, border: "1px solid #f59e0b", color: "#92400e", fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}>
           <Coins size={18} />
           <span>Sin posibilidad de ganar UTM Coins</span>
         </div>
-        <button onClick={onClose} style={{ ...BTN_GHOST, background:"#111827", color:"#fff", border:"1px solid #111827", fontWeight:600 }}>Continuar</button>
+        <button onClick={onClose} style={{ ...BTN_GHOST, background: "#111827", color: "#fff", border: "1px solid #111827", fontWeight: 600 }}>Continuar</button>
       </div>
     </div>
   );
@@ -226,17 +226,17 @@ function NoComodinesModal({ open, onClose }) {
 function SinGananciasModal({ open, onClose }) {
   if (!open) return null;
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"16px" }}>
-      <div style={{ background:"white", borderRadius:16, padding:24, width:"min(480px,100%)", boxShadow:"0 20px 50px rgba(0,0,0,0.3)", textAlign:"center", maxWidth:"480px" }}>
-        <div style={{ fontSize:48, marginBottom:16 }}>🪙</div>
-        <div style={{ fontSize:"1rem", fontWeight:700, marginBottom:8, color:"#dc2626", textAlign:"center" }}>Sin UTM Coins para esta tarea</div>
-        <p style={{ fontSize:".9rem", lineHeight:1.5, color:"#4b5563", textAlign:"center", marginBottom:20 }}>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
+      <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(480px,100%)", boxShadow: "0 20px 50px rgba(0,0,0,0.3)", textAlign: "center", maxWidth: "480px" }}>
+        <div style={{ fontSize: 48, marginBottom: 16 }}>🪙</div>
+        <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 8, color: "#dc2626", textAlign: "center" }}>Sin UTM Coins para esta tarea</div>
+        <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 20 }}>
           Has agotado tus 3 comodines. Puedes continuar, pero <b>no ganarás UTM Coins</b> por las respuestas correctas.
         </p>
-        <div style={{ background:"#fef3c7", padding:"16px", borderRadius:12, marginBottom:24, border:"1px solid #f59e0b", color:"#92400e", fontSize:14, textAlign:"left", lineHeight:1.5 }}>
+        <div style={{ background: "#fef3c7", padding: "16px", borderRadius: 12, marginBottom: 24, border: "1px solid #f59e0b", color: "#92400e", fontSize: 14, textAlign: "left", lineHeight: 1.5 }}>
           💡 <b>Consejo:</b> En tu próxima tarea tendrás 3 comodines nuevos.
         </div>
-        <button onClick={onClose} style={{ padding:"12px 24px", borderRadius:12, background:"#dc2626", color:"#fff", cursor:"pointer", fontSize:16, fontWeight:600, border:"0", lineHeight:1.2 }}>
+        <button onClick={onClose} style={{ padding: "12px 24px", borderRadius: 12, background: "#dc2626", color: "#fff", cursor: "pointer", fontSize: 16, fontWeight: 600, border: "0", lineHeight: 1.2 }}>
           Entendido, continuar
         </button>
       </div>
@@ -327,7 +327,7 @@ function Panel({ title, subtitle, right, sinGanancias, children }) {
    RENDERER PRINCIPAL (con comodines de backend)
    ============================================================ */
 export default function JuegoRenderer({ game, onResult, onSkip }) {
-  const { getComodinesState, useComodin: callComodin } = useFuncion();
+  const { getComodinesState, useComodin: callComodin, utmCoins } = useFuncion();
 
   const tipo = game?.tipo_juego || "memorama";
   const instrucciones = game?.instrucciones || game?.descripcion;
@@ -407,7 +407,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
     load();
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tareaIdNum]);
+  }, [tareaIdNum, getComodinesState, utmCoins]);
 
   const sinComodines = comodines <= 0;
 
@@ -513,7 +513,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <Memorama key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -539,7 +539,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <Trivia key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -565,7 +565,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <Ahorcado key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -591,7 +591,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <Rompecabezas key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -617,7 +617,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <CrucigramaLite key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -643,7 +643,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         )}
 
         <SopaLetrasGrid key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -658,7 +658,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         <button onClick={() => handleChildResult(true)} style={BTN_PRIMARY}>Marcar Correcto</button>
         <button onClick={() => handleChildResult(false)} style={BTN_DANGER}>Marcar Incorrecto</button>
       </div>
-      <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar}/>
+      <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
       <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
       <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
     </Panel>
@@ -680,7 +680,7 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked
       cards.push({ id: `${pid}-q`, pairId: pid, text: p.pregunta, kind: "Q" });
       cards.push({ id: `${pid}-r`, pairId: pid, text: p.respuesta, kind: "R" });
     });
-    for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+    for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[cards[i], cards[j]] = [cards[j], cards[i]]; }
     return cards;
   }, []);
 
@@ -780,7 +780,7 @@ function Trivia({ configuracion, tiempoGlobal, instrucciones, onResult, locked }
 
   const order = useMemo(() => {
     const arr = preguntas.map((_, i) => i);
-    if (aleatorio) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } }
+    if (aleatorio) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[arr[i], arr[j]] = [arr[j], arr[i]]; } }
     return arr;
   }, [preguntas, aleatorio]);
 
@@ -811,8 +811,8 @@ function Trivia({ configuracion, tiempoGlobal, instrucciones, onResult, locked }
 
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight:1.4, marginBottom:12 }}>{instrucciones}</p> : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight:1.3, color: "#374151", fontWeight:500 }}>
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500 }}>
         <span>Pregunta {Math.min(idx + 1, preguntas.length)}/{preguntas.length}</span>
         {tpp ? <span>⏱️ P: {timeLeftQ}s</span> : null}
         {tiempoGlobal ? <span>⏱️ Juego: {timeLeftGlobal}s</span> : null}
@@ -820,7 +820,7 @@ function Trivia({ configuracion, tiempoGlobal, instrucciones, onResult, locked }
 
       {current ? (
         <div>
-          <div style={{ marginBottom: 8, fontWeight: 600, color: "#0f172a", fontSize: ".9rem", lineHeight:1.4 }}>{current.pregunta}</div>
+          <div style={{ marginBottom: 8, fontWeight: 600, color: "#0f172a", fontSize: ".9rem", lineHeight: 1.4 }}>{current.pregunta}</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {current.opciones?.map((op, i) => (
               <button
@@ -829,7 +829,7 @@ function Trivia({ configuracion, tiempoGlobal, instrucciones, onResult, locked }
                 disabled={finished != null || locked}
                 style={{
                   textAlign: "left", padding: "10px 12px", borderRadius: 10, border: "1px solid #e5e7eb", background: "#fff",
-                  cursor: finished != null || locked ? "not-allowed" : "pointer", fontSize: ".9rem", lineHeight:1.4, fontWeight:500, color:"#1f2937",
+                  cursor: finished != null || locked ? "not-allowed" : "pointer", fontSize: ".9rem", lineHeight: 1.4, fontWeight: 500, color: "#1f2937",
                   boxShadow: "0 1px 2px rgba(0,0,0,.04) inset", opacity: locked ? .6 : 1
                 }}
               >
@@ -899,15 +899,15 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
 
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight:1.4, marginBottom:12 }}>{instrucciones}</p> : null}
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight:1.3, color: "#374151", fontWeight:500 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500 }}>
         <span>Errores: {fails}/{intentosMax}</span>
         {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
 
       {current.pista ? (
-        <div style={{ fontStyle: "italic", color: "#6b7280", fontSize: ".8rem", lineHeight:1.4, marginBottom: 12 }}>
+        <div style={{ fontStyle: "italic", color: "#6b7280", fontSize: ".8rem", lineHeight: 1.4, marginBottom: 12 }}>
           Pista: {current.pista}
         </div>
       ) : null}
@@ -926,7 +926,7 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
               padding: "8px 10px", borderRadius: 8, border: "1px solid #e5e7eb",
               background: guessed.has(normalize(l)) ? "#f3f4f6" : "#fff",
               cursor: finished != null || locked ? "not-allowed" : "pointer",
-              minWidth: 36, color: "#1f2937", fontWeight: 600, fontSize: ".9rem", lineHeight:1.2,
+              minWidth: 36, color: "#1f2937", fontWeight: 600, fontSize: ".9rem", lineHeight: 1.2,
               boxShadow: "0 1px 2px rgba(0,0,0,.04) inset", opacity: locked ? .6 : 1
             }}
           >
@@ -959,7 +959,7 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult, lo
 
   const mixTiles = useCallback(() => {
     const arr = Array.from({ length: valid * valid }, (_, i) => i);
-    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[arr[i], arr[j]] = [arr[j], arr[i]]; }
     return arr;
   }, [valid]);
 
@@ -1006,8 +1006,8 @@ function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult, lo
 
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight:1.4, marginBottom:12 }}>{instrucciones}</p> : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight:1.3, color: "#374151", fontWeight:500 }}>
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500 }}>
         <ImageIcon size={16} />
         <span>{valid}×{valid}</span>
         {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
@@ -1084,16 +1084,16 @@ function CrucigramaLite({ configuracion, tiempoGlobal, instrucciones, onResult, 
 
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight:1.4, marginBottom:12 }}>{instrucciones}</p> : null}
-      {tiempoGlobal ? <div style={{ fontSize: ".8rem", lineHeight:1.3, color: "#374151", fontWeight:500, marginBottom:12, display: "flex", flexWrap: "wrap", gap: 12 }}>
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
+      {tiempoGlobal ? <div style={{ fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500, marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 12 }}>
         <span>⏱️ {timeLeft}s</span>
       </div> : null}
 
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {palabras.map((p, i) => (
           <div key={p.id ?? i} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 12, background: "#f8fafc", opacity: locked ? .6 : 1 }}>
-            <div style={{ fontWeight: 600, marginBottom: 4, color: "#111827", fontSize: ".85rem", lineHeight:1.4 }}>Pista #{i + 1}</div>
-            <div style={{ color: "#6b7280", marginBottom: 8, fontSize: ".8rem", lineHeight:1.4 }}>{p.pista || "(sin pista)"}</div>
+            <div style={{ fontWeight: 600, marginBottom: 4, color: "#111827", fontSize: ".85rem", lineHeight: 1.4 }}>Pista #{i + 1}</div>
+            <div style={{ color: "#6b7280", marginBottom: 8, fontSize: ".8rem", lineHeight: 1.4 }}>{p.pista || "(sin pista)"}</div>
             <input
               type="text"
               value={answers[i]}
@@ -1102,7 +1102,7 @@ function CrucigramaLite({ configuracion, tiempoGlobal, instrucciones, onResult, 
               disabled={locked}
               style={{
                 width: "100%", padding: 10, borderRadius: 10, border: "1px solid #e5e7eb", background: "#fff",
-                fontSize: ".9rem", lineHeight:1.4, color: "#1f2937", boxShadow:"0 1px 2px rgba(0,0,0,.04) inset", outline: "none"
+                fontSize: ".9rem", lineHeight: 1.4, color: "#1f2937", boxShadow: "0 1px 2px rgba(0,0,0,.04) inset", outline: "none"
               }}
             />
           </div>
@@ -1318,9 +1318,9 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
 
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight:1.4, marginBottom:12 }}>{instrucciones}</p> : null}
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
 
-      <div style={{ fontSize: ".8rem", lineHeight:1.3, color: "#374151", fontWeight:500, marginBottom:12, display: "flex", flexWrap: "wrap", gap: 12 }}>
+      <div style={{ fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500, marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 12 }}>
         <span>Resueltas: {foundFlags.filter(Boolean).length}/{rawItems.length}</span>
         {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
@@ -1359,7 +1359,7 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
                       fontWeight: 700, letterSpacing: 1, cursor: locked ? "not-allowed" : "pointer",
                       borderRight: "1px solid #e5e7eb", borderBottom: "1px solid #e5e7eb",
                       background: selected ? "#bfdbfe" : isPermanent ? "#bbf7d0" : "#fff",
-                      color: "#111827", fontSize: ".9rem", lineHeight:1.2, boxSizing: "border-box",
+                      color: "#111827", fontSize: ".9rem", lineHeight: 1.2, boxSizing: "border-box",
                       opacity: locked ? .6 : 1
                     }}
                     title={`${r + 1}, ${c + 1}`}
@@ -1373,7 +1373,7 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
         </div>
 
         <div className="sopa-right" style={{ width: "100%" }}>
-          <h3 style={{ fontWeight: 600, marginBottom: 8, color: "#0f172a", fontSize: ".9rem", lineHeight:1.4 }}>Preguntas</h3>
+          <h3 style={{ fontWeight: 600, marginBottom: 8, color: "#0f172a", fontSize: ".9rem", lineHeight: 1.4 }}>Preguntas</h3>
           {rawItems.map((it, i) => {
             const ok = !!foundFlags[i];
             return (

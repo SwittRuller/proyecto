@@ -497,7 +497,7 @@ function calcularPuntaje(intentosEfectivos, pistas, puntosBase) {
   return Math.round((puntosBase * factor) * 100) / 100;
 }
 function getQuestionMedia(q) { return q?.media || q?.opciones?.media || null; }
-function chip() { return { background: "#f8fafc", padding: "6px 10px", borderRadius: 10, fontSize: 13, border:"1px solid #e5e7eb", fontWeight:600, color:"#0f172a" }; }
+function chip() { return { background: "#f8fafc", padding: "6px 10px", borderRadius: 10, fontSize: 13, border: "1px solid #e5e7eb", fontWeight: 600, color: "#0f172a" }; }
 function btn(bg = "#fff", color = "#0f172a") {
   return {
     display: "inline-flex",
@@ -561,46 +561,46 @@ function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
   if (!open) return null;
   return (
     <div style={{
-      position:"fixed", inset:0, background:"rgba(0,0,0,0.4)",
-      display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"16px"
+      position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)",
+      display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px"
     }}>
       <div style={{
-        background:"white", borderRadius:16, padding:24,
-        width:"min(480px,100%)",
-        boxShadow:"0 20px 50px rgba(0,0,0,0.3)", textAlign:"center",
-        maxWidth:"480px"
+        background: "white", borderRadius: 16, padding: 24,
+        width: "min(480px,100%)",
+        boxShadow: "0 20px 50px rgba(0,0,0,0.3)", textAlign: "center",
+        maxWidth: "480px"
       }}>
-        <div style={{ fontSize:44, marginBottom:16 }}>⚠️</div>
+        <div style={{ fontSize: 44, marginBottom: 16 }}>⚠️</div>
         <div className="comodin-modal-title">
           ¿Saltar pregunta bloqueada?
         </div>
-        <p className="comodin-modal-desc" style={{ marginBottom:20 }}>
+        <p className="comodin-modal-desc" style={{ marginBottom: 20 }}>
           Si saltas esta pregunta mientras está bloqueada,
           <b> todas las preguntas de la tarea quedarán bloqueadas </b>
           hasta que uses un comodín.
         </p>
         <div style={{
-          background:"#dbeafe",
-          padding:"12px",
-          borderRadius:8,
-          marginBottom:20,
-          border:"1px solid #3b82f6",
-          fontSize:13,
-          lineHeight:1.5,
-          color:"#1e40af",
-          fontWeight:500,
-          textAlign:"left"
+          background: "#dbeafe",
+          padding: "12px",
+          borderRadius: 8,
+          marginBottom: 20,
+          border: "1px solid #3b82f6",
+          fontSize: 13,
+          lineHeight: 1.5,
+          color: "#1e40af",
+          fontWeight: 500,
+          textAlign: "left"
         }}>
           💡 <b>Recomendación:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear
           esta pregunta sin afectar las demás.
         </div>
 
-        <div style={{ display:"flex", flexWrap:"wrap", gap:12, justifyContent:"center" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
           <button
             onClick={onClose}
             style={{
-              ...btn("#fff","#374151"),
-              padding:"10px 20px",
+              ...btn("#fff", "#374151"),
+              padding: "10px 20px",
             }}
           >
             Cancelar
@@ -608,15 +608,15 @@ function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
           <button
             onClick={onConfirm}
             style={{
-              padding:"10px 20px",
-              borderRadius:10,
-              background:"#dc2626",
-              color:"#fff",
-              fontWeight:600,
-              border:"0",
-              cursor:"pointer",
-              fontSize:14,
-              lineHeight:1.2
+              padding: "10px 20px",
+              borderRadius: 10,
+              background: "#dc2626",
+              color: "#fff",
+              fontWeight: 600,
+              border: "0",
+              cursor: "pointer",
+              fontSize: 14,
+              lineHeight: 1.2
             }}
           >
             Saltar y bloquear todo
@@ -631,36 +631,36 @@ function NoComodinesModal({ open, onClose }) {
   if (!open) return null;
   return (
     <div style={{
-      position:"fixed", inset:0, background:"rgba(0,0,0,0.35)",
-      display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"16px"
+      position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)",
+      display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px"
     }}>
       <div style={{
-        background:"white", borderRadius:16, padding:24,
-        width:"min(420px,100%)",
-        boxShadow:"0 12px 36px rgba(0,0,0,0.2)", textAlign:"center",
-        maxWidth:"420px"
+        background: "white", borderRadius: 16, padding: 24,
+        width: "min(420px,100%)",
+        boxShadow: "0 12px 36px rgba(0,0,0,0.2)", textAlign: "center",
+        maxWidth: "420px"
       }}>
-        <div className="comodin-modal-title" style={{ color:"#dc2626", marginBottom:12 }}>
+        <div className="comodin-modal-title" style={{ color: "#dc2626", marginBottom: 12 }}>
           ⚠️ Comodines agotados
         </div>
-        <p className="comodin-modal-desc" style={{ marginBottom:16 }}>
+        <p className="comodin-modal-desc" style={{ marginBottom: 16 }}>
           Has consumido tus 3 comodines para esta tarea.
           <b> Pista </b> y <b> Reintentar </b> quedan bloqueados.
         </p>
 
         <div style={{
-          background:"#fef3c7",
-          padding:"12px",
-          borderRadius:8,
-          marginBottom:16,
-          border:"1px solid #f59e0b",
-          color:"#92400e",
-          fontSize:14,
-          fontWeight:500,
-          display:"flex",
-          alignItems:"center",
-          gap:8,
-          justifyContent:"center"
+          background: "#fef3c7",
+          padding: "12px",
+          borderRadius: 8,
+          marginBottom: 16,
+          border: "1px solid #f59e0b",
+          color: "#92400e",
+          fontSize: 14,
+          fontWeight: 500,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          justifyContent: "center"
         }}>
           <Coins size={18} />
           <span>Sin posibilidad de ganar UTM Coins</span>
@@ -669,10 +669,10 @@ function NoComodinesModal({ open, onClose }) {
         <button
           onClick={onClose}
           style={{
-            ...btn("#111827","#fff"),
-            background:"#111827",
-            border:"1px solid #111827",
-            fontWeight:600
+            ...btn("#111827", "#fff"),
+            background: "#111827",
+            border: "1px solid #111827",
+            fontWeight: 600
           }}
         >
           Continuar tarea
@@ -686,50 +686,50 @@ function SinGananciasModal({ open, onClose }) {
   if (!open) return null;
   return (
     <div style={{
-      position:"fixed", inset:0, background:"rgba(0,0,0,0.4)",
-      display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"16px"
+      position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)",
+      display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px"
     }}>
       <div style={{
-        background:"white", borderRadius:16, padding:24,
-        width:"min(480px,100%)",
-        boxShadow:"0 20px 50px rgba(0,0,0,0.3)",
-        textAlign:"center",
-        maxWidth:"480px"
+        background: "white", borderRadius: 16, padding: 24,
+        width: "min(480px,100%)",
+        boxShadow: "0 20px 50px rgba(0,0,0,0.3)",
+        textAlign: "center",
+        maxWidth: "480px"
       }}>
-        <div style={{ fontSize:48, marginBottom:16 }}>🪙</div>
-        <div className="comodin-modal-title" style={{ color:"#dc2626" }}>
+        <div style={{ fontSize: 48, marginBottom: 16 }}>🪙</div>
+        <div className="comodin-modal-title" style={{ color: "#dc2626" }}>
           Sin UTM Coins para esta tarea
         </div>
-        <p className="comodin-modal-desc" style={{ marginBottom:20 }}>
+        <p className="comodin-modal-desc" style={{ marginBottom: 20 }}>
           Has agotado tus 3 comodines.
           Puedes continuar completando la tarea normalmente,
           pero <b>no ganarás UTM Coins</b> por las respuestas correctas.
         </p>
         <div style={{
-          background:"#fef3c7",
-          padding:"16px",
-          borderRadius:12,
-          marginBottom:24,
-          border:"1px solid #f59e0b",
-          color:"#92400e",
-          fontSize:14,
-          textAlign:"left",
-          lineHeight:1.5
+          background: "#fef3c7",
+          padding: "16px",
+          borderRadius: 12,
+          marginBottom: 24,
+          border: "1px solid #f59e0b",
+          color: "#92400e",
+          fontSize: 14,
+          textAlign: "left",
+          lineHeight: 1.5
         }}>
           💡 <b>Consejo:</b> En tu próxima tarea tendrás 3 comodines nuevos.
         </div>
         <button
           onClick={onClose}
           style={{
-            padding:"12px 24px",
-            borderRadius:12,
-            background:"#dc2626",
-            color:"#fff",
-            cursor:"pointer",
-            fontSize:16,
-            fontWeight:600,
-            border:"0",
-            lineHeight:1.2
+            padding: "12px 24px",
+            borderRadius: 12,
+            background: "#dc2626",
+            color: "#fff",
+            cursor: "pointer",
+            fontSize: 16,
+            fontWeight: 600,
+            border: "0",
+            lineHeight: 1.2
           }}
         >
           Entendido, continuar
@@ -751,8 +751,8 @@ function CabeceraControles({ comodines, onPista, onReintentar, onSaltar, busy })
             (sinComodines
               ? "danger"
               : comodines === 1
-              ? "warn"
-              : "")
+                ? "warn"
+                : "")
           }
         >
           Comodines: <b>{comodines}</b>
@@ -791,7 +791,7 @@ function CabeceraControles({ comodines, onPista, onReintentar, onSaltar, busy })
 /* ========================= PRINCIPAL ========================= */
 export default function PreguntaRenderer({ question, onResult, onSkip }) {
   const { toAbsoluteUrl } = useCourseStructure();
-  const { getComodinesState, useComodin: callComodin } = useFuncion();
+  const { getComodinesState, useComodin: callComodin, utmCoins } = useFuncion();
 
   const tipo = question?.tipo_pregunta || "respuesta_corta";
   const titulo = question?.pregunta || question?.nombre || "Pregunta";
@@ -819,11 +819,11 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
   const tareaIdNum = useMemo(() => {
     const n = Number(
       question?.parent_id ??
-        question?.tarea_id ??
-        question?.estructura_id ??
-        question?.componente_id ??   // <---- agregado
-        question?.grupo_id ??
-        question?.curso_id
+      question?.tarea_id ??
+      question?.estructura_id ??
+      question?.componente_id ??   // <---- agregado
+      question?.grupo_id ??
+      question?.curso_id
     );
     return Number.isFinite(n) ? n : null;
   }, [
@@ -915,7 +915,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
 
     load();
     return () => ctrl.abort();
-  }, [tareaIdNum, getComodinesState]);
+  }, [tareaIdNum, getComodinesState, utmCoins]);
 
   const sinComodines = comodines <= 0;
 
@@ -1268,7 +1268,7 @@ function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
                   onChange={() => toggle(op.id)}
                   disabled={locked}
                 />
-                <span style={{ color:"#1b1a1a", fontSize: ".9rem", lineHeight:1.4 }}>
+                <span style={{ color: "#1b1a1a", fontSize: ".9rem", lineHeight: 1.4 }}>
                   {op.texto}
                 </span>
               </div>
@@ -1333,7 +1333,7 @@ function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
               style={{
                 opacity: locked ? 0.5 : 1,
                 cursor: locked ? "not-allowed" : "pointer",
-                maxWidth:"220px",
+                maxWidth: "220px",
               }}
             >
               <div className="gami-radioWrap">
@@ -1344,7 +1344,7 @@ function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
                   onChange={() => !locked && setValue(o.valor)}
                   disabled={locked}
                 />
-                <span style={{ color:"#1b1a1a", fontSize: ".9rem", lineHeight:1.4 }}>
+                <span style={{ color: "#1b1a1a", fontSize: ".9rem", lineHeight: 1.4 }}>
                   {o.texto}
                 </span>
               </div>

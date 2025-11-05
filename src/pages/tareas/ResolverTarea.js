@@ -14,7 +14,7 @@ import {
   useOutletContext,
 } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
-import { ArrowLeft, Target, CheckCircle, ChevronRight } from "lucide-react";
+import { ArrowLeft, Target, CheckCircle, ChevronRight, Wand2, Coins as CoinsIcon } from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import JuegoRenderer from "./renderers/JuegoRenderer";
@@ -237,6 +237,10 @@ export default function ResolverTarea() {
     isElementCompleted,
     reportTaskCompletion,
     getTaskSubmission,
+    utmCoins,
+    fetchStoreItems,
+    buyStoreItem,
+    refreshUTMCoins,
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
@@ -262,6 +266,77 @@ export default function ResolverTarea() {
   );
 
   const [nextTask, setNextTask] = useState(null);
+
+  // ==== Quick-buy de comodín ====
+  const [comodin, setComodin] = useState(null);
+  const [comodinLoading, setComodinLoading] = useState(false);
+  const [buyingComodin, setBuyingComodin] = useState(false);
+  const [comodinMsg, setComodinMsg] = useState({ type: "", msg: "" });
+  const [comodinesRefreshKey, setComodinesRefreshKey] = useState(0);
+  const [confirmBuyOpen, setConfirmBuyOpen] = useState(false); // 👈 NUEVO
+
+  // Carga del item tipo 'comodin' desde la tienda
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        setComodinLoading(true);
+        const res = await fetchStoreItems?.({ onlyActive: true }).catch(() => ({}));
+        const raw = Array.isArray(res?.items) ? res.items : (res?.products || []);
+        // toma el primero con categoria/tipo 'comodin'
+        const first = raw.find(it => String(it?.categoria ?? it?.tipo ?? "").toLowerCase() === "comodin");
+        if (alive && first) {
+          setComodin({
+            id: first.id,
+            nombre: first.nombre || first.name || "Comodín",
+            price: Number(first.precio_coins ?? first.price_coins ?? first.price ?? 0),
+            activo: (first.activo ?? first.active ?? true) === true,
+            stock: first.stock_infinito === true ? null : (first.stock_actual ?? first.stock ?? null),
+            limit_per_user: first.limit_per_user ?? first.limit ?? null,
+          });
+        }
+      } finally {
+        alive && setComodinLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [fetchStoreItems]);
+
+  const coinsNow = Number(utmCoins?.cantidad_actual ?? 0);
+  const canBuyComodin =
+    !!comodin &&
+    comodin.activo &&
+    (comodin.stock == null || Number(comodin.stock) > 0) &&
+    coinsNow >= Number(comodin.price || 0);
+
+  const buyOneComodin = useCallback(async () => {
+    if (!comodin || !buyStoreItem) return;
+    try {
+      setBuyingComodin(true);
+      setComodinMsg({ type: "", msg: "" });
+
+      // Pasamos componentId para que se aplique a ESTE componente
+      const res = await buyStoreItem({
+        itemId: comodin.id,
+        quantity: 1,
+        componentId: componentId ?? null,
+      });
+
+      const ok = Boolean(res?.ok ?? res?.success ?? res?.purchase?.id ?? res?.data?.purchase?.id ?? res?.id);
+      if (ok) {
+        setComodinMsg({ type: "ok", msg: "Comodín comprado y aplicado al componente." });
+        await refreshUTMCoins?.();
+        setComodinesRefreshKey((k) => k + 1);
+      } else {
+        throw new Error(res?.message || "No se pudo completar la compra.");
+      }
+    } catch (e) {
+      setComodinMsg({ type: "err", msg: e?.message || "Error al comprar." });
+    } finally {
+      setBuyingComodin(false);
+    }
+  }, [comodin, buyStoreItem, refreshUTMCoins, componentId]);
+
 
   // actividades de la tarea
   const [activities, setActivities] = useState([]);
@@ -1284,6 +1359,52 @@ export default function ResolverTarea() {
             </div>
           </div>
 
+          {/* ==== Compra rápida de Comodín (desktop) ==== */}
+          {!isReview && (
+            <div className="rt-card">
+              <div className="rt-row rt-row-between">
+                <div className="rt-row rt-row-gap">
+                  <Wand2 size={16} className="rt-icon-blue" />
+                  <strong className="rt-strong">Comodín</strong>
+                </div>
+                {comodinLoading ? (
+                  <span className="rt-dim">Cargando…</span>
+                ) : comodin ? (
+                  <div className="rt-row rt-row-gap" title="Precio">
+                    <CoinsIcon size={14} />
+                    <strong>{Number(comodin.price || 0)}</strong>
+                  </div>
+                ) : (
+                  <span className="rt-dim">No disponible</span>
+                )}
+              </div>
+
+              <div className="rt-row" style={{ marginTop: 8 }}>
+                <button
+                  className="rt-btn rt-btn-primary"
+                  disabled={!comodin || !canBuyComodin || buyingComodin}
+                  onClick={() => setConfirmBuyOpen(true)}
+                  title={canBuyComodin ? "Comprar comodín para este componente" : "Saldo insuficiente o sin stock"}
+                >
+                  {buyingComodin ? "Comprando…" : "Comprar comodín"}
+                </button>
+
+                {!canBuyComodin && comodin && (
+                  <span className="rt-dim">
+                    Necesitas {Math.max(0, (Number(comodin.price || 0) - coinsNow))} UTMCoins más
+                  </span>
+                )}
+              </div>
+
+              {comodinMsg.msg && (
+                <div className={`rt-banner ${comodinMsg.type === "ok" ? "rt-banner-ok" : "rt-banner-err"}`} style={{ marginTop: 8 }}>
+                  {comodinMsg.msg}
+                </div>
+              )}
+            </div>
+          )}
+
+
           {/* KPIs y Siguiente */}
           <div className="rt-card rt-card-grid">
             <div className="rt-kpi rt-kpi-blue">
@@ -1425,6 +1546,8 @@ export default function ResolverTarea() {
                 activity={currentActivity}
                 onResult={handleResult}
                 onSkip={skipQuestion}
+                componentId={componentId}
+                comodinesRefreshKey={comodinesRefreshKey}
               />
             ) : (
               <div className="rt-empty">
@@ -1470,18 +1593,46 @@ export default function ResolverTarea() {
         }}
       />
 
+      {comodin && (
+        <ConfirmExitModal
+          open={confirmBuyOpen}
+          title="¿Confirmar compra del comodín?"
+          message={
+            `Vas a comprar "${comodin.nombre}" por ${Number(comodin.price || 0)} UTMCoins.\n` +
+            `Saldo actual: ${coinsNow} UTMCoins.\n` +
+            `Saldo después de comprar: ${Math.max(0, coinsNow - Number(comodin.price || 0))} UTMCoins.`
+          }
+          cancelLabel="Cancelar"
+          confirmLabel={buyingComodin ? "Comprando…" : "Comprar"}
+          confirmDisabled={buyingComodin || !canBuyComodin}
+          onCancel={() => setConfirmBuyOpen(false)}
+          onConfirm={async () => {
+            // ejecuta la compra real
+            await buyOneComodin();
+            setConfirmBuyOpen(false);
+          }}
+        />
+      )}
+
       {RT_STYLES}
     </div>
   );
 }
 
 /* ================= Renderers puente ================= */
-function ActivityRunner({ activity, onResult, onSkip }) {
+function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefreshKey }) {
   const isGame = activity?.tipo_actividad === "juego";
   const isQuestion = activity?.tipo_actividad === "pregunta";
 
   if (isGame) {
-    return <JuegoRenderer game={activity} onResult={onResult} />;
+    return (
+      <JuegoRenderer
+        game={activity}
+        onResult={onResult}
+        componentId={componentId}
+        comodinesRefreshKey={comodinesRefreshKey}
+      />
+    );
   }
 
   if (isQuestion) {
@@ -1490,6 +1641,8 @@ function ActivityRunner({ activity, onResult, onSkip }) {
         question={activity}
         onResult={onResult}
         onSkip={onSkip}
+        componentId={componentId}
+        comodinesRefreshKey={comodinesRefreshKey}
       />
     );
   }
@@ -2223,6 +2376,10 @@ const RT_STYLES = (
     animation: rewardCoinRotate 3s linear infinite;
   }
 
+  .rt-banner{ padding:8px 10px; border-radius:10px; border:1px solid var(--rt-card-border); font-size:.85rem; }
+.rt-banner-ok{ background: var(--rt-green-bg); border-color: var(--rt-green-border); color: var(--rt-green-main); }
+.rt-banner-err{ background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+
   .reward-coin-shine {
     position: absolute;
     inset: 0;
@@ -2455,6 +2612,7 @@ const RT_STYLES = (
     line-height:1.4;
     color:var(--rt-text-dim);
     max-width:260px;
+    white-space: pre-line;
   }
 
   .cxm-actions {
