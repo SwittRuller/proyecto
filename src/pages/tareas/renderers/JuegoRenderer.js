@@ -12,7 +12,6 @@ import {
   Check,
   X,
   Image as ImageIcon,
-  Lightbulb,
   SkipForward,
   Coins,
 } from "lucide-react";
@@ -195,7 +194,7 @@ function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
           Si saltas este juego mientras está bloqueado, <b>todas las preguntas de la tarea quedarán bloqueadas</b> hasta que uses un comodín.
         </p>
         <div style={{ background: "#dbeafe", padding: "12px", borderRadius: 8, marginBottom: 20, border: "1px solid #3b82f6", fontSize: 13, lineHeight: 1.5, color: "#1e40af", fontWeight: 500, textAlign: "left" }}>
-          💡 <b>Recomendación:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear sin afectar las demás actividades.
+          💡 Recomendación: Usa <b>Reiniciar</b> para desbloquear sin afectar las demás actividades.
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
           <button onClick={onClose} style={{ ...BTN_GHOST, padding: "10px 20px" }}>Cancelar</button>
@@ -212,7 +211,7 @@ function NoComodinesModal({ open, onClose }) {
       <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(420px,100%)", boxShadow: "0 12px 36px rgba(0,0,0,0.2)", textAlign: "center", maxWidth: "420px" }}>
         <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 12, color: "#dc2626", textAlign: "center" }}>⚠️ Comodines agotados</div>
         <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 16 }}>
-          Has consumido tus 3 comodines para esta tarea. <b>Pista</b> y <b>Reintentar</b> quedan bloqueados.
+          Has consumido tus 5 comodines para esta tarea. <b>Reiniciar</b> queda bloqueado.
         </p>
         <div style={{ background: "#fef3c7", padding: "12px", borderRadius: 8, marginBottom: 16, border: "1px solid #f59e0b", color: "#92400e", fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}>
           <Coins size={18} />
@@ -262,7 +261,7 @@ function Info({ ok, children }) {
 /* ============================================================
    Controles superiores del juego
    ============================================================ */
-function ControlesJuego({ comodines, onPista, onReintentar, onSaltar, busy }) {
+function ControlesJuego({ comodines, onReintentar, onSaltar, busy }) {
   const sinComodines = comodines <= 0 || !!busy;
   return (
     <div className="gami-header-row">
@@ -270,14 +269,9 @@ function ControlesJuego({ comodines, onPista, onReintentar, onSaltar, busy }) {
         <span className={"gami-chip " + (sinComodines ? "danger" : comodines === 1 ? "warn" : "")}>
           Comodines: <b>{comodines}</b>
         </span>
-        <button
-          onClick={onPista}
-          className={`gami-btn ${sinComodines ? "disabled" : ""}`}
-          disabled={sinComodines}
-          title={sinComodines ? "No hay comodines disponibles" : "Mostrar pista"}
-        >
-          <Lightbulb size={16} /> Pista
-        </button>
+
+        {/* Sin botón de Pista en juegos */}
+
         <button
           onClick={onReintentar}
           className={`gami-btn ${sinComodines ? "disabled" : ""}`}
@@ -286,6 +280,7 @@ function ControlesJuego({ comodines, onPista, onReintentar, onSaltar, busy }) {
         >
           <RotateCcw size={16} /> Reiniciar
         </button>
+
         <button onClick={onSaltar} className="gami-btn solid-warn" title="Saltar este juego">
           <SkipForward size={16} /> Saltar
         </button>
@@ -362,7 +357,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
   );
 
   // Estado comodines (backend)
-  const COMODINES_MAX = 3;
+  const COMODINES_MAX = 5;
   const [comodines, setComodines] = useState(COMODINES_MAX);
   const [sinGanancias, setSinGanancias] = useState(false);
   const [bloqueadoGlobal, setBloqueadoGlobal] = useState(false);
@@ -500,16 +495,13 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         <ControlesJuego comodines={comodines} onPista={pedirPista} onReintentar={reintentar} onSaltar={handleSaltar} busy={busy} />
 
         {locked && !bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-block"><X size={16} /><div><b>Fallo en el intento.</b> Usa <b>Pista</b> o <b>Reiniciar</b> para continuar.</div></div>
+          <div className="gami-locked-block"><X size={16} /><div><b>Fallo en el intento.</b> Usa <b>Reiniciar</b> para continuar.</div></div>
         )}
         {bloqueadoGlobal && !sinComodines && (
           <div className="gami-locked-global">
             <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
-            <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
+            <div className="gami-locked-global-sub">Usa <b>Reiniciar</b> para desbloquear toda la tarea.</div>
           </div>
-        )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
         )}
 
         <Memorama key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
@@ -534,9 +526,6 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
         )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
-        )}
 
         <Trivia key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
         <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
@@ -559,9 +548,6 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
-        )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
         )}
 
         <Ahorcado key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
@@ -586,9 +572,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
         )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
-        )}
+
 
         <Rompecabezas key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
         <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
@@ -612,9 +596,6 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
         )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
-        )}
 
         <CrucigramaLite key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
         <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
@@ -637,9 +618,6 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
-        )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
         )}
 
         <SopaLetrasGrid key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />

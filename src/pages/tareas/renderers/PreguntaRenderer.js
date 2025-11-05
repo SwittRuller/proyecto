@@ -740,8 +740,10 @@ function SinGananciasModal({ open, onClose }) {
 }
 
 /* ===== cabecera controles ===== */
-function CabeceraControles({ comodines, onPista, onReintentar, onSaltar, busy }) {
+function CabeceraControles({ comodines, onPista, onReintentar, onSaltar, busy, allowHint = true }) {
   const sinComodines = comodines <= 0 || !!busy;
+  const pistaDisabled = sinComodines || !allowHint;
+
   return (
     <div className="gami-header-row">
       <div className="gami-actions-row">
@@ -758,11 +760,16 @@ function CabeceraControles({ comodines, onPista, onReintentar, onSaltar, busy })
           Comodines: <b>{comodines}</b>
         </span>
 
+        {/* Pista: aparece pero se deshabilita si no hay explicación */}
         <button
           onClick={onPista}
-          className={`gami-btn ${sinComodines ? "disabled" : ""}`}
-          disabled={sinComodines}
-          title={sinComodines ? "No hay comodines disponibles" : "Mostrar pista"}
+          className={`gami-btn ${pistaDisabled ? "disabled" : ""}`}
+          disabled={pistaDisabled}
+          title={
+            pistaDisabled
+              ? (!allowHint ? "Sin explicación para esta pregunta" : "No hay comodines disponibles")
+              : "Mostrar pista"
+          }
         >
           <Lightbulb size={16} /> Pista
         </button>
@@ -804,6 +811,13 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
     question?.respuesta_correcta?.explicacion ||
     "";
 
+  const rawExplicacion =
+    question?.explicacion ??
+    question?.respuesta_correcta?.explicacion ??
+    question?.opciones?.explicacion ??
+    "";
+  const hasExplicacion = typeof rawExplicacion === "string" && rawExplicacion.trim().length > 0;
+
   const media = getQuestionMedia(question);
 
   const [intentos, setIntentos] = useState(0);
@@ -814,7 +828,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
   const [showSinGananciasModal, setShowSinGananciasModal] = useState(false);
   const [showSaltarBloqueadoModal, setShowSaltarBloqueadoModal] = useState(false);
 
-  const COMODINES_MAX = 3;
+  const COMODINES_MAX = 5;
 
   const tareaIdNum = useMemo(() => {
     const n = Number(
@@ -920,6 +934,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
   const sinComodines = comodines <= 0;
 
   async function pedirPista() {
+    if (!hasExplicacion) return; // <- evita consumir comodín si no hay explicación
     if (sinComodines) {
       setShowNoComodines(true);
       return;
@@ -931,7 +946,6 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
     setBloqueadoGlobal(false);
     setResetKey(`${question?.id}_pista_${Date.now()}`);
   }
-
   async function reintentar() {
     if (sinComodines) {
       setShowNoComodines(true);
@@ -1022,6 +1036,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
             onReintentar={reintentar}
             onSaltar={handleSaltar}
             busy={busy}
+            allowHint={hasExplicacion}
           />
 
           {locked && !bloqueadoGlobal && !sinComodines && (
