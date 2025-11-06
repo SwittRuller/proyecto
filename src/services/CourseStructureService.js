@@ -436,16 +436,45 @@ class CourseStructureService {
   }
 
   // ============================
-  // Juegos (estructura)
-  // ============================
-  static async createGame(gameData) {
-    const { estructura_id, ...payload } = gameData;
-    console.log("➕ Creando juego en estructura:", estructura_id, payload);
-    return authenticatedRequest(`/api/admin/structure/${estructura_id}/games`, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+// Juegos (estructura)
+// ============================
+static async createGame(gameData) {
+  const {
+    estructura_id,
+    media_file,
+    media_type,
+    media_alt,
+    media_caption,
+    ...payload
+  } = gameData;
+
+  const url = `/api/admin/structure/${estructura_id}/games`;
+
+  // Con archivo → multipart (como preguntas)
+  if (media_file && typeof window !== "undefined") {
+    const form = new FormData();
+    form.append("tipo_juego", payload.tipo_juego); // ← requerido por la API
+    form.append("configuracion", JSON.stringify(payload.configuracion ?? {}));
+    if (payload.instrucciones != null) form.append("instrucciones", payload.instrucciones);
+    if (payload.puntuacion_maxima != null) form.append("puntuacion_maxima", String(payload.puntuacion_maxima));
+    if (payload.tiempo_limite_segundos != null) form.append("tiempo_limite_segundos", String(payload.tiempo_limite_segundos));
+    form.append("activo", String(payload.activo ?? true));
+    if (payload.ia != null) form.append("ia", String(payload.ia));
+
+    if (media_type) form.append("media_type", media_type);          // "image"
+    if (media_alt != null) form.append("media_alt", media_alt);
+    if (media_caption != null) form.append("media_caption", media_caption);
+    form.append("media_file", media_file, media_file.name);
+
+    return authenticatedRequest(url, { method: "POST", body: form });
   }
+
+  // Sin archivo → JSON normal
+  return authenticatedRequest(url, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
 
   static async deleteQuestion(questionId) {
     console.log("🗑️ Eliminando pregunta:", questionId);
@@ -458,12 +487,43 @@ class CourseStructureService {
   }
 
   static async updateGame(gameId, gameData) {
-    console.log("🔄 Actualizando juego:", gameId, gameData);
-    return authenticatedRequest(`/api/admin/games/${gameId}`, {
-      method: "PUT",
-      body: JSON.stringify(gameData),
-    });
+  const {
+    media_file,
+    media_type,
+    media_alt,
+    media_caption,
+    remove_media,
+    ...payload
+  } = gameData;
+
+  const url = `/api/admin/games/${gameId}`;
+
+  // Con archivo → multipart (y puede venir remove_media)
+  if (media_file && typeof window !== "undefined") {
+    const form = new FormData();
+    form.append("tipo_juego", payload.tipo_juego); // por consistencia
+    form.append("configuracion", JSON.stringify(payload.configuracion ?? {}));
+    if (payload.instrucciones != null) form.append("instrucciones", payload.instrucciones);
+    if (payload.puntuacion_maxima != null) form.append("puntuacion_maxima", String(payload.puntuacion_maxima));
+    if (payload.tiempo_limite_segundos != null) form.append("tiempo_limite_segundos", String(payload.tiempo_limite_segundos));
+    form.append("activo", String(payload.activo ?? true));
+    if (payload.ia != null) form.append("ia", String(payload.ia));
+    if (remove_media != null) form.append("remove_media", String(remove_media));
+
+    if (media_type) form.append("media_type", media_type);
+    if (media_alt != null) form.append("media_alt", media_alt);
+    if (media_caption != null) form.append("media_caption", media_caption);
+    form.append("media_file", media_file, media_file.name);
+
+    return authenticatedRequest(url, { method: "PUT", body: form });
   }
+
+  // Sin archivo → JSON normal (incluye remove_media si quieres borrar la imagen)
+  return authenticatedRequest(url, {
+    method: "PUT",
+    body: JSON.stringify({ ...payload, remove_media }),
+  });
+}
 }
 
 // Crear instancia del servicio

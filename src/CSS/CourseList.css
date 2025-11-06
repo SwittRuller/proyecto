@@ -150,6 +150,7 @@
   border-radius: 16px;
   margin-bottom: 24px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1);
+  justify-content: center;
 }
 .stat-item {
   display: flex;
@@ -858,7 +859,7 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  width: 100%;
+  width: 83%;
   text-align: center;
 }
 .status-indicator.active {
@@ -940,6 +941,7 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
+  
 }
 .circle-wrap {
   position: relative;
@@ -948,6 +950,7 @@
 }
 .ring {
   transform: rotate(-90deg);
+  
 }
 .circle-center {
   position: absolute;
@@ -959,7 +962,7 @@
 }
 .circle-caption {
   font-size: 12px;
-  color: #6b7280;
+  color: #46494e;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   font-weight: 700;

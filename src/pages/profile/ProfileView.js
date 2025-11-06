@@ -70,7 +70,7 @@ export default function ProfileView() {
     {
       label: "UTMCoins",
       value: String(stats?.coins_balance ?? 0),
-      icon: "🪙",
+      icon: "💰",
       color: "#009688",
       trend: "saldo actual",
     },

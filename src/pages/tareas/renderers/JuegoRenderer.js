@@ -12,10 +12,19 @@ import {
   Check,
   X,
   Image as ImageIcon,
+  Lightbulb,
   SkipForward,
   Coins,
 } from "lucide-react";
 import { useFuncion } from "../../../context/FuncionContext";
+
+// Soporta CRA (REACT_APP_*) y Vite (VITE_*)
+const API_BASE =
+  (typeof process !== "undefined" &&
+    (process.env.REACT_APP_API_URL || process.env.VITE_API_URL)) || "";
+
+
+
 
 /* =====================================================================
    ESTILOS UNIFICADOS (tema claro, mismos tokens que PreguntaRenderer)
@@ -121,6 +130,19 @@ const FLIP_STYLES = (
   `}</style>
 );
 
+// Pequeño helper opcional por si te sirve en otras partes:
+const resolveUploadUrl = (raw = "") => {
+  let url = String(raw || "").trim();
+  if (!url) return "";
+  // normaliza "uploads/..." -> "/uploads/..."
+  if (/^uploads\//i.test(url)) url = `/${url}`;
+  if (url.startsWith("/uploads")) {
+    return API_BASE ? `${API_BASE}${url}` : `${window.location.origin}${url}`;
+  }
+  return url;
+};
+
+
 /* ============================================================
    Helpers visuales
    ============================================================ */
@@ -194,7 +216,7 @@ function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
           Si saltas este juego mientras está bloqueado, <b>todas las preguntas de la tarea quedarán bloqueadas</b> hasta que uses un comodín.
         </p>
         <div style={{ background: "#dbeafe", padding: "12px", borderRadius: 8, marginBottom: 20, border: "1px solid #3b82f6", fontSize: 13, lineHeight: 1.5, color: "#1e40af", fontWeight: 500, textAlign: "left" }}>
-          💡 Recomendación: Usa <b>Reiniciar</b> para desbloquear sin afectar las demás actividades.
+          💡 <b>Recomendación:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear sin afectar las demás actividades.
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
           <button onClick={onClose} style={{ ...BTN_GHOST, padding: "10px 20px" }}>Cancelar</button>
@@ -211,7 +233,7 @@ function NoComodinesModal({ open, onClose }) {
       <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(420px,100%)", boxShadow: "0 12px 36px rgba(0,0,0,0.2)", textAlign: "center", maxWidth: "420px" }}>
         <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 12, color: "#dc2626", textAlign: "center" }}>⚠️ Comodines agotados</div>
         <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 16 }}>
-          Has consumido tus 5 comodines para esta tarea. <b>Reiniciar</b> queda bloqueado.
+          Has consumido tus 3 comodines para esta tarea. <b>Pista</b> y <b>Reintentar</b> quedan bloqueados.
         </p>
         <div style={{ background: "#fef3c7", padding: "12px", borderRadius: 8, marginBottom: 16, border: "1px solid #f59e0b", color: "#92400e", fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}>
           <Coins size={18} />
@@ -261,7 +283,7 @@ function Info({ ok, children }) {
 /* ============================================================
    Controles superiores del juego
    ============================================================ */
-function ControlesJuego({ comodines, onReintentar, onSaltar, busy }) {
+function ControlesJuego({ comodines, onPista, onReintentar, onSaltar, busy }) {
   const sinComodines = comodines <= 0 || !!busy;
   return (
     <div className="gami-header-row">
@@ -269,9 +291,14 @@ function ControlesJuego({ comodines, onReintentar, onSaltar, busy }) {
         <span className={"gami-chip " + (sinComodines ? "danger" : comodines === 1 ? "warn" : "")}>
           Comodines: <b>{comodines}</b>
         </span>
-
-        {/* Sin botón de Pista en juegos */}
-
+        <button
+          onClick={onPista}
+          className={`gami-btn ${sinComodines ? "disabled" : ""}`}
+          disabled={sinComodines}
+          title={sinComodines ? "No hay comodines disponibles" : "Mostrar pista"}
+        >
+          <Lightbulb size={16} /> Pista
+        </button>
         <button
           onClick={onReintentar}
           className={`gami-btn ${sinComodines ? "disabled" : ""}`}
@@ -280,7 +307,6 @@ function ControlesJuego({ comodines, onReintentar, onSaltar, busy }) {
         >
           <RotateCcw size={16} /> Reiniciar
         </button>
-
         <button onClick={onSaltar} className="gami-btn solid-warn" title="Saltar este juego">
           <SkipForward size={16} /> Saltar
         </button>
@@ -324,7 +350,7 @@ function Panel({ title, subtitle, right, sinGanancias, children }) {
 export default function JuegoRenderer({ game, onResult, onSkip }) {
   const { getComodinesState, useComodin: callComodin, utmCoins } = useFuncion();
 
-  const tipo = game?.tipo_juego || "memorama";
+  const tipo = String(game?.tipo_juego || "memorama").toLowerCase().trim();
   const instrucciones = game?.instrucciones || game?.descripcion;
   const tiempoLimite = game?.tiempo_limite_segundos ?? null;
   const puntos = game?.puntuacion_maxima ?? 100;
@@ -357,7 +383,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
   );
 
   // Estado comodines (backend)
-  const COMODINES_MAX = 5;
+  const COMODINES_MAX = 3;
   const [comodines, setComodines] = useState(COMODINES_MAX);
   const [sinGanancias, setSinGanancias] = useState(false);
   const [bloqueadoGlobal, setBloqueadoGlobal] = useState(false);
@@ -495,30 +521,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
         <ControlesJuego comodines={comodines} onPista={pedirPista} onReintentar={reintentar} onSaltar={handleSaltar} busy={busy} />
 
         {locked && !bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-block"><X size={16} /><div><b>Fallo en el intento.</b> Usa <b>Reiniciar</b> para continuar.</div></div>
-        )}
-        {bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-global">
-            <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
-            <div className="gami-locked-global-sub">Usa <b>Reiniciar</b> para desbloquear toda la tarea.</div>
-          </div>
-        )}
-
-        <Memorama key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
-        <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
-        <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
-      </Panel>
-    );
-  }
-
-  if (tipo === "trivia") {
-    return (
-      <Panel {...panelProps}>
-        <ControlesJuego comodines={comodines} onPista={pedirPista} onReintentar={reintentar} onSaltar={handleSaltar} busy={busy} />
-
-        {locked && !bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-block"><X size={16} /><div><b>Respuesta incorrecta.</b> Usa <b>Pista</b> o <b>Reiniciar</b> para continuar.</div></div>
+          <div className="gami-locked-block"><X size={16} /><div><b>Fallo en el intento.</b> Usa <b>Pista</b> o <b>Reiniciar</b> para continuar.</div></div>
         )}
         {bloqueadoGlobal && !sinComodines && (
           <div className="gami-locked-global">
@@ -526,8 +529,11 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
         )}
+        {mostrarPista && hintText && (
+          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
+        )}
 
-        <Trivia key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
+        <Memorama key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
         <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
@@ -548,6 +554,9 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
+        )}
+        {mostrarPista && hintText && (
+          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
         )}
 
         <Ahorcado key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
@@ -572,7 +581,9 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
         )}
-
+        {mostrarPista && hintText && (
+          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
+        )}
 
         <Rompecabezas key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
         <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
@@ -596,9 +607,11 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
         )}
+        {mostrarPista && hintText && (
+          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
+        )}
 
-        <CrucigramaLite key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
+        <CrucigramaGrid key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
         <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
         <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
       </Panel>
@@ -618,6 +631,9 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
             <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
             <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
           </div>
+        )}
+        {mostrarPista && hintText && (
+          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
         )}
 
         <SopaLetrasGrid key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
@@ -748,89 +764,7 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked
   );
 }
 
-/* ============================================================
-   TRIVIA
-   ============================================================ */
-function Trivia({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
-  const preguntas = useMemo(() => configuracion?.preguntas || [], [configuracion?.preguntas]);
-  const tpp = configuracion?.tiempo_por_pregunta || null;
-  const aleatorio = configuracion?.orden_aleatorio !== false;
 
-  const order = useMemo(() => {
-    const arr = preguntas.map((_, i) => i);
-    if (aleatorio) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[arr[i], arr[j]] = [arr[j], arr[i]]; } }
-    return arr;
-  }, [preguntas, aleatorio]);
-
-  const [idx, setIdx] = useState(0);
-  const [allCorrect, setAllCorrect] = useState(true);
-  const [finished, setFinished] = useState(null);
-
-  const timeLeftGlobal = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
-  const timeLeftQ = useCountdown(tpp || 0, !!tpp);
-
-  useEffect(() => { if (tiempoGlobal && timeLeftGlobal === 0 && finished == null) { setFinished(false); onResult(false); } }, [tiempoGlobal, timeLeftGlobal, finished, onResult]);
-  useEffect(() => { if (!tpp) return; if (timeLeftQ === 0) { setAllCorrect(false); next(); } /* eslint-disable-next-line */ }, [timeLeftQ]);
-
-  const current = preguntas[order[idx]];
-
-  function answer(optIndex) {
-    if (locked) return;
-    if (finished != null) return;
-    const ok = Number(optIndex) === Number(current?.respuesta_correcta);
-    if (!ok) setAllCorrect(false);
-    next();
-  }
-  function next() {
-    if (idx + 1 < preguntas.length) setIdx((v) => v + 1);
-    else { setFinished(allCorrect); onResult(!!allCorrect); }
-  }
-  const restart = () => { setIdx(0); setAllCorrect(true); setFinished(null); };
-
-  return (
-    <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500 }}>
-        <span>Pregunta {Math.min(idx + 1, preguntas.length)}/{preguntas.length}</span>
-        {tpp ? <span>⏱️ P: {timeLeftQ}s</span> : null}
-        {tiempoGlobal ? <span>⏱️ Juego: {timeLeftGlobal}s</span> : null}
-      </div>
-
-      {current ? (
-        <div>
-          <div style={{ marginBottom: 8, fontWeight: 600, color: "#0f172a", fontSize: ".9rem", lineHeight: 1.4 }}>{current.pregunta}</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {current.opciones?.map((op, i) => (
-              <button
-                key={i}
-                onClick={() => answer(i)}
-                disabled={finished != null || locked}
-                style={{
-                  textAlign: "left", padding: "10px 12px", borderRadius: 10, border: "1px solid #e5e7eb", background: "#fff",
-                  cursor: finished != null || locked ? "not-allowed" : "pointer", fontSize: ".9rem", lineHeight: 1.4, fontWeight: 500, color: "#1f2937",
-                  boxShadow: "0 1px 2px rgba(0,0,0,.04) inset", opacity: locked ? .6 : 1
-                }}
-              >
-                {op}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div style={{ color: "#6b7280" }}>Cargando…</div>
-      )}
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-        <button type="button" onClick={() => { setFinished(false); onResult(false); }} style={BTN_GHOST}>Rendirse</button>
-        <button type="button" onClick={restart} style={{ ...BTN_PRIMARY, display: "inline-flex", alignItems: "center", gap: 6 }} disabled={locked}>
-          <RotateCcw size={16} /> Reiniciar
-        </button>
-      </div>
-
-      <Info ok={finished} />
-    </>
-  );
-}
 
 /* ============================================================
    AHORCADO
@@ -926,193 +860,799 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
   );
 }
 
-/* ============================================================
-   ROMPECABEZAS
-   ============================================================ */
+// ===========================================================
+// ================   ROMPECABEZAS (JIGSAW)  =================
+// ===========================================================
 function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
-  const url = configuracion?.imagen_url || "";
-  const piezas = configuracion?.piezas || 16; // 9/16/25/36...
-  const n = Math.sqrt(piezas) | 0;
-  const valid = n * n === piezas ? n : 4;
+  // 1) URL de imagen (acepta varias variantes)
+const rawUrl =
+  [
+    configuracion?.media?.url,
+    configuracion?.imagen_url,
+    configuracion?.image_url,
+    configuracion?.imageUrl,
+    configuracion?.img_url,
+    configuracion?.url,
+  ].find((u) => typeof u === "string" && u.trim()) || "";
+const imageUrl = resolveUploadUrl(rawUrl);
 
-  const mixTiles = useCallback(() => {
-    const arr = Array.from({ length: valid * valid }, (_, i) => i);
-    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[arr[i], arr[j]] = [arr[j], arr[i]]; }
-    return arr;
-  }, [valid]);
+  // 2) Parámetros (piezas cuadradas: 9, 16, 25, 36…)
+  const piezas = Number(configuracion?.piezas) > 0 ? Number(configuracion.piezas) : 16;
+  const cols = Math.max(2, Math.round(Math.sqrt(piezas)));
+  const rows = cols;
 
-  const [tiles, setTiles] = useState(() => mixTiles());
-  const [select, setSelect] = useState(null);
-  const [finished, setFinished] = useState(null);
+  // 3) Estados base
+  const containerRef = React.useRef(null);
+  const [img, setImg] = React.useState(null);
+  const [containerSize, setContainerSize] = React.useState({ w: 0, h: 0 });
+  const [boardSize, setBoardSize] = React.useState({ w: 0, h: 0 });
+  const [pieces, setPieces] = React.useState([]); // {id, canvas, x, y, tx, ty, w, h, snapped}
+  const [started, setStarted] = React.useState(false);
+  const [solved, setSolved] = React.useState(false);
+  const [drag, setDrag] = React.useState(null); // {id, offsetX, offsetY}
 
-  const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
+  // 4) Helpers
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 
-  useEffect(() => { if (tiempoGlobal && timeLeft === 0 && finished == null) { setFinished(false); onResult(false); } }, [tiempoGlobal, timeLeft, finished, onResult]);
-
-  const solved = tiles.every((v, i) => v === i);
-  useEffect(() => { if (solved && finished == null) { setFinished(true); onResult(true); } }, [solved, finished, onResult]);
-
-  const click = (i) => {
-    if (locked) return;
-    if (finished != null) return;
-    if (select == null) setSelect(i);
-    else if (select === i) setSelect(null);
-    else {
-      const copy = [...tiles];
-      [copy[select], copy[i]] = [copy[i], copy[select]];
-      setTiles(copy);
-      setSelect(null);
+  // Mapa de pestañas/huecos para que encajen
+  const generateEdgeMap = React.useCallback(() => {
+    const edges = [];
+    for (let r = 0; r < rows; r++) {
+      edges[r] = [];
+      for (let c = 0; c < cols; c++) {
+        const cell = { top: 0, right: 0, bottom: 0, left: 0 };
+        if (r === 0) cell.top = 0; else cell.top = -edges[r - 1][c].bottom;
+        if (c === 0) cell.left = 0; else cell.left = -edges[r][c - 1].right;
+        if (c === cols - 1) cell.right = 0; else cell.right = Math.random() > 0.5 ? 1 : -1;
+        if (r === rows - 1) cell.bottom = 0; else cell.bottom = Math.random() > 0.5 ? 1 : -1;
+        edges[r][c] = cell;
+      }
     }
+    return edges;
+  }, [cols, rows]);
+
+  const buildPiecePath = (pw, ph, tab) => {
+    const p = new Path2D();
+    const K = 0.3;
+    const sidePath = (x0, y0, x1, y1, dir) => {
+      if (y0 === y1) { // horizontal
+        const y = y0;
+        const xmid = (x0 + x1) / 2;
+        const dx = x1 - x0;
+        const sign = Math.sign(dx);
+        const tabDir = dir;
+        const ctrl = tab * K;
+        if (dir === 0) {
+          p.lineTo(x1, y1);
+        } else {
+          p.lineTo(xmid - (tab * 0.6) * sign, y);
+          p.bezierCurveTo(
+            xmid - ctrl * sign, y - tabDir * tab,
+            xmid + ctrl * sign, y - tabDir * tab,
+            xmid + (tab * 0.6) * sign, y
+          );
+          p.lineTo(x1, y1);
+        }
+      } else { // vertical
+        const x = x0;
+        const ymid = (y0 + y1) / 2;
+        const dy = y1 - y0;
+        const sign = Math.sign(dy);
+        const tabDir = dir;
+        const ctrl = tab * K;
+        if (dir === 0) {
+          p.lineTo(x1, y1);
+        } else {
+          p.lineTo(x, ymid - (tab * 0.6) * sign);
+          p.bezierCurveTo(
+            x - tabDir * tab, ymid - ctrl * sign,
+            x - tabDir * tab, ymid + ctrl * sign,
+            x, ymid + (tab * 0.6) * sign
+          );
+          p.lineTo(x1, y1);
+        }
+      }
+    };
+    p.moveTo(0, 0);
+    return { p, sidePath };
   };
 
-  const outerRef = useRef(null);
-  const [boardSize, setBoardSize] = useState(320);
-  useEffect(() => {
-    if (!outerRef.current) return;
-    const ro = new ResizeObserver(([entry]) => {
-      const w = entry.contentRect.width;
-      const maxWanted = 400;
-      const size = Math.min(w, maxWanted);
-      setBoardSize(size);
-    });
-    ro.observe(outerRef.current);
+  const drawPiece = (canvas, img, sx, sy, sw, sh, shape, scale = 1) => {
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.clip(shape);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    ctx.restore();
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(0,0,0,0.25)";
+    ctx.stroke(shape);
+    ctx.restore();
+  };
+
+  // Cargar imagen
+  React.useEffect(() => {
+  if (!imageUrl) return;
+
+  // 1er intento: con CORS (para no “manchar” el canvas)
+  const img1 = new Image();
+  img1.crossOrigin = "anonymous";
+  img1.onload = () => setImg(img1);
+  img1.onerror = () => {
+    // Reintento sin CORS (seguirá funcionando porque no usamos getImageData/toDataURL)
+    const img2 = new Image();
+    img2.onload = () => setImg(img2);
+    img2.onerror = () => console.error("No se pudo cargar la imagen del rompecabezas:", imageUrl);
+    img2.src = imageUrl;
+  };
+  img1.src = imageUrl;
+}, [imageUrl]);
+
+
+  // Medir container
+  React.useEffect(() => {
+    const measure = () => {
+      if (!containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      setContainerSize({ w: rect.width, h: rect.height });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (containerRef.current) ro.observe(containerRef.current);
     return () => ro.disconnect();
   }, []);
-  const cell = Math.floor(boardSize / valid);
 
-  const restart = () => { setTiles(mixTiles()); setSelect(null); setFinished(null); };
+  // Construir piezas cuando hay imagen
+  React.useEffect(() => {
+    if (!img || !containerSize.w) return;
+
+    const maxW = Math.min(containerSize.w, 900);
+    const scale = maxW / img.width;
+    const W = Math.round(img.width * scale);
+    const H = Math.round(img.height * scale);
+    setBoardSize({ w: W, h: H });
+
+    const pw = Math.round(W / cols);
+    const ph = Math.round(H / rows);
+    const tab = Math.round(Math.min(pw, ph) * 0.25);
+
+    const edges = generateEdgeMap();
+
+    const created = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const { p, sidePath } = buildPiecePath(pw, ph, tab);
+        sidePath(0, 0, pw, 0, edges[r][c].top);
+        sidePath(pw, 0, pw, ph, edges[r][c].right);
+        sidePath(pw, ph, 0, ph, edges[r][c].bottom);
+        sidePath(0, ph, 0, 0, edges[r][c].left);
+        p.closePath();
+
+        const pad = Math.round(tab * 1.1);
+        const cw = pw + pad * 2;
+        const ch = ph + pad * 2;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+
+        const ctx = canvas.getContext("2d");
+        ctx.translate(pad, pad);
+
+        const sx = Math.round((c * pw) / scale);
+        const sy = Math.round((r * ph) / scale);
+        const sw = Math.round(pw / scale);
+        const sh = Math.round(ph / scale);
+
+        drawPiece(canvas, img, sx, sy, sw, sh, p, 1);
+
+        const tx = c * pw - pad;
+        const ty = r * ph - pad;
+
+        const margin = 24;
+        const rx = Math.floor(Math.random() * Math.max(1, containerSize.w - cw - margin));
+        const ry = Math.floor(Math.random() * Math.max(1, Math.max(H + margin, containerSize.h - ch - margin)));
+
+        created.push({
+          id: `${r}-${c}`,
+          r, c,
+          canvas,
+          w: cw, h: ch,
+          tx, ty, // target
+          x: rx, y: ry, // actual
+          snapped: false,
+          pad
+        });
+      }
+    }
+
+    setPieces(created);
+    setStarted(false);
+    setSolved(false);
+  }, [img, containerSize.w, containerSize.h, cols, rows, generateEdgeMap]);
+
+  // Timer global (si aplica)
+  React.useEffect(() => {
+    if (!started || solved) return;
+    if (!tiempoGlobal) return;
+    let remaining = Number(tiempoGlobal) * 1000;
+    let raf;
+    const tick = (t0) => (t) => {
+      const dt = t - t0;
+      remaining -= dt;
+      if (remaining <= 0) {
+        setSolved(true);
+        onResult?.(false); // <- ADAPTADO: boolean para tu renderer nuevo
+      } else {
+        raf = requestAnimationFrame(tick(t));
+      }
+    };
+    raf = requestAnimationFrame(tick(performance.now()));
+    return () => cancelAnimationFrame(raf);
+  }, [started, solved, tiempoGlobal, onResult]);
+
+  // Montar los canvas de piezas
+  React.useEffect(() => {
+    const host = containerRef.current?.querySelector(".rpz-pieces");
+    if (!host) return;
+    host.innerHTML = "";
+    const els = [];
+    for (const p of pieces) {
+      const el = p.canvas;
+      el.style.position = "absolute";
+      el.style.left = `${p.x}px`;
+      el.style.top = `${p.y}px`;
+      el.style.cursor = locked || p.snapped ? "default" : "grab";
+      el.style.touchAction = "none";
+      el.draggable = false;
+      host.appendChild(el);
+      els.push(el);
+    }
+    return () => {
+      for (const el of els) if (el.parentNode === host) host.removeChild(el);
+    };
+  }, [pieces, locked]);
+
+  // Drag & drop (respeta "locked")
+  React.useEffect(() => {
+    const host = containerRef.current?.querySelector(".rpz-pieces");
+    if (!host) return;
+
+    const SNAP = Math.max(10, Math.floor(Math.min(boardSize.w, boardSize.h) * 0.02));
+    const findPieceByCanvas = (target) => pieces.find(p => p.canvas === target);
+
+    const onPointerDown = (e) => {
+      if (locked || solved) return;
+      const target = e.target;
+      if (!(target instanceof HTMLCanvasElement)) return;
+      e.preventDefault();
+
+      const rect = host.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      const piece = findPieceByCanvas(target);
+      if (!piece || piece.snapped) return;
+
+      const offsetX = px - piece.x;
+      const offsetY = py - piece.y;
+
+      target.style.zIndex = String(100000 + Date.now() % 10000);
+      target.style.cursor = "grabbing";
+
+      setDrag({ id: piece.id, offsetX, offsetY });
+      if (!started) setStarted(true);
+    };
+
+    const onPointerMove = (e) => {
+      if (!drag) return;
+      const piece = pieces.find(p => p.id === drag.id);
+      if (!piece) return;
+
+      const rect = host.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      let nx = px - drag.offsetX;
+      let ny = py - drag.offsetY;
+
+      nx = clamp(nx, -piece.w, Math.max(boardSize.w, containerSize.w) - piece.w + piece.pad);
+      ny = clamp(ny, -piece.h, Math.max(boardSize.h, containerSize.h) - piece.h + piece.pad);
+
+      piece.x = nx;
+      piece.y = ny;
+      piece.canvas.style.left = `${nx}px`;
+      piece.canvas.style.top = `${ny}px`;
+    };
+
+    const onPointerUp = () => {
+      if (!drag) return;
+      const piece = pieces.find(p => p.id === drag.id);
+      if (!piece) { setDrag(null); return; }
+
+      const centerX = piece.x + piece.w / 2;
+      const centerY = piece.y + piece.h / 2;
+      const targetX = piece.tx + piece.w / 2;
+      const targetY = piece.ty + piece.h / 2;
+
+      if (dist(centerX, centerY, targetX, targetY) <= SNAP) {
+        piece.x = piece.tx;
+        piece.y = piece.ty;
+        piece.snapped = true;
+        piece.canvas.style.left = `${piece.tx}px`;
+        piece.canvas.style.top = `${piece.ty}px`;
+        piece.canvas.style.cursor = "default";
+        piece.canvas.style.zIndex = "1";
+      } else {
+        piece.canvas.style.cursor = "grab";
+      }
+
+      setDrag(null);
+
+      const allSnapped = pieces.every(p => p.snapped);
+      if (allSnapped && !solved) {
+        setSolved(true);
+        onResult?.(true); // <- ADAPTADO: boolean
+      }
+    };
+
+    // mouse
+    host.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("mousemove", onPointerMove);
+    window.addEventListener("mouseup", onPointerUp);
+    // touch
+    host.addEventListener("touchstart", (e) => {
+      if (locked || solved) return;
+      if (e.target instanceof HTMLCanvasElement) {
+        const t = e.touches[0];
+        if (!t) return;
+        const fake = { target: e.target, clientX: t.clientX, clientY: t.clientY, preventDefault() { } };
+        onPointerDown(fake);
+      }
+    }, { passive: false });
+    window.addEventListener("touchmove", (e) => {
+      if (!drag) return;
+      const t = e.touches[0];
+      if (!t) return;
+      const fake = { clientX: t.clientX, clientY: t.clientY };
+      onPointerMove(fake);
+    }, { passive: false });
+    window.addEventListener("touchend", onPointerUp, { passive: false });
+
+    return () => {
+      host.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("mousemove", onPointerMove);
+      window.removeEventListener("mouseup", onPointerUp);
+      window.removeEventListener("touchmove", onPointerMove);
+      window.removeEventListener("touchend", onPointerUp);
+    };
+  }, [pieces, drag, boardSize, containerSize, solved, cols, rows, onResult, locked]);
+
+  return (
+    <div className="rpz-wrap">
+      {instrucciones ? (
+        <div className="rpz-instrucciones">{instrucciones}</div>
+      ) : null}
+      <div
+        ref={containerRef}
+        className="rpz-container"
+        style={{
+          position: "relative",
+          width: "100%",
+          minHeight: Math.max(420, boardSize.h + 120),
+          borderRadius: 12,
+          border: "1px solid #e5e7eb",
+          background: "linear-gradient(180deg, #f8fafc, #eef2f7)",
+          opacity: locked ? 0.6 : 1
+        }}
+      >
+        {/* Tablero fantasma de referencia */}
+        <div
+          className="rpz-board"
+          style={{
+            position: "absolute",
+            left: 12,
+            right: 12,
+            top: 12,
+            width: boardSize.w ? `${boardSize.w}px` : "auto",
+            height: boardSize.h ? `${boardSize.h}px` : "auto",
+            margin: "0 auto",
+            borderRadius: 10,
+            border: "2px dashed rgba(0,0,0,0.1)",
+            background: img ? `url("${imageUrl}") center/contain no-repeat` : "rgba(0,0,0,0.03)"
+          }}
+        />
+        {/* Piezas en posicionamiento absoluto */}
+        <div className="rpz-pieces" style={{ position: "absolute", inset: 0 }} />
+      </div>
+      <style>{`
+        .rpz-wrap { display: grid; gap: 10px; }
+        .rpz-instrucciones { padding: 10px 12px; background:#fff; border:1px solid #edf0f3; border-radius:10px; font-size:.95rem; color:#374151; }
+        .rpz-container canvas { user-select: none; }
+        @media (max-width: 768px){
+          .rpz-instrucciones { font-size:.9rem; }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+
+/** ========== CRUCIGRAMA (tablero + foco, adaptado a locked) ========== */
+function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
+  // --- Normalizadores ---
+  const toLetters = (s = "") =>
+    String(s).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-ZÑ]/g, "");
+  const canonical = (s = "") => toLetters(s).replace(/\s+/g, "");
+
+  // --- Entradas (nuevo y legacy) ---
+  const words = useMemo(() => {
+    if (Array.isArray(configuracion?.entradas) && configuracion.entradas.length) {
+      return configuracion.entradas.map((e, i) => ({
+        id: e.id ?? i + 1,
+        clue: String(e.pista || "").trim(),
+        answerRaw: String(e.respuesta || "").trim(),
+        answer: canonical(e.respuesta || "")
+      })).filter(w => w.answer.length >= 2);
+    }
+    if (Array.isArray(configuracion?.palabras) && configuracion.palabras.length) {
+      return configuracion.palabras.map((p, i) => ({
+        id: p.id ?? i + 1,
+        clue: String(p.pista || p.concepto || p.clue || "").trim(),
+        answerRaw: String(p.respuesta || p.palabra || p.answer || "").trim(),
+        answer: canonical(p.respuesta || p.palabra || p.answer || "")
+      })).filter(w => w.answer.length >= 2);
+    }
+    return [];
+  }, [configuracion]);
+
+  // --- Generación greedy de crucigrama ---
+  const buildCrossword = useCallback((inp) => {
+    if (!inp.length) return { cells: new Map(), placed: [], minR: 0, maxR: -1, minC: 0, maxC: -1 };
+
+    const pool = [...inp].sort((a, b) => b.answer.length - a.answer.length);
+    const cells = new Map();
+    const placed = [];
+    const K = (r, c) => `${r},${c}`;
+    const get = (r, c) => cells.get(K(r, c));
+    const set = (r, c, ch) => cells.set(K(r, c), ch);
+    const has = (r, c) => cells.has(K(r, c));
+
+    const aroundFreeFor = (r, c, dir) => {
+      if (dir === "A") return get(r - 1, c) == null && get(r + 1, c) == null;
+      return get(r, c - 1) == null && get(r, c + 1) == null;
+    };
+    const endsFree = (r, c, dir, len) => {
+      if (dir === "A") return get(r, c - 1) == null && get(r, c + len) == null;
+      return get(r - 1, c) == null && get(r + len, c) == null;
+    };
+    const canPlace = (r0, c0, dir, text) => {
+      const len = text.length;
+      for (let i = 0; i < len; i++) {
+        const r = dir === "A" ? r0 : r0 + i;
+        const c = dir === "A" ? c0 + i : c0;
+        const cell = get(r, c);
+        if (cell && cell !== text[i]) return null;
+        const isOverlap = cell === text[i];
+        if (!isOverlap && !aroundFreeFor(r, c, dir)) return null;
+      }
+      if (!endsFree(r0, c0, dir, len)) return null;
+      const out = [];
+      for (let i = 0; i < len; i++) out.push({ r: dir === "A" ? r0 : r0 + i, c: dir === "A" ? c0 + i : c0, ch: text[i] });
+      return out;
+    };
+
+    const first = pool.shift();
+    for (let i = 0; i < first.answer.length; i++) set(0, i, first.answer[i]);
+    placed.push({ id: first.id, clue: first.clue, answer: first.answer, answerRaw: first.answerRaw, dir: "A", start: { r: 0, c: 0 }, cells: Array.from({ length: first.answer.length }, (_, i) => ({ r: 0, c: i })) });
+
+    const allKeysByLetter = () => {
+      const map = new Map();
+      for (const [k, ch] of cells.entries()) {
+        if (!map.has(ch)) map.set(ch, []);
+        map.get(ch).push(k);
+      }
+      return map;
+    };
+
+    const tryPlaceWord = (w) => {
+      const letterMap = allKeysByLetter();
+      let best = null;
+      for (let i = 0; i < w.answer.length; i++) {
+        const ch = w.answer[i];
+        const spots = letterMap.get(ch) || [];
+        for (const spot of spots) {
+          const [sr, sc] = spot.split(",").map(Number);
+          for (const dir of ["A", "D"]) {
+            const r0 = dir === "A" ? sr : sr - i;
+            const c0 = dir === "A" ? sc - i : sc;
+            const path = canPlace(r0, c0, dir, w.answer);
+            if (!path) continue;
+            const score = path.filter((p) => get(p.r, p.c) === p.ch).length;
+            if (!best || score > best.score) best = { score, dir, r0, c0, path };
+          }
+        }
+      }
+      if (!best) {
+        let baseR = 2;
+        for (; ; baseR += 2) {
+          const path = canPlace(baseR, 0, "A", w.answer);
+          if (path) { best = { score: 0, dir: "A", r0: baseR, c0: 0, path }; break; }
+          if (baseR > 200) break;
+        }
+      }
+      if (!best) return false;
+      for (const p of best.path) set(p.r, p.c, p.ch);
+      placed.push({ id: w.id, clue: w.clue, answer: w.answer, answerRaw: w.answerRaw, dir: best.dir, start: { r: best.r0, c: best.c0 }, cells: best.path.map(({ r, c }) => ({ r, c })) });
+      return true;
+    };
+
+    for (const w of pool) tryPlaceWord(w);
+
+    let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
+    for (const k of cells.keys()) {
+      const [r, c] = k.split(",").map(Number);
+      minR = Math.min(minR, r); maxR = Math.max(maxR, r);
+      minC = Math.min(minC, c); maxC = Math.max(maxC, c);
+    }
+    if (!isFinite(minR)) { minR = 0; maxR = -1; minC = 0; maxC = -1; }
+
+    return { cells, placed, minR, maxR, minC, maxC };
+  }, []);
+
+  const { cells, placed, minR, maxR, minC, maxC } = useMemo(() => buildCrossword(words), [words, buildCrossword]);
+  const rows = Math.max(0, maxR - minR + 1);
+  const cols = Math.max(0, maxC - minC + 1);
+
+  const K = (r, c) => `${r},${c}`;
+  const has = (r, c) => cells.has(K(r, c));
+
+  const numbers = new Map();
+  let counter = 1;
+  for (let r = minR; r <= maxR; r++) {
+    for (let c = minC; c <= maxC; c++) {
+      if (!has(r, c)) continue;
+      const startAcross = !has(r, c - 1) && has(r, c + 1);
+      const startDown = !has(r - 1, c) && has(r + 1, c);
+      if (startAcross || startDown) numbers.set(K(r, c), counter++);
+    }
+  }
+
+  // Entradas por celda
+  const [inputs, setInputs] = useState(() => {
+    const m = new Map();
+    for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) if (has(r, c)) m.set(K(r, c), "");
+    return m;
+  });
+  useEffect(() => {
+    const m = new Map();
+    for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) if (has(r, c)) m.set(K(r, c), "");
+    setInputs(m);
+  }, [minR, maxR, minC, maxC]); // reset si re-genera
+
+  // Foco fluido
+  const inputRefs = useRef(new Map());
+  const [sel, setSel] = useState(null); // {r,c,dir:'A'|'D'}
+  const focusCell = (r, c) => { const el = inputRefs.current.get(K(r, c)); if (el) { el.focus(); el.select(); } };
+  useEffect(() => { if (sel) focusCell(sel.r, sel.c); }, [sel]);
+
+  const indexByCell = useMemo(() => {
+    const m = new Map();
+    for (const w of placed) for (const cell of w.cells) {
+      const key = K(cell.r, cell.c);
+      const slot = m.get(key) || {};
+      if (w.dir === "A") slot.across = w; else slot.down = w;
+      m.set(key, slot);
+    }
+    return m;
+  }, [placed]);
+
+  const selectDefault = (r, c) => {
+    const slot = indexByCell.get(K(r, c)) || {};
+    if (slot.across) setSel({ r, c, dir: "A" });
+    else if (slot.down) setSel({ r, c, dir: "D" });
+    else setSel(null);
+  };
+  const toggleDirAt = (r, c) => {
+    const slot = indexByCell.get(K(r, c)) || {};
+    if (slot.across && slot.down) setSel(prev => ({ r, c, dir: prev?.dir === "A" ? "D" : "A" }));
+    else if (slot.across) setSel({ r, c, dir: "A" });
+    else if (slot.down) setSel({ r, c, dir: "D" });
+  };
+  const wordPath = (r, c, dir) => {
+    let rr = r, cc = c; const stepR = dir === "A" ? 0 : -1; const stepC = dir === "A" ? -1 : 0;
+    while (has(rr + stepR, cc + stepC)) { rr += stepR; cc += stepC; }
+    const fwR = dir === "A" ? 0 : 1; const fwC = dir === "A" ? 1 : 0;
+    const path = []; while (has(rr, cc)) { path.push({ r: rr, c: cc }); rr += fwR; cc += fwC; }
+    return path;
+  };
+  const move = (r, c, dir, delta) => {
+    const path = wordPath(r, c, dir);
+    const idx = path.findIndex((p) => p.r === r && p.c === c);
+    const next = path[idx + delta];
+    if (next) setSel({ r: next.r, c: next.c, dir });
+  };
+
+  const setChar = (r, c, ch) => {
+    if (locked) return;
+    const val = toLetters(ch).slice(-1);
+    setInputs(prev => { const m = new Map(prev); m.set(K(r, c), val || ""); return m; });
+  };
+
+  // Comprobación
+  const allFilledCorrect = useMemo(() => {
+    if (rows === 0 || cols === 0) return false;
+    for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) {
+      if (!has(r, c)) continue;
+      const expected = cells.get(K(r, c));
+      const typed = (inputs.get(K(r, c)) || "").toUpperCase();
+      if (typed !== expected) return false;
+    }
+    return true;
+  }, [inputs, cells, minR, maxR, minC, maxC, rows, cols]);
+
+  const startedAt = useRef(Date.now());
+  const secondsSpent = () => Math.floor((Date.now() - startedAt.current) / 1000);
+
+  const buildAnswerSummary = (passed) => {
+    const answers = placed.map((w) => {
+      const typed = w.cells.map(({ r, c }) => (inputs.get(K(r, c)) || "").toUpperCase()).join("");
+      const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
+      return {
+        number,
+        clue: w.clue,
+        expected: w.answerRaw || w.answer,
+        given: typed,
+        correct: typed === w.answer,
+        direction: w.dir === "A" ? "across" : "down",
+        length: w.answer.length,
+      };
+    });
+    const correctCount = answers.filter(a => a.correct).length;
+    return {
+      tipo: "crucigrama",
+      answers,
+      correctCount,
+      total: answers.length,
+      time_spent_seconds: secondsSpent(),
+      passed: !!passed,
+    };
+  };
+
+  const [finished, setFinished] = useState(null);
+
+  useEffect(() => {
+    if (allFilledCorrect && finished == null) {
+      const details = buildAnswerSummary(true);
+      setFinished(true);
+      onResult?.(true, details); // el renderer nuevo usará solo el boolean
+    }
+  }, [allFilledCorrect, finished, onResult]); // eslint-disable-line
+
+  // Tiempo global
+  const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
+  useEffect(() => {
+    if (tiempoGlobal && timeLeft === 0 && finished == null) {
+      const details = buildAnswerSummary(false);
+      setFinished(false);
+      onResult?.(false, details);
+    }
+  }, [tiempoGlobal, timeLeft, finished, onResult]); // eslint-disable-line
+
+  // Estilos
+  const cellStyle = { width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" };
+  const inputStyle = { width: "100%", height: "100%", border: "none", textAlign: "center", fontWeight: 700, fontSize: 16, outline: "none", textTransform: "uppercase", background: "transparent", color: "#111827" };
 
   return (
     <>
       {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500 }}>
-        <ImageIcon size={16} />
-        <span>{valid}×{valid}</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8, flexWrap: "wrap", fontSize: ".85rem", color: "#374151" }}>
+        <span>Palabras: {placed.length}</span>
         {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
 
-      <div ref={outerRef} style={{ width: "100%", maxWidth: 420 }}>
-        <div
-          style={{
-            width: boardSize, height: boardSize, borderRadius: 12, border: "1px solid #e5e7eb", overflow: "hidden",
-            display: "grid", gridTemplateColumns: `repeat(${valid}, 1fr)`, userSelect: "none", backgroundColor: "#fff",
-            boxShadow: "0 4px 16px rgba(0,0,0,.06)", margin: "0 auto"
-          }}
-        >
-          {tiles.map((piece, idx) => {
-            const row = Math.floor(piece / valid);
-            const col = piece % valid;
-            const selected = select === idx;
-            return (
-              <button
-                key={idx}
-                onClick={() => click(idx)}
-                style={{
-                  width: cell, height: cell, border: "1px solid #e5e7eb", padding: 0,
-                  backgroundImage: url ? `url(${url})` : "linear-gradient(135deg,#e5e7eb,#f3f4f6)",
-                  backgroundSize: `${valid * 100}% ${valid * 100}%`,
-                  backgroundPosition: `${(col / (valid - 1)) * 100}% ${(row / (valid - 1)) * 100}%`,
-                  transition: "transform .12s ease, box-shadow .2s ease",
-                  transform: selected ? "scale(.96)" : "none",
-                  boxShadow: selected ? "0 0 0 3px rgba(14,165,233,.35) inset" : "none",
-                  outline: selected ? "3px solid #0ea5e9" : "none",
-                  cursor: finished != null || locked ? "not-allowed" : "pointer",
-                  opacity: locked ? .6 : 1
-                }}
-                title={`Pieza ${piece + 1}`}
-                disabled={finished != null || locked}
-              />
-            );
-          })}
-        </div>
-      </div>
+      <div className="grid grid-cols-12 gap-4">
+        {/* Tablero */}
+        <div className="col-span-12 lg:col-span-7" style={{ overflowX: "auto" }}>
+          <div style={{ display: "inline-block", padding: 12, borderRadius: 12, border: "3px solid #067e08ff", background: "#cce2d9ff", boxShadow: "0 1px 2px rgba(0,0,0,.04)", opacity: locked ? .6 : 1 }}>
+            {rows > 0 ? (
+              <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 36px)`, border: "3px solid #067e08ff", borderRadius: 8, overflow: "hidden", userSelect: "none" }}>
+                {Array.from({ length: rows * cols }, (_, i) => {
+                  const r = minR + Math.floor(i / cols);
+                  const c = minC + (i % cols);
+                  const hasLetter = has(r, c);
+                  if (!hasLetter) return <div key={`${r},${c}`} style={{ width: 36, height: 36, background: "transparent", border: "none", pointerEvents: "none" }} />;
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
-        <button type="button" onClick={() => { setFinished(false); onResult(false); }} style={BTN_GHOST}>Rendirse</button>
-        <button type="button" onClick={restart} style={{ ...BTN_PRIMARY, display: "inline-flex", alignItems: "center", gap: 6 }} disabled={locked}>
-          <RotateCcw size={16} /> Reiniciar
-        </button>
-      </div>
+                  const num = numbers.get(K(r, c));
+                  const isSel = sel && sel.r === r && sel.c === c;
+                  const path = sel ? ((d) => { let rr = sel.r, cc = sel.c, stepR = d === "A" ? 0 : -1, stepC = d === "A" ? -1 : 0; while (has(rr + stepR, cc + stepC)) { rr += stepR; cc += stepC; } const fwR = d === "A" ? 0 : 1, fwC = d === "A" ? 1 : 0; const arr = []; while (has(rr, cc)) { arr.push({ r: rr, c: cc }); rr += fwR; cc += fwC; } return arr; })(sel.dir) : [];
+                  const inActiveWord = path.some((p) => p.r === r && p.c === c);
+                  const keyCell = K(r, c);
+                  const expected = cells.get(keyCell);
+                  const given = (inputs.get(keyCell) || "").toUpperCase();
+                  const correct = given && given === expected;
 
-      <Info ok={finished} />
-    </>
-  );
-}
-
-/* ============================================================
-   CRUCIGRAMA LITE
-   ============================================================ */
-function CrucigramaLite({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
-  const palabras = configuracion?.palabras || [];
-  const [answers, setAnswers] = useState(() => palabras.map(() => ""));
-  const [finished, setFinished] = useState(null);
-
-  const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
-  useEffect(() => { if (tiempoGlobal && timeLeft === 0 && finished == null) { setFinished(false); onResult(false); } }, [tiempoGlobal, timeLeft, finished, onResult]);
-
-  const allCorrect = palabras.length > 0 && palabras.every((p, i) => normalize(answers[i]) === normalize(p.palabra));
-
-  const submit = (e) => {
-    e.preventDefault();
-    if (locked) return;
-    const ok = allCorrect;
-    setFinished(ok);
-    onResult(!!ok);
-  };
-
-  return (
-    <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
-      {tiempoGlobal ? <div style={{ fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500, marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 12 }}>
-        <span>⏱️ {timeLeft}s</span>
-      </div> : null}
-
-      <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {palabras.map((p, i) => (
-          <div key={p.id ?? i} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 12, background: "#f8fafc", opacity: locked ? .6 : 1 }}>
-            <div style={{ fontWeight: 600, marginBottom: 4, color: "#111827", fontSize: ".85rem", lineHeight: 1.4 }}>Pista #{i + 1}</div>
-            <div style={{ color: "#6b7280", marginBottom: 8, fontSize: ".8rem", lineHeight: 1.4 }}>{p.pista || "(sin pista)"}</div>
-            <input
-              type="text"
-              value={answers[i]}
-              onChange={(e) => !locked && setAnswers((prev) => prev.map((v, idx) => (idx === i ? e.target.value : v)))}
-              placeholder="Respuesta…"
-              disabled={locked}
-              style={{
-                width: "100%", padding: 10, borderRadius: 10, border: "1px solid #e5e7eb", background: "#fff",
-                fontSize: ".9rem", lineHeight: 1.4, color: "#1f2937", boxShadow: "0 1px 2px rgba(0,0,0,.04) inset", outline: "none"
-              }}
-            />
+                  return (
+                    <div
+                      key={`${r},${c}`}
+                      style={{
+                        ...cellStyle,
+                        background: correct ? "#dcfce7" : inActiveWord ? "#e0f2fe" : "white",
+                        outline: isSel ? "2px solid #0ea5e9" : "none",
+                        outlineOffset: -2,
+                        borderRight: "1px solid #e5e7eb",
+                        borderBottom: "1px solid #e5e7eb"
+                      }}
+                      onClick={() => selectDefault(r, c)}
+                    >
+                      {num ? <div style={{ position: "absolute", top: 2, left: 4, fontSize: 10, color: "#6b7280" }}>{num}</div> : null}
+                      <input
+                        ref={(el) => { if (el) inputRefs.current.set(K(r, c), el); else inputRefs.current.delete(K(r, c)); }}
+                        value={inputs.get(keyCell) || ""}
+                        readOnly={locked}
+                        disabled={locked}
+                        onChange={(e) => setChar(r, c, e.target.value)}
+                        onFocus={() => selectDefault(r, c)}
+                        onKeyDown={(e) => {
+                          if (locked) return;
+                          const here = sel && sel.r === r && sel.c === c ? sel : { r, c, dir: indexByCell.get(K(r, c))?.across ? "A" : "D" };
+                          const dir = here.dir;
+                          if (/^[a-zA-ZñÑ]$/.test(e.key)) { setChar(r, c, e.key); setTimeout(() => move(r, c, dir, 1), 0); }
+                          else if (e.key === "Backspace") { if ((inputs.get(keyCell) || "") === "") setTimeout(() => move(r, c, dir, -1), 0); else setChar(r, c, ""); }
+                          else if (e.key === " " || e.key === "Tab") { e.preventDefault(); toggleDirAt(r, c); }
+                          else if (e.key === "ArrowRight") { e.preventDefault(); move(r, c, "A", 1); }
+                          else if (e.key === "ArrowLeft") { e.preventDefault(); move(r, c, "A", -1); }
+                          else if (e.key === "ArrowDown") { e.preventDefault(); move(r, c, "D", 1); }
+                          else if (e.key === "ArrowUp") { e.preventDefault(); move(r, c, "D", -1); }
+                        }}
+                        style={inputStyle}
+                        maxLength={1}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="gami-alert warn">No se pudo generar el crucigrama con las entradas dadas.</div>
+            )}
           </div>
-        ))}
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <button
-            type="submit"
-            disabled={locked || answers.some((a) => !a.trim())}
-            style={{
-              ...BTN_PRIMARY,
-              background: !locked && answers.every((a) => a.trim())
-                ? "linear-gradient(90deg,var(--gami-primary),var(--gami-primary-2))"
-                : "#93c5fd",
-              boxShadow: !locked && answers.every((a) => a.trim())
-                ? "0 10px 24px rgba(99,102,241,.18)"
-                : "0 10px 24px rgba(147,197,253,.18)",
-              cursor: !locked && answers.every((a) => a.trim()) ? "pointer" : "not-allowed",
-              opacity: !locked && answers.every((a) => a.trim()) ? 1 : 0.7,
-            }}
-          >
-            Comprobar
-          </button>
-
-          <button type="button" onClick={() => { setFinished(false); onResult(false); }} style={BTN_DANGER}>Rendirse</button>
         </div>
-      </form>
 
-      <Info ok={finished} />
+        {/* Pistas */}
+        <div className="col-span-12 lg:col-span-5">
+          <h3 style={{ fontWeight: 700, marginBottom: 6 }}>Pistas</h3>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
+            {/* Horizontales */}
+            <div>
+              <div style={{ fontWeight: 600, marginBottom: 6 }}>Horizontales</div>
+              <ul style={{ display: "grid", gap: 6 }}>
+                {placed.filter(w => w.dir === "A").map((w) => {
+                  const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
+                  return <li key={w.id}><b>{number}.</b> {w.clue}</li>;
+                })}
+              </ul>
+            </div>
+            {/* Verticales */}
+            <div>
+              <div style={{ fontWeight: 600, marginBottom: 6 }}>Verticales</div>
+              <ul style={{ display: "grid", gap: 6 }}>
+                {placed.filter(w => w.dir === "D").map((w) => {
+                  const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
+                  return <li key={w.id}><b>{number}.</b> {w.clue}</li>;
+                })}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
     </>
   );
 }
+
 
 /* ============================================================
    SOPA DE LETRAS

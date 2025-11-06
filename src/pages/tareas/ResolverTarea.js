@@ -483,7 +483,8 @@ export default function ResolverTarea() {
   };
 
   const buildSubmissionPayload = (cursoId, tareaIdNum, acts, resMap) => {
-    const answers = acts.map((a) => {
+     const qActs = acts.filter((a) => a.tipo_actividad === "pregunta");
+     const answers = qActs.map((a) => {
       const r = resMap[a.id] || {};
       const tipo =
         r?.meta?.tipo_pregunta || a?.tipo_pregunta || a?.tipo || "pregunta";
@@ -506,11 +507,16 @@ export default function ResolverTarea() {
       };
     });
 
-    return {
-      curso_id: Number(cursoId),
-      tarea_id: Number(tareaIdNum),
-      answers,
-    };
+    if (answers.length) {
+   return { curso_id: Number(cursoId), tarea_id: Number(tareaIdNum), answers };
+ }
+ // 👉 Solo hay juegos: usa el shape “completo”
+ const gActs = acts.filter((a) => a.tipo_actividad === "juego");
+ const actividades = gActs.map((a) => {
+   const r = resMap[a.id] || {};
+   return { id: a.id, tipo: "juego", correct: !!r.correct, attempts: 1 };
+ });
+ return { curso_id: Number(cursoId), tarea_id: Number(tareaIdNum), actividades };
   };
 
   const collectTaskActivities = useCallback((tareaObj) => {
