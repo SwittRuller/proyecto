@@ -14,7 +14,7 @@ import {
   useOutletContext,
 } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
-import { ArrowLeft, Target, CheckCircle, ChevronRight } from "lucide-react";
+import { ArrowLeft, Target, CheckCircle, ChevronRight, Wand2, Coins as CoinsIcon } from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import JuegoRenderer from "./renderers/JuegoRenderer";
@@ -160,6 +160,71 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
   );
 }
 
+
+/* ===================== Modal de respuesta correcta ===================== */
+function CorrectAnswerModal({ open, onContinue, autoMs = null }) {
+  const [pieces, setPieces] = React.useState([]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const conf = Array.from({ length: 22 }, (_, i) => ({
+      id: i,
+      x: (Math.random() * 140 - 70) | 0,
+      y: (Math.random() * -160 - 60) | 0,
+      r: (Math.random() * 360) | 0,
+      d: 700 + Math.random() * 500,
+      s: 8 + Math.random() * 6,
+    }));
+    setPieces(conf);
+
+    // 👇 Solo habría auto-avance si se suministra un número en autoMs (>0)
+    if (typeof autoMs === "number" && autoMs > 0) {
+      const t = setTimeout(() => onContinue?.(), autoMs);
+      return () => clearTimeout(t);
+    }
+  }, [open, onContinue, autoMs]);
+
+  if (!open) return null;
+
+  return (
+    <div className="ok-overlay" role="dialog" aria-modal="true" aria-label="Respuesta correcta">
+      <div className="ok-card">
+        <div className="ok-confetti" aria-hidden>
+          {pieces.map((p) => (
+            <span
+              key={p.id}
+              className="ok-piece"
+              style={{
+                transform: `translate(${p.x}px, ${p.y}px) rotate(${p.r}deg)`,
+                animationDuration: `${p.d}ms`,
+                width: `${p.s}px`,
+                height: `${p.s * 0.6}px`,
+              }}
+            />
+          ))}
+        </div>
+
+        <div className="ok-icon">
+          <CheckCircle size={40} />
+        </div>
+        <h3 className="ok-title">¡Respuesta correcta!</h3>
+        <p className="ok-sub">Pulsa <strong>Continuar</strong> para avanzar.</p>
+
+        {/* 👇 Barra de cuenta atrás solo si autoMs está activo */}
+        {typeof autoMs === "number" && autoMs > 0 && (
+          <div className="ok-autobar"><span /></div>
+        )}
+
+        <div className="rt-buttons" style={{ marginTop: 10 }}>
+          <button className="rt-btn rt-btn-primary" onClick={onContinue}>
+            Continuar ahora
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ResolverTarea() {
   const { codigoCurso, tareaId } = useParams();
   const navigate = useNavigate();
@@ -172,11 +237,28 @@ export default function ResolverTarea() {
     isElementCompleted,
     reportTaskCompletion,
     getTaskSubmission,
+    utmCoins,
+    fetchStoreItems,
+    buyStoreItem,
+    refreshUTMCoins,
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
   const [curso, setCurso] = useState(null);
   const [tarea, setTarea] = useState(null);
+
+  // modal de correcta
+  const [showCorrect, setShowCorrect] = useState(false);
+
+  // avanzar después del modal de correcta
+  const advanceAfterCorrect = useCallback(() => {
+    setShowCorrect(false);
+    setQueue((prevQueue) => {
+      if (!prevQueue.length) return prevQueue;
+      const [, ...rest] = prevQueue;
+      return rest;
+    });
+  }, []);
 
   // componente dueño (para volver y para comodines compartidos entre tareas del mismo componente)
   const [componentId, setComponentId] = useState(
@@ -184,6 +266,77 @@ export default function ResolverTarea() {
   );
 
   const [nextTask, setNextTask] = useState(null);
+
+  // ==== Quick-buy de comodín ====
+  const [comodin, setComodin] = useState(null);
+  const [comodinLoading, setComodinLoading] = useState(false);
+  const [buyingComodin, setBuyingComodin] = useState(false);
+  const [comodinMsg, setComodinMsg] = useState({ type: "", msg: "" });
+  const [comodinesRefreshKey, setComodinesRefreshKey] = useState(0);
+  const [confirmBuyOpen, setConfirmBuyOpen] = useState(false); // 👈 NUEVO
+
+  // Carga del item tipo 'comodin' desde la tienda
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        setComodinLoading(true);
+        const res = await fetchStoreItems?.({ onlyActive: true }).catch(() => ({}));
+        const raw = Array.isArray(res?.items) ? res.items : (res?.products || []);
+        // toma el primero con categoria/tipo 'comodin'
+        const first = raw.find(it => String(it?.categoria ?? it?.tipo ?? "").toLowerCase() === "comodin");
+        if (alive && first) {
+          setComodin({
+            id: first.id,
+            nombre: first.nombre || first.name || "Comodín",
+            price: Number(first.precio_coins ?? first.price_coins ?? first.price ?? 0),
+            activo: (first.activo ?? first.active ?? true) === true,
+            stock: first.stock_infinito === true ? null : (first.stock_actual ?? first.stock ?? null),
+            limit_per_user: first.limit_per_user ?? first.limit ?? null,
+          });
+        }
+      } finally {
+        alive && setComodinLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [fetchStoreItems]);
+
+  const coinsNow = Number(utmCoins?.cantidad_actual ?? 0);
+  const canBuyComodin =
+    !!comodin &&
+    comodin.activo &&
+    (comodin.stock == null || Number(comodin.stock) > 0) &&
+    coinsNow >= Number(comodin.price || 0);
+
+  const buyOneComodin = useCallback(async () => {
+    if (!comodin || !buyStoreItem) return;
+    try {
+      setBuyingComodin(true);
+      setComodinMsg({ type: "", msg: "" });
+
+      // Pasamos componentId para que se aplique a ESTE componente
+      const res = await buyStoreItem({
+        itemId: comodin.id,
+        quantity: 1,
+        componentId: componentId ?? null,
+      });
+
+      const ok = Boolean(res?.ok ?? res?.success ?? res?.purchase?.id ?? res?.data?.purchase?.id ?? res?.id);
+      if (ok) {
+        setComodinMsg({ type: "ok", msg: "Comodín comprado y aplicado al componente." });
+        await refreshUTMCoins?.();
+        setComodinesRefreshKey((k) => k + 1);
+      } else {
+        throw new Error(res?.message || "No se pudo completar la compra.");
+      }
+    } catch (e) {
+      setComodinMsg({ type: "err", msg: e?.message || "Error al comprar." });
+    } finally {
+      setBuyingComodin(false);
+    }
+  }, [comodin, buyStoreItem, refreshUTMCoins, componentId]);
+
 
   // actividades de la tarea
   const [activities, setActivities] = useState([]);
@@ -274,13 +427,13 @@ export default function ResolverTarea() {
       const exp = Array.isArray(expected?.correctas)
         ? expected.correctas
         : Array.isArray(expected)
-        ? expected
-        : [];
+          ? expected
+          : [];
       const res = Array.isArray(respuesta)
         ? respuesta
         : respuesta == null
-        ? []
-        : [respuesta];
+          ? []
+          : [respuesta];
       const toKey = (v) => (Number.isNaN(Number(v)) ? String(v) : Number(v));
       const A = [...new Set(exp.map(toKey))].sort();
       const B = [...new Set(res.map(toKey))].sort();
@@ -342,8 +495,8 @@ export default function ResolverTarea() {
         typeof rawId === "number"
           ? rawId
           : Number.isFinite(Number(rawId))
-          ? Number(rawId)
-          : String(rawId);
+            ? Number(rawId)
+            : String(rawId);
 
       return {
         actividad_id,
@@ -456,18 +609,18 @@ export default function ResolverTarea() {
       results
     );
 
-   const metaWrap = {
-  ...answersPayload,
-  started_at: startedAt.toISOString(),
-  finished_at: finishedAt.toISOString(),
+    const metaWrap = {
+      ...answersPayload,
+      started_at: startedAt.toISOString(),
+      finished_at: finishedAt.toISOString(),
 
-  component_id: componentId ?? null, // 👈 NUEVO
+      component_id: componentId ?? null, // 👈 NUEVO
 
-  meta: {
-    from: "ResolverTarea.jsx",
-    user_agent: navigator?.userAgent ?? "",
-  },
-};
+      meta: {
+        from: "ResolverTarea.jsx",
+        user_agent: navigator?.userAgent ?? "",
+      },
+    };
 
     const r = await reportTaskCompletion(metaWrap);
     sentCompletionRef.current = true;
@@ -480,7 +633,7 @@ export default function ResolverTarea() {
     if (typeof op === "string") {
       try {
         op = JSON.parse(op);
-      } catch {}
+      } catch { }
     }
     if (Array.isArray(op)) return op;
     if (Array.isArray(op?.opciones)) return op.opciones;
@@ -524,10 +677,10 @@ export default function ResolverTarea() {
       const arr = Array.isArray(value?.correctas)
         ? value.correctas
         : Array.isArray(value)
-        ? value
-        : value == null
-        ? []
-        : [value];
+          ? value
+          : value == null
+            ? []
+            : [value];
       const labels = arr.map((v) => map.get(toId(v)) ?? String(v));
       return labels.length ? join(labels) : "—";
     }
@@ -549,7 +702,7 @@ export default function ResolverTarea() {
 
   // auto-report + refresco post-completado
   useEffect(() => {
-    if (!done || isReview) return;
+    if (!done || isReview || showCorrect) return;
     if (completionSent) return;
     if (wasCompletedBefore) return;
     if (!curso || !tarea) return;
@@ -643,8 +796,8 @@ export default function ResolverTarea() {
           typeof result?.primera_vez === "boolean"
             ? result.primera_vez
             : typeof result?.first_time === "boolean"
-            ? result.first_time
-            : true;
+              ? result.first_time
+              : true;
 
         if (coins > 0 && firstTime) {
           setCoinsEarned(coins);
@@ -659,6 +812,7 @@ export default function ResolverTarea() {
   }, [
     done,
     isReview,
+    showCorrect,   // 👈 importante
     completionSent,
     wasCompletedBefore,
     curso,
@@ -735,7 +889,7 @@ export default function ResolverTarea() {
           if (idx >= 0 && idx + 1 < tareasList.length) {
             next = tareasList[idx + 1];
           }
-        } catch {}
+        } catch { }
 
         setNextTask(next);
 
@@ -964,7 +1118,7 @@ export default function ResolverTarea() {
     const pushBlockState = () => {
       try {
         window.history.pushState({ rtBlock: true }, "");
-      } catch {}
+      } catch { }
     };
 
     pushBlockState();
@@ -1044,11 +1198,8 @@ export default function ResolverTarea() {
       }));
 
       if (isCorrect) {
-        setQueue((prevQueue) => {
-          if (prevQueue.length === 0) return prevQueue;
-          const [head, ...rest] = prevQueue;
-          return rest;
-        });
+        // Mostramos modal de correcta y diferimos el avance
+        setShowCorrect(true);
       }
     },
     [currentIndex, currentActivity, results, isReview]
@@ -1204,17 +1355,61 @@ export default function ResolverTarea() {
                 return (
                   <div
                     key={a.id}
-                    title={`${a._label ?? "Actividad"} #${i + 1} - ${
-                      r.correct ? "Correcta" : "Pendiente"
-                    }`}
-                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${
-                      isCurrent ? "rt-dot-current" : ""
-                    }`}
+                    title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"
+                      }`}
+                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${isCurrent ? "rt-dot-current" : ""
+                      }`}
                   />
                 );
               })}
             </div>
           </div>
+
+          {/* ==== Compra rápida de Comodín (desktop) ==== */}
+          {!isReview && (
+            <div className="rt-card">
+              <div className="rt-row rt-row-between">
+                <div className="rt-row rt-row-gap">
+                  <Wand2 size={16} className="rt-icon-blue" />
+                  <strong className="rt-strong">Comodín</strong>
+                </div>
+                {comodinLoading ? (
+                  <span className="rt-dim">Cargando…</span>
+                ) : comodin ? (
+                  <div className="rt-row rt-row-gap" title="Precio">
+                    <CoinsIcon size={14} />
+                    <strong>{Number(comodin.price || 0)}</strong>
+                  </div>
+                ) : (
+                  <span className="rt-dim">No disponible</span>
+                )}
+              </div>
+
+              <div className="rt-row" style={{ marginTop: 8 }}>
+                <button
+                  className="rt-btn rt-btn-primary"
+                  disabled={!comodin || !canBuyComodin || buyingComodin}
+                  onClick={() => setConfirmBuyOpen(true)}
+                  title={canBuyComodin ? "Comprar comodín para este componente" : "Saldo insuficiente o sin stock"}
+                >
+                  {buyingComodin ? "Comprando…" : "Comprar comodín"}
+                </button>
+
+                {!canBuyComodin && comodin && (
+                  <span className="rt-dim">
+                    Necesitas {Math.max(0, (Number(comodin.price || 0) - coinsNow))} UTMCoins más
+                  </span>
+                )}
+              </div>
+
+              {comodinMsg.msg && (
+                <div className={`rt-banner ${comodinMsg.type === "ok" ? "rt-banner-ok" : "rt-banner-err"}`} style={{ marginTop: 8 }}>
+                  {comodinMsg.msg}
+                </div>
+              )}
+            </div>
+          )}
+
 
           {/* KPIs y Siguiente */}
           <div className="rt-card rt-card-grid">
@@ -1286,12 +1481,10 @@ export default function ResolverTarea() {
                 return (
                   <div
                     key={a.id}
-                    title={`${a._label ?? "Actividad"} #${i + 1} - ${
-                      r.correct ? "Correcta" : "Pendiente"
-                    }`}
-                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${
-                      isCurrent ? "rt-dot-current" : ""
-                    }`}
+                    title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"
+                      }`}
+                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${isCurrent ? "rt-dot-current" : ""
+                      }`}
                   />
                 );
               })}
@@ -1359,6 +1552,8 @@ export default function ResolverTarea() {
                 activity={currentActivity}
                 onResult={handleResult}
                 onSkip={skipQuestion}
+                componentId={componentId}
+                comodinesRefreshKey={comodinesRefreshKey}
               />
             ) : (
               <div className="rt-empty">
@@ -1371,14 +1566,17 @@ export default function ResolverTarea() {
         </main>
       </div>
 
-      {/* Overlay de recompensa con CTAs */}
-      {showReward && (
+      <CorrectAnswerModal
+        open={showCorrect}
+        onContinue={advanceAfterCorrect}
+      />
+
+      {showReward && !showCorrect && (
         <RewardOverlay
           coins={coinsEarned}
           onBack={attemptLeave}
           onNext={handleGoNextTask}
           hasNext={!!nextTask && !isReview}
-          /* al cerrar con la X también vuelve */
           onClose={attemptLeave}
         />
       )}
@@ -1401,18 +1599,46 @@ export default function ResolverTarea() {
         }}
       />
 
+      {comodin && (
+        <ConfirmExitModal
+          open={confirmBuyOpen}
+          title="¿Confirmar compra del comodín?"
+          message={
+            `Vas a comprar "${comodin.nombre}" por ${Number(comodin.price || 0)} UTMCoins.\n` +
+            `Saldo actual: ${coinsNow} UTMCoins.\n` +
+            `Saldo después de comprar: ${Math.max(0, coinsNow - Number(comodin.price || 0))} UTMCoins.`
+          }
+          cancelLabel="Cancelar"
+          confirmLabel={buyingComodin ? "Comprando…" : "Comprar"}
+          confirmDisabled={buyingComodin || !canBuyComodin}
+          onCancel={() => setConfirmBuyOpen(false)}
+          onConfirm={async () => {
+            // ejecuta la compra real
+            await buyOneComodin();
+            setConfirmBuyOpen(false);
+          }}
+        />
+      )}
+
       {RT_STYLES}
     </div>
   );
 }
 
 /* ================= Renderers puente ================= */
-function ActivityRunner({ activity, onResult, onSkip }) {
+function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefreshKey }) {
   const isGame = activity?.tipo_actividad === "juego";
   const isQuestion = activity?.tipo_actividad === "pregunta";
 
   if (isGame) {
-    return <JuegoRenderer game={activity} onResult={onResult} />;
+    return (
+      <JuegoRenderer
+        game={activity}
+        onResult={onResult}
+        componentId={componentId}
+        comodinesRefreshKey={comodinesRefreshKey}
+      />
+    );
   }
 
   if (isQuestion) {
@@ -1421,6 +1647,8 @@ function ActivityRunner({ activity, onResult, onSkip }) {
         question={activity}
         onResult={onResult}
         onSkip={onSkip}
+        componentId={componentId}
+        comodinesRefreshKey={comodinesRefreshKey}
       />
     );
   }
@@ -2154,6 +2382,10 @@ const RT_STYLES = (
     animation: rewardCoinRotate 3s linear infinite;
   }
 
+  .rt-banner{ padding:8px 10px; border-radius:10px; border:1px solid var(--rt-card-border); font-size:.85rem; }
+.rt-banner-ok{ background: var(--rt-green-bg); border-color: var(--rt-green-border); color: var(--rt-green-main); }
+.rt-banner-err{ background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+
   .reward-coin-shine {
     position: absolute;
     inset: 0;
@@ -2386,6 +2618,7 @@ const RT_STYLES = (
     line-height:1.4;
     color:var(--rt-text-dim);
     max-width:260px;
+    white-space: pre-line;
   }
 
   .cxm-actions {
@@ -2433,6 +2666,82 @@ const RT_STYLES = (
     0%   { opacity:0; transform:scale(.8) translateY(10px); }
     60%  { opacity:1; transform:scale(1.03) translateY(0); }
     100% { transform:scale(1); }
+  }
+
+   /* ================= Modal "Correcto" por pregunta ================= */
+  .ok-overlay{
+    position:fixed; inset:0; z-index:9999;
+    display:grid; place-items:center;
+    background: radial-gradient(circle at center, rgba(34,197,94,.18), transparent 65%),
+                rgba(0,0,0,.72);
+    backdrop-filter: blur(6px);
+    padding:16px;
+    animation: okFade .2s ease;
+  }
+  .ok-card{
+    position:relative;
+    width:min(92vw, 380px);
+    border-radius:22px;
+    padding:22px 16px 16px;
+    text-align:center;
+    color:#fff;
+    background: linear-gradient(135deg, #072112, #0f3a20 70%, #0b2d13);
+    border:2px solid rgba(34,197,94,.35);
+    box-shadow:
+      0 25px 50px rgba(0,0,0,.45),
+      inset 0 1px 0 rgba(255,255,255,.08),
+      0 0 60px rgba(34,197,94,.25);
+    animation: okPop .28s cubic-bezier(.16,1,.3,1);
+    overflow:hidden;
+  }
+  .ok-confetti{
+    position:absolute; inset:0; overflow:hidden; pointer-events:none;
+  }
+  .ok-piece{
+    position:absolute; left:50%; bottom:18%;
+    border-radius:3px;
+    background: linear-gradient(135deg, #22c55e, #86efac);
+    box-shadow: 0 0 12px rgba(134,239,172,.6);
+    animation: okConfetti ease-out forwards;
+    opacity:.95;
+  }
+  .ok-icon{
+    display:flex; justify-content:center; margin-top:6px; margin-bottom:6px;
+    color:#22c55e; filter: drop-shadow(0 0 10px rgba(34,197,94,.7));
+  }
+  .ok-title{
+    margin:0;
+    font-size:1.25rem; font-weight:900;
+    background: linear-gradient(135deg, #22c55e, #86efac);
+    -webkit-background-clip: text; background-clip:text; -webkit-text-fill-color: transparent;
+  }
+  .ok-sub{
+    margin:4px 0 10px; color:#a3e3b9; font-size:.9rem; line-height:1.35;
+  }
+  .ok-autobar{
+    position:relative; height:8px; border-radius:9999px;
+    background: rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15);
+    overflow:hidden;
+  }
+  .ok-autobar span{
+    position:absolute; inset:0; width:100%;
+    background: linear-gradient(90deg,#22c55e,#16a34a);
+    animation: okShrink .9s linear forwards;
+  }
+
+  @keyframes okFade { from{opacity:0} to{opacity:1} }
+  @keyframes okPop {
+    0%{ opacity:0; transform: scale(.85) translateY(6px); }
+    60%{ opacity:1; transform: scale(1.03) translateY(0); }
+    100%{ transform: scale(1); }
+  }
+  @keyframes okConfetti {
+    0%{ transform: translate(0,0) rotate(0deg); opacity:0 }
+    10%{ opacity:1 }
+    100%{ transform: translate(var(--ok-x, 0), var(--ok-y, -120px)) rotate(280deg); opacity:0 }
+  }
+  @keyframes okShrink {
+    from{ width:100% } to{ width:0% }
   }
   `}</style>
 );

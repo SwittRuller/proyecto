@@ -7,7 +7,7 @@ import LoadingSpinner from "../components/LoadingSpinner"
 import ProgressRing from "../components/ui/ProgressRing";
 import {
   BookOpen, Layers, Package, CheckSquare, Play, Lock, ChevronDown, ChevronUp, Filter, Info, FolderOpen,
-  CalendarDays, Clock, ShieldCheck, Trophy
+  CalendarDays, Clock, ShieldCheck, Trophy, Eye, EyeOff
 } from "lucide-react"
 
 import StreakModal from "../components/gamification/StreakModal"
@@ -18,6 +18,30 @@ const toNumber = (v, d = 0) => {
   const n = typeof v === "string" ? Number.parseFloat(v) : Number(v)
   return Number.isFinite(n) ? n : d
 }
+
+/* ===== Persistencia en localStorage ===== */
+const useStickyToggle = (key, defaultOpen = true) => {
+  const [open, setOpen] = React.useState(defaultOpen);
+
+  // Leer una sola vez
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === "0" || raw === "1") setOpen(raw === "1");
+    } catch { }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const toggle = React.useCallback(() => {
+    setOpen(prev => {
+      const next = !prev;
+      try { localStorage.setItem(key, next ? "1" : "0"); } catch { }
+      return next;
+    });
+  }, [key]);
+
+  return [open, toggle];
+};
 
 /* ===== Anim ===== */
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
@@ -45,6 +69,7 @@ const AnimatedNumber = ({ value = 0, duration = 700 }) => {
 
 const CursoDetalle = () => {
   const { codigoCurso } = useParams()
+  const [heroOpen, toggleHeroOpen] = useStickyToggle(`cd:heroOpen:${codigoCurso}`, true);
   const navigate = useNavigate()
   const location = useLocation()
   const prevFlagsRef = React.useRef(null)
@@ -376,7 +401,7 @@ const CursoDetalle = () => {
   }
 
   /* ===== Renderers ===== */
-  const CircularComponent = ({ component }) => {
+  const CircularComponent = ({ component, showDetails = false }) => {
     const progress = toNumber(calculateRealProgress(component), 0)
     const completed = isCompletedItem(component)
     const unlocked = isUnlockedItem(component)
@@ -398,7 +423,6 @@ const CursoDetalle = () => {
               <span className="beacon-dot" />
             </span>
           )}
-          {/* 👉 Evita que el color/progreso “reinicie” al cerrar la racha */}
           <ProgressRing size={140} stroke={12} value={progress} glow animate={false} />
           {!unlocked && (
             <div className="lock-overlay" aria-hidden="true">
@@ -409,15 +433,18 @@ const CursoDetalle = () => {
 
         <div className="component-info">
           <h4 className="component-name" title={component.nombre}>{component.nombre}</h4>
-          <div className="tags-row">
-            <span className="pill muted">{component.tipo}</span>
-            {completed ? <span className="pill win">Completado</span> : null}
-            {!unlocked ? <span className="pill lock">Bloqueado</span> : null}
-          </div>
+          {showDetails && (
+            <div className="tags-row">
+              <span className="pill muted">{component.tipo}</span>
+              {completed ? <span className="pill win">Completado</span> : null}
+              {!unlocked ? <span className="pill lock">Bloqueado</span> : null}
+            </div>
+          )}
         </div>
       </button>
     )
   }
+
 
   const filterComponents = (items = []) => {
     switch (filter) {
@@ -427,14 +454,24 @@ const CursoDetalle = () => {
     }
   }
 
-  const renderModule = (mod) => {
-    const progress = toNumber(calculateRealProgress(mod), 0)
-    const t = typeStyle[mod.tipo] || {}
-    const compsAll = (mod.children || []).filter((c) => c.tipo === "componente")
-    const comps = filterComponents(compsAll)
+  /* ===== Subcomponents (safe hooks) ===== */
+  const ModuleSection = React.memo(function ModuleSection({
+    mod,
+    codigoCurso,
+    calculateRealProgress,
+    filterComponents,
+    typeStyle,
+    navigate,
+    CircularComponent,
+    showDetails = false, // ← viene del nivel
+  }) {
+    const progress = toNumber(calculateRealProgress(mod), 0);
+    const t = typeStyle[mod.tipo] || {};
+    const compsAll = (mod.children || []).filter((c) => c.tipo === "componente");
+    const comps = filterComponents(compsAll);
 
     return (
-      <section key={mod.id} className="module-section" style={{ background: t.bg }}>
+      <section className="module-section" style={{ background: t.bg }}>
         <header className="module-header">
           <div className="module-title">
             <span className="type-dot" style={{ background: t.color }} />
@@ -454,20 +491,136 @@ const CursoDetalle = () => {
               style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
             >
               <FolderOpen size={16} /> Recursos
-              {typeof mod.recursos_count === "number" && <span className="count-badge">{mod.recursos_count}</span>}
+              {typeof mod.recursos_count === "number" && (
+                <span className="count-badge">{mod.recursos_count}</span>
+              )}
             </button>
           </div>
         </header>
 
-        {mod.descripcion ? <p className="muted mtop">{mod.descripcion}</p> : null}
+        {/* Descripción del módulo depende del 'detalles' del nivel */}
+        {mod.descripcion && showDetails ? <p className="muted mtop">{mod.descripcion}</p> : null}
 
         <div className="components-grid">
-          {comps.length ? comps.map((c) => <CircularComponent key={c.id} component={c} />)
-            : <div className="empty-mini">No hay componentes para este filtro</div>}
+          {comps.length ? (
+            comps.map((c) => <CircularComponent key={c.id} component={c} showDetails={showDetails} />)
+          ) : (
+            <div className="empty-mini">No hay componentes para este filtro</div>
+          )}
         </div>
       </section>
-    )
-  }
+    );
+  });
+
+
+  const LevelSection = React.memo(function LevelSection({
+    nivel,
+    codigoCurso,
+    isLevelCompleted,
+    calculateRealProgress,
+    typeStyle,
+    filter,
+    setFilter,
+    openLevels,
+    setOpenLevels,
+    LevelTestGate,
+    navigate,
+    CircularComponent,
+    filterComponents,
+    getIcon,
+  }) {
+    const t = typeStyle[nivel.tipo] || {};
+    const progress = toNumber(calculateRealProgress(nivel), 0);
+    const isLevelOpen = openLevels[nivel.id] !== false;
+
+    // Toggle único y persistente por nivel
+    const [levelDetailsOpen, toggleLevelDetails] = useStickyToggle(
+      `cd:levelDetails:${codigoCurso}:${nivel.id}`,
+      true
+    );
+
+    return (
+      <section className="level-section">
+        <header className="level-header">
+          <div className="level-title">
+            <div className="level-icon" style={{ background: t.bg, color: t.color }}>
+              {getIcon(nivel.tipo)}
+            </div>
+            <h2 className="level-name" style={{ color: t.color }}>
+              {nivel.nombre}
+            </h2>
+          </div>
+
+          <div className="level-progress-inline">
+            <LinearProgress value={progress} color={t.color} height={10} />
+            <span className="progress-text">{progress}%</span>
+          </div>
+
+          <div className="filters-inline">
+            <Filter size={16} className="muted-icon" />
+            <button className={`chip ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>
+              Todos
+            </button>
+            <button
+              className={`chip ${filter === "unlocked" ? "active" : ""}`}
+              onClick={() => setFilter("unlocked")}
+            >
+              Desbloqueados
+            </button>
+            <button
+              className={`chip ${filter === "completed" ? "active" : ""}`}
+              onClick={() => setFilter("completed")}
+            >
+              Completados
+            </button>
+
+            <button
+              className="ghost-btn"
+              onClick={() => setOpenLevels((s) => ({ ...s, [nivel.id]: !isLevelOpen }))}
+              title={isLevelOpen ? "Contraer nivel" : "Expandir nivel"}
+              aria-expanded={isLevelOpen}
+            >
+              {isLevelOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </button>
+
+            {/* Toggle discreto de detalles (único) */}
+            <button
+              className="mini-link"
+              onClick={toggleLevelDetails}
+              aria-expanded={levelDetailsOpen}
+              title={levelDetailsOpen ? "Ocultar detalles de este nivel" : "Mostrar detalles de este nivel"}
+            >
+              {levelDetailsOpen ? <EyeOff size={14} /> : <Eye size={14} />} Detalles
+            </button>
+          </div>
+        </header>
+
+        {isLevelCompleted(nivel) && <LevelTestGate nivel={nivel} />}
+
+        {nivel.descripcion && levelDetailsOpen ? <p className="muted level-desc">{nivel.descripcion}</p> : null}
+
+        <div className={`modules-list ${!isLevelOpen ? "collapsed" : ""}`}>
+          {nivel.children
+            ?.filter((m) => m.tipo === "modulo")
+            .map((m) => (
+              <ModuleSection
+                key={m.id}
+                mod={m}
+                codigoCurso={codigoCurso}
+                calculateRealProgress={calculateRealProgress}
+                filterComponents={filterComponents}
+                typeStyle={typeStyle}
+                navigate={navigate}
+                CircularComponent={CircularComponent}
+                showDetails={levelDetailsOpen} // ← propaga a módulos y componentes
+              />
+            ))}
+        </div>
+      </section>
+    );
+  });
+
+
 
   /* ====== Vista examen_solo ====== */
   if (String(curso?.tipo) === "examen_solo") {
@@ -865,6 +1018,31 @@ const CursoDetalle = () => {
         .ltm-btn.ghost:hover{ background:#f9fafb; }
         .ltm-btn.primary:hover{ filter:brightness(1.05); transform: translateY(-1px); }
 
+      /* Toggle discreto (reutilizable) */
+.mini-link{
+  appearance:none;
+  background:transparent;
+  border:0;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-size:.85rem;
+  color: var(--muted);
+  opacity:.75;
+  padding:4px 6px;
+  border-radius:8px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor:pointer;
+  transition: opacity .18s ease, background .18s ease, transform .18s ease;
+}
+.mini-link:hover{ opacity:1; background:#f6f8fb; }
+.mini-link:focus{ outline:2px solid #c7d2fe; outline-offset:2px; }
+
+/* Alineación sutil en la derecha del título */
+.hero-mini{ margin-left:auto; }
+
+
         /* === RING HERO === */
         .hero-right .pr-wrap{ width: var(--ring, 140px) !important; height: var(--ring, 140px) !important; }
         @media (max-width: 768px){ .hero-right .pr-wrap{ --ring:110px; } }
@@ -893,15 +1071,31 @@ const CursoDetalle = () => {
         {/* HERO */}
         <div className="hero">
           <div className="hero-left">
-            <div className="hero-title-row">
+            <div className="hero-title-row" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'space-between' }}>
               <h1>
                 {curso.nombre} <span className="code-pill">{curso.codigo_curso}</span>
               </h1>
+
+              {/* Botón discreto */}
+              <button
+                className="mini-link hero-mini"
+                onClick={toggleHeroOpen}
+                aria-expanded={heroOpen}
+                aria-controls="hero-extra"
+                title={heroOpen ? "Ocultar detalles del curso" : "Mostrar detalles del curso"}
+              >
+                {heroOpen ? <><EyeOff size={14} /> Detalles</> : <><Eye size={14} /> Detalles</>}
+              </button>
             </div>
-            <p className="hero-desc">{curso.descripcion || "Este curso aún no tiene descripción."}</p>
-            <div className="hero-hints">
-              <Info size={16} /> <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
-            </div>
+
+            {heroOpen && (
+              <div id="hero-extra">
+                <p className="hero-desc">{curso.descripcion || "Este curso aún no tiene descripción."}</p>
+                <div className="hero-hints">
+                  <Info size={16} /> <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="hero-right">
@@ -916,49 +1110,25 @@ const CursoDetalle = () => {
         {/* ESTRUCTURA */}
         <div className="course-structure">
           {estructura.length > 0 ? (
-            estructura.map((nivel) => {
-              const progress = calculateRealProgress(nivel)
-              const t = typeStyle[nivel.tipo] || {}
-              const isLevelOpen = openLevels[nivel.id] !== false // Por defecto abierto
-              return (
-                <section key={nivel.id} className="level-section">
-                  <header className="level-header">
-                    <div className="level-title">
-                      <div className="level-icon" style={{ background: t.bg, color: t.color }}>
-                        {getIcon(nivel.tipo)}
-                      </div>
-                      <h2 className="level-name" style={{ color: t.color }}>{nivel.nombre}</h2>
-                    </div>
-                    <div className="level-progress-inline">
-                      <LinearProgress value={progress} color={t.color} height={10} />
-                      <span className="progress-text">{progress}%</span>
-                    </div>
-                    <div className="filters-inline">
-                      <Filter size={16} className="muted-icon" />
-                      <button className={`chip ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>Todos</button>
-                      <button className={`chip ${filter === "unlocked" ? "active" : ""}`} onClick={() => setFilter("unlocked")}>Desbloqueados</button>
-                      <button className={`chip ${filter === "completed" ? "active" : ""}`} onClick={() => setFilter("completed")}>Completados</button>
-                      <button
-                        className="ghost-btn"
-                        onClick={() => setOpenLevels((s) => ({ ...s, [nivel.id]: !isLevelOpen }))}
-                        title={isLevelOpen ? "Contraer nivel" : "Expandir nivel"}
-                      >
-                        {isLevelOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                      </button>
-                    </div>
-                  </header>
-
-                  {/* 🧪 Test de nivel (con modal) */}
-                  {isLevelCompleted(nivel) && <LevelTestGate nivel={nivel} />}
-
-                  {nivel.descripcion ? <p className="muted level-desc">{nivel.descripcion}</p> : null}
-
-                  <div className={`modules-list ${!isLevelOpen ? "collapsed" : ""}`}>
-                    {nivel.children?.filter((m) => m.tipo === "modulo").map(renderModule)}
-                  </div>
-                </section>
-              )
-            })
+            estructura.map((nivel) => (
+              <LevelSection
+                key={nivel.id}
+                nivel={nivel}
+                codigoCurso={codigoCurso}
+                isLevelCompleted={isLevelCompleted}
+                calculateRealProgress={calculateRealProgress}
+                typeStyle={typeStyle}
+                filter={filter}
+                setFilter={setFilter}
+                openLevels={openLevels}
+                setOpenLevels={setOpenLevels}
+                LevelTestGate={LevelTestGate}
+                navigate={navigate}
+                CircularComponent={CircularComponent}
+                filterComponents={filterComponents}
+                getIcon={getIcon}
+              />
+            ))
           ) : (
             <div className="empty-state">
               <BookOpen className="empty-icon" />

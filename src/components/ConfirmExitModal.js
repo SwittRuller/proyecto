@@ -26,6 +26,7 @@ export default function ConfirmExitModal({
   confirmLabel = "Salir",
   onCancel,
   onConfirm,
+  confirmDisabled = false,   // 👈 NUEVO
 }) {
   if (!open) return null;
 
@@ -62,6 +63,8 @@ export default function ConfirmExitModal({
           <button
             className="rt-btn cxm-btn-confirm"
             onClick={onConfirm}
+            disabled={confirmDisabled}   // 👈 NUEVO
+            aria-disabled={confirmDisabled}
           >
             {confirmLabel}
           </button>

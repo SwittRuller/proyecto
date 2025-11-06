@@ -617,7 +617,7 @@ function CourseCardGrid({
 /* ============================================================
    Ring circular de progreso (se reutiliza en tarjeta estudiante)
    ============================================================ */
-const Ring = ({ size = 90, stroke = 10, value = 0, track = "#e9ecef", color }) => {
+const Ring = ({ size = 90, stroke = 10, value = 0, track = "#d9dbdcff", color }) => {
   const val = toNumber(value, 0)
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r

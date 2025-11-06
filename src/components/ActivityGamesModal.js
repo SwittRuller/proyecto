@@ -633,72 +633,114 @@ const handlePickMedia = (file) => {
     onSubmit(payload, { multipart: false });
     onClose();
   };
+  // Límites de caracteres (ajústalos si quieres)
+const MAX_PREGUNTA = 20;
+const MAX_RESPUESTA = 20;
+
+// Handler con recorte, contador y alerta al llegar al límite
+const handleChangeMemorama = (par, field, maxLen) => (e) => {
+  const next = e.target.value.slice(0, maxLen); // recorta
+  const prevLen = (field === "pregunta" ? par.pregunta : par.respuesta)?.length ?? 0;
+
+  // Alerta solo cuando se alcanza el límite por primera vez
+  // if (prevLen < maxLen && next.length === maxLen) {
+  //   alert(`Llegaste al límite de ${maxLen} caracteres para ${field === "pregunta" ? "Concepto/Pregunta" : "Respuesta/Definición"}.`);
+  // }
+
+  actualizarParMemorama(par.id, field, next);
+};
+
 
   const renderGameSpecificFields = () => {
     switch (tipoJuego) {
       case "memorama":
-        return (
-          <div className="game-config">
-            <h4>Configuración del Memorama</h4>
-            <div className="form-group">
-              <label>Pares de cartas</label>
-              <div className="pares-container">
-                {configMemorama.pares.map((par, index) => (
-                  <div key={par.id} className="par-item">
-                    <div className="par-numero">Par {index + 1}</div>
-                    <input
-                      type="text"
-                      placeholder="Concepto/Pregunta"
-                      value={par.pregunta}
-                      onChange={(e) => actualizarParMemorama(par.id, 'pregunta', e.target.value)}
-                      className="par-input"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Respuesta/Definición"
-                      value={par.respuesta}
-                      onChange={(e) => actualizarParMemorama(par.id, 'respuesta', e.target.value)}
-                      className="par-input"
-                    />
-                    {configMemorama.pares.length > 2 && (
-                      <button
-                        type="button"
-                        onClick={() => eliminarParMemorama(par.id)}
-                        className="btn-eliminar"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                <button type="button" onClick={agregarParMemorama} className="btn-agregar">
-                  <Plus size={16} /> Agregar par
-                </button>
-              </div>
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label>Intentos máximos</label>
+  return (
+    <div className="game-config">
+      <h4>Configuración del Memorama</h4>
+      <div className="form-group">
+        <label>Pares de cartas</label>
+        <div className="pares-container">
+          {configMemorama.pares.map((par, index) => (
+            <div key={par.id} className="par-item">
+              <div className="par-numero">Par {index + 1}</div>
+
+              {/* Concepto/Pregunta */}
+              <div className="field-with-counter">
                 <input
-                  type="number"
-                  min={10}
-                  value={configMemorama.intentos_maximos}
-                  onChange={(e) => setConfigMemorama({ ...configMemorama, intentos_maximos: Number(e.target.value) })}
+                  type="text"
+                  placeholder="Concepto/Pregunta"
+                  value={par.pregunta}
+                  onChange={handleChangeMemorama(par, "pregunta", MAX_PREGUNTA)}
+                  maxLength={MAX_PREGUNTA}
+                  className={`par-input ${par.pregunta?.length >= MAX_PREGUNTA ? "input-danger" : ""}`}
                 />
+                <div className="char-row" aria-live="polite">
+                  <span className={`char-counter ${par.pregunta?.length >= MAX_PREGUNTA ? "danger" : ""}`}>
+                    {par.pregunta?.length ?? 0}/{MAX_PREGUNTA}
+                  </span>
+                </div>
               </div>
-              <div className="form-group">
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={configMemorama.mostrar_tiempo}
-                    onChange={(e) => setConfigMemorama({ ...configMemorama, mostrar_tiempo: e.target.checked })}
-                  />
-                  <span>Mostrar cronómetro</span>
-                </label>
+
+              {/* Respuesta/Definición */}
+              <div className="field-with-counter">
+                <input
+                  type="text"
+                  placeholder="Respuesta/Definición"
+                  value={par.respuesta}
+                  onChange={handleChangeMemorama(par, "respuesta", MAX_RESPUESTA)}
+                  maxLength={MAX_RESPUESTA}
+                  className={`par-input ${par.respuesta?.length >= MAX_RESPUESTA ? "input-danger" : ""}`}
+                />
+                <div className="char-row" aria-live="polite">
+                  <span className={`char-counter ${par.respuesta?.length >= MAX_RESPUESTA ? "danger" : ""}`}>
+                    {par.respuesta?.length ?? 0}/{MAX_RESPUESTA}
+                  </span>
+                </div>
               </div>
+
+              {configMemorama.pares.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() => eliminarParMemorama(par.id)}
+                  className="btn-eliminar"
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
             </div>
-          </div>
-        );
+          ))}
+          <button type="button" onClick={agregarParMemorama} className="btn-agregar">
+            <Plus size={16} /> Agregar par
+          </button>
+        </div>
+      </div>
+
+      <div className="form-row">
+        <div className="form-group">
+          <label>Intentos máximos</label>
+          <input
+            type="number"
+            min={10}
+            value={configMemorama.intentos_maximos}
+            onChange={(e) =>
+              setConfigMemorama({ ...configMemorama, intentos_maximos: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div className="form-group">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={configMemorama.mostrar_tiempo}
+              onChange={(e) => setConfigMemorama({ ...configMemorama, mostrar_tiempo: e.target.checked })}
+            />
+            <span>Mostrar cronómetro</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+
 
       case "crucigrama":
         return (
@@ -1311,6 +1353,15 @@ const handlePickMedia = (file) => {
           .media-chip{background:#eef2ff;border:1px solid #c7d2fe;padding:.5rem .75rem;border-radius:999px;font-size:.85rem;cursor:pointer}
           .media-chip.ghost{background:#fff;border:1px dashed #d1d5db;color:#374151}
           .help-text{font-size:.75rem;color:#6b7280;margin:0;font-style:italic}
+
+          .field-with-counter { margin-bottom: 8px; }
+          .char-row {
+            display: flex; justify-content: flex-end;
+            font-size: 12px; line-height: 1; margin-top: 4px; color: #6b7280; /* gris */
+          }
+          .char-counter.danger { color: #dc2626; font-weight: 600; }
+          .input-danger { border-color: #dc2626 !important; outline-color: #dc2626; }
+
 
           /* Controles especiales */
           .size-inputs {

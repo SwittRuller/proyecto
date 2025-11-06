@@ -348,7 +348,7 @@ function Panel({ title, subtitle, right, sinGanancias, children }) {
    RENDERER PRINCIPAL (con comodines de backend)
    ============================================================ */
 export default function JuegoRenderer({ game, onResult, onSkip }) {
-  const { getComodinesState, useComodin: callComodin } = useFuncion();
+  const { getComodinesState, useComodin: callComodin, utmCoins } = useFuncion();
 
   const tipo = String(game?.tipo_juego || "memorama").toLowerCase().trim();
   const instrucciones = game?.instrucciones || game?.descripcion;
@@ -428,7 +428,7 @@ export default function JuegoRenderer({ game, onResult, onSkip }) {
     load();
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tareaIdNum]);
+  }, [tareaIdNum, getComodinesState, utmCoins]);
 
   const sinComodines = comodines <= 0;
 
