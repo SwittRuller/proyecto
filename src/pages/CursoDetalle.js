@@ -1115,7 +1115,7 @@ const CursoDetalle = () => {
                 aria-controls="hero-extra"
                 title={heroOpen ? "Ocultar detalles del curso" : "Mostrar detalles del curso"}
               >
-                {heroOpen ? <><EyeOff size={14} /> Detalles</> : <><Eye size={14} /> Detalles</>}
+                {heroOpen ? <><EyeOff size={14} /></> : <><Eye size={14} /></>}
               </button>
             </div>
 
