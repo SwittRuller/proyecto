@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useFuncion } from "../context/FuncionContext";
 import ProgressRing from "../components/ui/ProgressRing";
 import GamificationStats from "../components/gamification/GamificationStats";
+import LoadingSpinner from "../components/LoadingSpinner"
 import { getEcuadorYMD } from "../utils/ecuadorTime";
 import {
   ArrowLeft,
@@ -383,15 +384,7 @@ const ComponenteTareas = () => {
     });
   }, [navigate, codigoCurso, location]);
 
-  /* ===== Render ===== */
-  if (loading || progressLoading) {
-    return (
-      <div className="loading-container">
-        <div className="loading-spinner"></div>
-        <p>Cargando tareas del componente...</p>
-      </div>
-    );
-  }
+  if (loading || progressLoading) return <LoadingSpinner message="Cargando tareas del componente..." />
 
   if (!curso || !selectedComponent) {
     return (
