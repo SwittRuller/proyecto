@@ -320,6 +320,47 @@
   text-decoration: underline;
 }
 
+/* ======== Branding del panel izquierdo (imagen grande + tagline) ======== */
+.brand-wrap {
+  position: relative;
+  z-index: 1;
+  /* sobre el ::before de .login-left */
+  text-align: center;
+  max-width: min(620px, 90%);
+  margin-inline: auto;
+}
+
+.brand-logo {
+  width: clamp(180px, 32vw, 420px);
+  max-height: 50vh;
+  object-fit: contain;
+  image-rendering: -webkit-optimize-contrast;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, .18));
+  user-select: none;
+}
+
+.brand-tagline {
+  margin-top: clamp(10px, 2.2vw, 18px);
+  font-size: clamp(14px, 1.2vw + .4rem, 18px);
+  line-height: 1.35;
+  color: rgba(255, 255, 255, .92);
+  font-weight: 500;
+  letter-spacing: .2px;
+}
+
+/* Ajustes responsive del branding */
+@media (max-width: 960px) {
+  .brand-logo {
+    width: clamp(150px, 48vw, 320px);
+    max-height: 36vh;
+  }
+
+  .brand-tagline {
+    font-size: clamp(13px, 3.2vw, 16px);
+  }
+}
+
+
 /* Responsive Design */
 @media (max-width: 768px) {
 

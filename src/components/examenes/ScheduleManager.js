@@ -320,6 +320,17 @@ export default function ScheduleManager() {
   const [examSubmitting, setExamSubmitting] = useState(false);
   const [editingExamId, setEditingExamId] = useState(null);
 
+  // 👇 NUEVO: panel colapsable “Crear/Editar examen”
+  const [examPanelOpen, setExamPanelOpen] = useState(false);
+
+  // helper para persistir apertura por horario
+  const persistExamPanelOpen = (scheduleId, isOpen) => {
+    try { localStorage.setItem(`sm:examPanelOpen:${scheduleId}`, isOpen ? "1" : "0"); } catch { }
+  };
+  const readExamPanelOpen = (scheduleId) => {
+    try { return localStorage.getItem(`sm:examPanelOpen:${scheduleId}`) === "1"; } catch { return false; }
+  };
+
   // --------------------------
   // Estado: preguntas del examen
   // --------------------------
@@ -649,6 +660,8 @@ export default function ScheduleManager() {
     setEditingExamId(null);
     setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
     setExamFormErrors({});
+    // 👇 respetar preferencia previa del usuario (por horario)
+    setExamPanelOpen(readExamPanelOpen(schedule.id));
   };
 
   const validateExamForm = () => {
@@ -665,7 +678,12 @@ export default function ScheduleManager() {
   const submitExam = async (ev) => {
     ev.preventDefault();
     if (!scheduleForExams) return;
-    if (!validateExamForm()) return;
+    if (!validateExamForm()) {
+      // 👇 mostrar formulario si hay errores
+      setExamPanelOpen(true);
+      if (scheduleForExams?.id) persistExamPanelOpen(scheduleForExams.id, true);
+      return;
+    }
     setExamSubmitting(true);
     try {
       const payload = { ...examForm, curso_id: Number(scheduleForExams.curso_id), horario_examen_id: Number(scheduleForExams.id) };
@@ -675,6 +693,9 @@ export default function ScheduleManager() {
       setEditingExamId(null);
       setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
       setExamFormErrors({});
+      // 👇 tras crear, mantenemos la apertura (flujo de crear varios). Si quieres cerrarlo, cambia a false.
+      setExamPanelOpen(false);
+      persistExamPanelOpen(scheduleForExams.id, false);
     } catch (e) {
       alert(e?.message || "No se pudo guardar el examen.");
     } finally { setExamSubmitting(false); }
@@ -691,6 +712,9 @@ export default function ScheduleManager() {
       activo: !!ex.activo,
     });
     setExamFormErrors({});
+    // 👇 forzar abierto al editar y persistir preferencia del horario
+    setExamPanelOpen(true);
+    if (scheduleForExams?.id) persistExamPanelOpen(scheduleForExams.id, true);
   };
 
   const removeExam = async (id) => {
@@ -1231,64 +1255,180 @@ export default function ScheduleManager() {
           {showManageExams && scheduleForExams && (
             <div className="sm-overlay">
               <div className="sm-modal w980">
+                <style>{`
+        .acc { border:1px solid var(--sm-border); border-radius:12px; background:#fff; overflow:hidden; }
+        .acc-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; background:#f8f9fa; }
+        .acc-title { display:flex; align-items:center; gap:10px; font-weight:800; color:#2c3e50; }
+        .acc-actions { display:flex; align-items:center; gap:8px; }
+        .acc-body { border-top:1px solid var(--sm-border); padding:14px; background:#f9fafb; }
+        .preset-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+        .preset { border:1px solid #bbdefb; background:#e3f2fd; color:#1976d2; border-radius:999px; padding:6px 10px; font-weight:700; cursor:pointer; }
+        .caret { transform: rotate(0deg); transition: transform .18s ease; }
+        .caret.open { transform: rotate(180deg); }
+        .tag-edit { background:#f3e5f5; color:#6a1b9a; border:1px solid #ce93d8; font-size:12px; border-radius:999px; padding:4px 10px; font-weight:800; }
+      `}</style>
+
                 <h2 className="sm-modal-title">
-                  <span style={{ fontSize: "1.4rem" }}>🧪</span> Exámenes del Horario — {formatDateLong(scheduleForExams.fecha_examen)} ({formatTime(scheduleForExams.hora_inicio)}–{formatTime(scheduleForExams.hora_fin)})
+                  <span style={{ fontSize: "1.4rem" }}>🧪</span>
+                  Exámenes del Horario — {formatDateLong(scheduleForExams.fecha_examen)} ({formatTime(scheduleForExams.hora_inicio)}–{formatTime(scheduleForExams.hora_fin)})
                 </h2>
 
-                {/* Form de examen */}
-                <form onSubmit={submitExam} className="sm-card" style={{ background: "#f9fafb", borderColor: "var(--sm-border)" }}>
-                  <div className="sm-grid-2">
-                    <div>
-                      <label className="sm-label-sm bold">Nombre *</label>
-                      <input type="text" value={examForm.nombre} onChange={(e) => setExamForm(v => ({ ...v, nombre: e.target.value }))} className={`sm-input small ${examFormErrors.nombre ? "is-error" : ""}`} placeholder="Nombre del examen" />
-                      {examFormErrors.nombre && <div className="sm-error">{examFormErrors.nombre}</div>}
+                {/* Acordeón: Crear/Editar examen */}
+                <div className="acc" style={{ marginBottom: 16 }}>
+                  <div className="acc-head">
+                    <div className="acc-title">
+                      {editingExamId ? "Editar examen" : "Crear examen"}
+                      {editingExamId && <span className="tag-edit">Editando</span>}
                     </div>
-                    <div>
-                      <label className="sm-label-sm bold">Tiempo (min) *</label>
-                      <input type="number" min="1" value={examForm.tiempo_limite_minutos} onChange={(e) => setExamForm(v => ({ ...v, tiempo_limite_minutos: Number(e.target.value) }))} className={`sm-input small ${examFormErrors.tiempo_limite_minutos ? "is-error" : ""}`} />
-                      {examFormErrors.tiempo_limite_minutos && <div className="sm-error">{examFormErrors.tiempo_limite_minutos}</div>}
+                    <div className="acc-actions">
+                      {!editingExamId && (
+                        <button
+                          className="sm-btn"
+                          onClick={() => {
+                            const next = !examPanelOpen;
+                            setExamPanelOpen(next);
+                            if (scheduleForExams?.id) persistExamPanelOpen(scheduleForExams.id, next);
+                          }}
+                          title={examPanelOpen ? "Ocultar formulario" : "Mostrar formulario"}
+                        >
+                          {examPanelOpen ? "Ocultar" : "Nuevo examen"}
+                          <span className={`caret ${examPanelOpen ? "open" : ""}`} style={{ marginLeft: 6 }}>▾</span>
+                        </button>
+                      )}
+                      {editingExamId && (
+                        <button
+                          className="sm-btn-outline"
+                          onClick={() => {
+                            setEditingExamId(null);
+                            setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
+                            setExamFormErrors({});
+                            setExamPanelOpen(false);
+                            if (scheduleForExams?.id) persistExamPanelOpen(scheduleForExams.id, false);
+                          }}
+                          title="Cancelar edición"
+                        >
+                          Cancelar edición
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  <div className="sm-grid-3" style={{ marginTop: 8 }}>
-                    <div>
-                      <label className="sm-label-sm bold"># Preguntas *</label>
-                      <input type="number" min="1" value={examForm.numero_preguntas} onChange={(e) => setExamForm(v => ({ ...v, numero_preguntas: Number(e.target.value) }))} className={`sm-input small ${examFormErrors.numero_preguntas ? "is-error" : ""}`} />
-                      {examFormErrors.numero_preguntas && <div className="sm-error">{examFormErrors.numero_preguntas}</div>}
-                    </div>
-                    <div>
-                      <label className="sm-label-sm bold">Aprobación % *</label>
-                      <input type="number" min="1" max="100" value={examForm.porcentaje_aprobacion} onChange={(e) => setExamForm(v => ({ ...v, porcentaje_aprobacion: Number(e.target.value) }))} className={`sm-input small ${examFormErrors.porcentaje_aprobacion ? "is-error" : ""}`} />
-                      {examFormErrors.porcentaje_aprobacion && <div className="sm-error">{examFormErrors.porcentaje_aprobacion}</div>}
-                    </div>
-                    <div className="sm-row" style={{ alignItems: "flex-end" }}>
-                      <label className="sm-row" style={{ gap: 8 }}>
-                        <input type="checkbox" checked={examForm.activo} onChange={(e) => setExamForm(v => ({ ...v, activo: e.target.checked }))} />
-                        <span style={{ fontSize: 13, color: "#374151" }}>Activo</span>
-                      </label>
-                    </div>
-                  </div>
+                  {(examPanelOpen || editingExamId) && (
+                    <div className="acc-body">
+                      {/* Plantillas rápidas */}
+                      <div className="sm-row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                        <div className="sm-muted" style={{ fontSize: 13 }}>Plantillas rápidas:</div>
+                        <div className="preset-row">
+                          <button className="preset" type="button" onClick={() => setExamForm(v => ({ ...v, numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 45 }))}>
+                            10 preg · 70% · 45min
+                          </button>
+                          <button className="preset" type="button" onClick={() => setExamForm(v => ({ ...v, numero_preguntas: 20, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60 }))}>
+                            20 preg · 70% · 60min
+                          </button>
+                          <button className="preset" type="button" onClick={() => setExamForm(v => ({ ...v, numero_preguntas: 30, porcentaje_aprobacion: 80, tiempo_limite_minutos: 90 }))}>
+                            30 preg · 80% · 90min
+                          </button>
+                        </div>
+                      </div>
 
-                  <div style={{ marginTop: 8 }}>
-                    <label className="sm-label-sm bold">Descripción</label>
-                    <textarea value={examForm.descripcion} onChange={(e) => setExamForm(v => ({ ...v, descripcion: e.target.value }))} rows={2} className="sm-textarea" placeholder="Opcional" />
-                  </div>
+                      {/* Form de examen */}
+                      <form onSubmit={submitExam} className="sm-card" style={{ background: "#f9fafb", borderColor: "var(--sm-border)", boxShadow: "none" }}>
+                        <div className="sm-grid-2">
+                          <div>
+                            <label className="sm-label-sm bold">Nombre *</label>
+                            <input
+                              type="text"
+                              value={examForm.nombre}
+                              onChange={(e) => setExamForm(v => ({ ...v, nombre: e.target.value }))}
+                              className={`sm-input small ${examFormErrors.nombre ? "is-error" : ""}`}
+                              placeholder="Nombre del examen"
+                            />
+                            {examFormErrors.nombre && <div className="sm-error">{examFormErrors.nombre}</div>}
+                          </div>
+                          <div>
+                            <label className="sm-label-sm bold">Tiempo (min) *</label>
+                            <input
+                              type="number" min="1"
+                              value={examForm.tiempo_limite_minutos}
+                              onChange={(e) => setExamForm(v => ({ ...v, tiempo_limite_minutos: Number(e.target.value) }))}
+                              className={`sm-input small ${examFormErrors.tiempo_limite_minutos ? "is-error" : ""}`}
+                            />
+                            {examFormErrors.tiempo_limite_minutos && <div className="sm-error">{examFormErrors.tiempo_limite_minutos}</div>}
+                          </div>
+                        </div>
 
-                  <div className="sm-row right" style={{ marginTop: 12 }}>
-                    {editingExamId && (
-                      <button type="button" onClick={() => { setEditingExamId(null); setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true }); setExamFormErrors({}); }} className="sm-btn-ghost">
-                        Cancelar edición
-                      </button>
-                    )}
-                    <button type="submit" disabled={examSubmitting} className="sm-btn-primary">
-                      {editingExamId ? (examSubmitting ? "Guardando..." : "Guardar") : (examSubmitting ? "Creando..." : "Crear examen")}
-                    </button>
-                  </div>
-                </form>
+                        <div className="sm-grid-3" style={{ marginTop: 8 }}>
+                          <div>
+                            <label className="sm-label-sm bold"># Preguntas *</label>
+                            <input
+                              type="number" min="1"
+                              value={examForm.numero_preguntas}
+                              onChange={(e) => setExamForm(v => ({ ...v, numero_preguntas: Number(e.target.value) }))}
+                              className={`sm-input small ${examFormErrors.numero_preguntas ? "is-error" : ""}`}
+                            />
+                            {examFormErrors.numero_preguntas && <div className="sm-error">{examFormErrors.numero_preguntas}</div>}
+                          </div>
+                          <div>
+                            <label className="sm-label-sm bold">Aprobación % *</label>
+                            <input
+                              type="number" min="1" max="100"
+                              value={examForm.porcentaje_aprobacion}
+                              onChange={(e) => setExamForm(v => ({ ...v, porcentaje_aprobacion: Number(e.target.value) }))}
+                              className={`sm-input small ${examFormErrors.porcentaje_aprobacion ? "is-error" : ""}`}
+                            />
+                            {examFormErrors.porcentaje_aprobacion && <div className="sm-error">{examFormErrors.porcentaje_aprobacion}</div>}
+                          </div>
+                          <div className="sm-row" style={{ alignItems: "flex-end" }}>
+                            <label className="sm-row" style={{ gap: 8 }}>
+                              <input
+                                type="checkbox"
+                                checked={examForm.activo}
+                                onChange={(e) => setExamForm(v => ({ ...v, activo: e.target.checked }))}
+                              />
+                              <span style={{ fontSize: 13, color: "#374151" }}>Activo</span>
+                            </label>
+                          </div>
+                        </div>
 
-                {/* Tabla de exámenes del horario */}
+                        <div style={{ marginTop: 8 }}>
+                          <label className="sm-label-sm bold">Descripción</label>
+                          <textarea
+                            value={examForm.descripcion}
+                            onChange={(e) => setExamForm(v => ({ ...v, descripcion: e.target.value }))}
+                            rows={2}
+                            className="sm-textarea"
+                            placeholder="Opcional"
+                          />
+                        </div>
+
+                        <div className="sm-row right" style={{ marginTop: 12 }}>
+                          {editingExamId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingExamId(null);
+                                setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
+                                setExamFormErrors({});
+                                setExamPanelOpen(false);
+                                if (scheduleForExams?.id) persistExamPanelOpen(scheduleForExams.id, false);
+                              }}
+                              className="sm-btn-ghost"
+                            >
+                              Cancelar edición
+                            </button>
+                          )}
+                          <button type="submit" disabled={examSubmitting} className="sm-btn-primary">
+                            {editingExamId ? (examSubmitting ? "Guardando..." : "Guardar") : (examSubmitting ? "Creando..." : "Crear examen")}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                </div>
+
+                {/* Tabla de exámenes del horario (igual que antes) */}
                 <div className="sm-card" style={{ overflow: "hidden" }}>
-                  <div style={{ padding: 12, background: "#f8fafc", borderBottom: "1px solid var(--sm-border)", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <div style={{ padding: 12, background: "#f8f9fc", borderBottom: "1px solid var(--sm-border)", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                     <span>Listado de exámenes ({examsInSchedule.length})</span>
                     {modalSelectedCount > 0 && (
                       <div className="sm-row">
@@ -1304,6 +1444,7 @@ export default function ScheduleManager() {
                       </div>
                     )}
                   </div>
+
                   <div className="sm-table-wrap">
                     <table className="sm-table">
                       <thead>

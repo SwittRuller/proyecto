@@ -4,10 +4,11 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import '../CSS/Login.css';
 
-// ⬇️ importa el logo (si está en src/multimedia/Logo.png)
+// Logo pequeño del card (si ya lo usabas)
 import LogoImg from '../multimedia/Logo.png';
-// Si lo tienes en /public/multimedia/Logo.png, borra la línea de arriba y usa:
-// const LogoImg = '/multimedia/Logo.png';
+
+// ✅ Nuevo: logo grande del panel izquierdo
+import LoginLogo from '../multimedia/LogoLogin.png';
 
 const Login = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
@@ -55,18 +56,26 @@ const Login = () => {
 
   return (
     <div className="login-container">
-      {/* Izquierda */}
+      {/* Izquierda: solo logo grande + tagline */}
       <div className="login-left">
-        <div className="university-branding">
-          <h2>UNIVERSIDAD TECNICA DE MANABÍ</h2>
-          <p className="tagline">Formando profesionales con excelencia y compromiso</p>
+        <div className="brand-wrap" aria-label="Marca de la plataforma">
+          <img
+            src={LoginLogo}
+            alt="Logo de la Plataforma de Autoaprendizaje"
+            className="brand-logo"
+            loading="eager"
+            decoding="async"
+            draggable="false"
+          />
+          {/* Tagline opcional (puedes cambiar el texto o eliminar el <p>) */}
+          <p className="brand-tagline">Formando profesionales con excelencia y compromiso</p>
         </div>
       </div>
 
       {/* Derecha */}
       <div className="login-right">
         <div className="login-card">
-          {/* Logo section (actualizado) */}
+          {/* Logo del card (puedes quitarlo si no lo quieres duplicado) */}
           <div className="login-logo" aria-label="Logo de la plataforma">
             <div className="logo-box">
               <img
@@ -97,7 +106,7 @@ const Login = () => {
               <input
                 type="email" id="email" name="email"
                 value={formData.email} onChange={handleChange}
-                className={errors.email ? 'error' : ''} placeholder="Correo instituacional"
+                className={errors.email ? 'error' : ''} placeholder="Correo institucional"
                 disabled={loading}
               />
               {errors.email && <span className="error-message">{errors.email}</span>}
