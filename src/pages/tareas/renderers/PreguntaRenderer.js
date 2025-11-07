@@ -740,7 +740,7 @@ function SinGananciasModal({ open, onClose }) {
 }
 
 /* ===== cabecera controles ===== */
-function CabeceraControles({ comodines, onPista, onReintentar, onSaltar, busy, allowHint = true }) {
+function CabeceraControles({ comodines, onPista, onReintentar, busy, allowHint = true }) {
   const sinComodines = comodines <= 0 || !!busy;
   const pistaDisabled = sinComodines || !allowHint;
 
@@ -782,21 +782,14 @@ function CabeceraControles({ comodines, onPista, onReintentar, onSaltar, busy, a
         >
           <RotateCcw size={16} /> Reintentar
         </button>
-
-        <button
-          onClick={onSaltar}
-          className="gami-btn solid-warn"
-          title="Saltar pregunta (no consume comodines)"
-        >
-          <SkipForward size={16} /> Saltar
-        </button>
       </div>
     </div>
   );
 }
 
+
 /* ========================= PRINCIPAL ========================= */
-export default function PreguntaRenderer({ question, onResult, onSkip }) {
+export default function PreguntaRenderer({ question, onResult, onSkip = () => { } }) {
   const { toAbsoluteUrl } = useCourseStructure();
   const { getComodinesState, useComodin: callComodin, utmCoins } = useFuncion();
 
@@ -1034,20 +1027,9 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
             comodines={comodines}
             onPista={pedirPista}
             onReintentar={reintentar}
-            onSaltar={handleSaltar}
             busy={busy}
             allowHint={hasExplicacion}
           />
-
-          {locked && !bloqueadoGlobal && !sinComodines && (
-            <div className="gami-locked-block">
-              <X size={16} />
-              <div>
-                <b>Respuesta incorrecta.</b> Usa <b>Pista</b> o{" "}
-                <b>Reintentar</b> para continuar.
-              </div>
-            </div>
-          )}
 
           {bloqueadoGlobal && !sinComodines && (
             <div className="gami-locked-global">
@@ -1083,6 +1065,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
               hintText={hintText}
               showHint={mostrarPista}
               locked={locked && !sinComodines}
+              onSkip={handleSaltar}
             />
           )}
 
@@ -1094,6 +1077,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
               hintText={hintText}
               showHint={mostrarPista}
               locked={locked && !sinComodines}
+              onSkip={handleSaltar}
             />
           )}
 
@@ -1105,6 +1089,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
               hintText={hintText}
               showHint={mostrarPista}
               locked={locked && !sinComodines}
+              onSkip={handleSaltar}
             />
           )}
 
@@ -1116,6 +1101,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
               hintText={hintText}
               showHint={mostrarPista}
               locked={locked && !sinComodines}
+              onSkip={handleSaltar}
             />
           )}
 
@@ -1127,6 +1113,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
               hintText={hintText}
               showHint={mostrarPista}
               locked={locked && !sinComodines}
+              onSkip={handleSaltar}
             />
           )}
 
@@ -1138,6 +1125,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
               hintText={hintText}
               showHint={mostrarPista}
               locked={locked && !sinComodines}
+              onSkip={handleSaltar}
             />
           )}
         </div>
@@ -1163,7 +1151,7 @@ export default function PreguntaRenderer({ question, onResult, onSkip }) {
 
 /* ===== COMPONENTES DE PREGUNTA ===== */
 
-function RespuestaCorta({ question, onResult, hintText, showHint, locked }) {
+function RespuestaCorta({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
   const [value, setValue] = useState("");
   const [feedback, setFeedback] = useState(null);
   const correct = question?.respuesta_correcta?.respuesta ?? "";
@@ -1209,7 +1197,16 @@ function RespuestaCorta({ question, onResult, hintText, showHint, locked }) {
           >
             Comprobar
           </button>
+
+          <button
+            type="button"
+            className="gami-submitBtn"
+            onClick={onSkip}
+          >
+            Saltar
+          </button>
         </div>
+
       </form>
 
       <Feedback
@@ -1222,7 +1219,7 @@ function RespuestaCorta({ question, onResult, hintText, showHint, locked }) {
   );
 }
 
-function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
+function SeleccionMultiple({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
   const [feedback, setFeedback] = useState(null);
   const opcionesBase = question?.opciones?.opciones || [];
   const correctIds = question?.respuesta_correcta?.correctas || [];
@@ -1299,7 +1296,16 @@ function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
           >
             Comprobar
           </button>
+
+          <button
+            type="button"
+            className="gami-submitBtn"
+            onClick={onSkip}
+          >
+            Saltar
+          </button>
         </div>
+
       </form>
 
       <Feedback
@@ -1312,7 +1318,7 @@ function SeleccionMultiple({ question, onResult, hintText, showHint, locked }) {
   );
 }
 
-function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
+function VerdaderoFalso({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
   const [feedback, setFeedback] = useState(null);
   const correct = question?.respuesta_correcta?.respuesta;
   const [value, setValue] = useState(null);
@@ -1375,7 +1381,16 @@ function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
           >
             Comprobar
           </button>
+
+          <button
+            type="button"
+            className="gami-submitBtn"
+            onClick={onSkip}
+          >
+            Saltar
+          </button>
         </div>
+
       </form>
 
       <Feedback
@@ -1388,7 +1403,7 @@ function VerdaderoFalso({ question, onResult, hintText, showHint, locked }) {
   );
 }
 
-function Completar({ question, onResult, hintText, showHint, locked }) {
+function Completar({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
   const [feedback, setFeedback] = useState(null);
   const texto = question?.opciones?.texto_con_espacios || "";
   const correct = question?.respuesta_correcta?.respuestas || [];
@@ -1465,7 +1480,16 @@ function Completar({ question, onResult, hintText, showHint, locked }) {
           >
             Comprobar
           </button>
+
+          <button
+            type="button"
+            className="gami-submitBtn"
+            onClick={onSkip}
+          >
+            Saltar
+          </button>
         </div>
+
       </form>
 
       <Feedback
@@ -1478,7 +1502,7 @@ function Completar({ question, onResult, hintText, showHint, locked }) {
   );
 }
 
-function Ordenamiento({ question, onResult, hintText, showHint, locked }) {
+function Ordenamiento({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
   const [feedback, setFeedback] = useState(null);
   const opciones = (question?.opciones?.opciones || []).map((o) => ({
     id: o.id,
@@ -1553,7 +1577,16 @@ function Ordenamiento({ question, onResult, hintText, showHint, locked }) {
           >
             Comprobar
           </button>
+
+          <button
+            type="button"
+            className="gami-submitBtn"
+            onClick={onSkip}
+          >
+            Saltar
+          </button>
         </div>
+
       </form>
 
       <Feedback
@@ -1566,7 +1599,7 @@ function Ordenamiento({ question, onResult, hintText, showHint, locked }) {
   );
 }
 
-function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
+function Emparejamiento({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
   const [feedback, setFeedback] = useState(null);
   const colA = question?.opciones?.columna_a || [];
   const colB = question?.opciones?.columna_b || [];
@@ -1673,7 +1706,16 @@ function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
           >
             Comprobar
           </button>
+
+          <button
+            type="button"
+            className="gami-submitBtn"
+            onClick={onSkip}
+          >
+            Saltar
+          </button>
         </div>
+
       </form>
 
       <Feedback
@@ -1689,7 +1731,6 @@ function Emparejamiento({ question, onResult, hintText, showHint, locked }) {
 function Feedback({ feedback, hintText, showHint, locked }) {
   if (!feedback) return null;
   const ok = feedback === "ok";
-  if (feedback === "bad" && locked) return null;
 
   return (
     <div
@@ -1702,6 +1743,15 @@ function Feedback({ feedback, hintText, showHint, locked }) {
       <div style={{ fontWeight: 600 }}>
         {ok ? "¡Correcto!" : "Respuesta incorrecta"}
       </div>
+
+      {/* Si es incorrecta y además está locked, mostramos el mismo mensaje guía aquí (inline) */}
+      {!ok && locked && (
+        <div style={{ fontWeight: 500 }}>
+          — Usa <b>Pista</b> o <b>Reintentar</b> para continuar.
+        </div>
+      )}
+
+      {/* Si es correcta y hay pista visible, la incluimos aquí también */}
       {ok && showHint && hintText && (
         <div className="gami-feedback-hint">
           — {hintText}
@@ -1710,3 +1760,4 @@ function Feedback({ feedback, hintText, showHint, locked }) {
     </div>
   );
 }
+

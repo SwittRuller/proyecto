@@ -38,36 +38,6 @@ const CSS = `
 }
 
 /* =======================================================
-   CARD DE MONEDAS (si alguna vez la quieres de vuelta)
-   ======================================================= */
-.gami-card{
-  position:relative;
-  background:var(--stat-bg);
-  border:1px solid var(--stat-border);
-  border-radius:16px;
-  min-width:150px;
-  display:flex;
-  align-items:center;
-  gap:12px;
-  padding:12px 14px;
-  box-shadow:var(--shadow-1);
-  transition:transform .12s ease, box-shadow .12s ease, border-color .12s ease, background .12s ease;
-}
-.gami-card:hover{
-  transform:translateY(-1px);
-  box-shadow:var(--shadow-card);
-  border-color:#cbd5e1;
-  background:#f8fafc;
-}
-.gami-coins-icon{
-  width:38px; height:38px; border-radius:999px;
-  background:var(--coin-bg); color:var(--stat-brand);
-  display:flex; align-items:center; justify-content:center; flex-shrink:0;
-}
-.gami-coins-val{ font-weight:800; color:var(--stat-brand); line-height:1.1; font-size:1.05rem; }
-.gami-coins-label{ color:var(--stat-muted); font-size:.8rem; line-height:1.2; }
-
-/* =======================================================
    COMPONENTE RACHA
    ======================================================= */
 .streak-col{
@@ -101,7 +71,9 @@ const CSS = `
 .ring-track{ fill:none; stroke:var(--ring-track); stroke-width:8; stroke-linecap:round; }
 .ring-progress{
   fill:none; stroke:#ff7a18; stroke-width:8; stroke-linecap:round;
-  transition:stroke-dashoffset .3s ease; filter:drop-shadow(0 0 6px rgba(0,0,0,.25));
+  /* sin transición CSS para que la animación sea SOLO con rAF (igual al hero) */
+  transition:none;
+  filter:drop-shadow(0 0 6px rgba(0,0,0,.25));
 }
 
 /* EFECTO "IGNITE" AL RECLAMAR HOY */
@@ -163,12 +135,6 @@ const CSS = `
 @keyframes flamePulse{ 0%{transform:scale(1); filter:drop-shadow(0 4px 6px rgba(255,122,24,.45));}
   60%{transform:scale(1.08); filter:drop-shadow(0 6px 10px rgba(255,122,24,.6));}
   100%{transform:scale(1); filter:drop-shadow(0 4px 6px rgba(255,122,24,.45));}}
-@keyframes igniteFlamePop{
-  0%{ transform:translateY(8px) scale(.2) rotate(-20deg); filter:drop-shadow(0 0 8px rgba(255,122,24,.9)); }
-  40%{ transform:translateY(-4px) scale(1.4) rotate(8deg); filter:drop-shadow(0 0 18px rgba(255,179,28,.9)); }
-  70%{ transform:translateY(0) scale(.9) rotate(0deg); filter:drop-shadow(0 4px 6px rgba(255,122,24,.45)); }
-  100%{ transform:translateY(0) scale(1) rotate(0deg); filter:drop-shadow(0 4px 6px rgba(255,122,24,.45)); }
-}
 @keyframes badgePulse{ 0%{box-shadow:0 0 0 0 rgba(244,63,94,.30);} 70%{box-shadow:0 0 0 12px rgba(244,63,94,0);} 100%{box-shadow:0 0 0 0 rgba(244,63,94,0);} }
 @keyframes badgeUrgent{ 0%{transform:scale(1);} 50%{transform:scale(1.08);} 100%{transform:scale(1);} }
 
@@ -213,13 +179,12 @@ const CSS = `
 .shop-coin-icon{ width:22px; height:22px; color:#f59e0b; filter:drop-shadow(0 3px 4px rgba(245,158,11,.45)); }
 .shop-amount{ font-weight:900; font-size:1rem; color:#0b1b36; }
 
-/* Badge “Tienda” */
 .shop-status-badge{
   font-size:.7rem; font-weight:700; line-height:1.1; border-radius:999px; padding:4px 8px; white-space:nowrap;
   border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; box-shadow:0 10px 22px rgba(59,130,246,.12);
 }
 
-/* Glow azul suave / pops */
+/* Glow azul */
 @keyframes shopGlow{
   0%{ box-shadow:0 14px 30px rgba(0,0,0,.08), 0 0 12px rgba(59,130,246,.45), 0 0 32px rgba(165,180,252,.25); }
   60%{ box-shadow:0 16px 32px rgba(0,0,0,.10), 0 0 20px rgba(59,130,246,.65), 0 0 44px rgba(165,180,252,.35); }
@@ -265,7 +230,9 @@ const toNumber = (v, d = 0) => {
   return Number.isFinite(n) ? n : d;
 };
 
-/* ========== Componente principal ========== */
+// easing igual al del hero
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
 export default function GamificationStats({
   coins,
   streak,
@@ -275,16 +242,11 @@ export default function GamificationStats({
   className = "",
   ariaLabelCoins = "Ir a Store",
   ariaLabelStreak = "Abrir racha diaria",
-  streakGoalDays = 100, // cuántos días pintan el círculo completo
+  streakGoalDays = 100,
 }) {
-  const {
-    utmCoins,
-    studentStreak,
-    initializeStudentData,
-    getStudentStreak,
-  } = useFuncion();
+  const { utmCoins, studentStreak, initializeStudentData, getStudentStreak } = useFuncion();
 
-  // Inyecta CSS una sola vez
+  // Inyecta estilos una sola vez
   const [stylesInjected, setStylesInjected] = useState(false);
   useEffect(() => {
     if (!stylesInjected) {
@@ -312,16 +274,15 @@ export default function GamificationStats({
   const streakNum =
     streak !== undefined ? toNumber(streak, 0) : toNumber(streakCtx?.current, 0);
 
-  const claimedToday = !!streakCtx?.claimedToday; // ya protegida hoy
-  const needClaimToday = !claimedToday;           // falta reclamar hoy
+  const claimedToday = !!streakCtx?.claimedToday;
+  const needClaimToday = !claimedToday;
 
-  // === Urgencia al final del día ===
+  // Urgencia al final del día
   const [isLate, setIsLate] = useState(false);
   useEffect(() => {
     const checkLate = () => {
-      const now = new Date();
-      const h = now.getHours();
-      setIsLate(h >= 20); // >=20h local => tarde
+      const h = new Date().getHours();
+      setIsLate(h >= 20);
     };
     checkLate();
     const id = setInterval(checkLate, 60 * 1000);
@@ -329,7 +290,6 @@ export default function GamificationStats({
   }, []);
   const urgent = needClaimToday && isLate;
 
-  // Mostrar badge (debajo del aro)
   const showBadge =
     typeof streakAttention === "boolean"
       ? streakAttention || urgent
@@ -338,10 +298,36 @@ export default function GamificationStats({
   // ================== Progreso del anillo (Racha) ==================
   const pctRaw = streakGoalDays > 0 ? streakNum / streakGoalDays : 0;
   const pct = Math.max(0, Math.min(1, pctRaw));
+
   const RADIUS = 32;
   const CIRC = 2 * Math.PI * RADIUS;
+
+  // Estado animado (0..1) + ref del valor previo — igual a tu hero (800ms + easeOutCubic)
+  const [animPct, setAnimPct] = useState(0);
+  const prevPctRef = useRef(0);
+
+  useEffect(() => {
+    const start = prevPctRef.current;
+    const end = pct;
+    const t0 = performance.now();
+    let raf;
+
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / 800);
+      const v = start + (end - start) * easeOutCubic(p);
+      setAnimPct(v);
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+
+    if (raf) cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(step);
+
+    prevPctRef.current = end;
+    return () => { if (raf) cancelAnimationFrame(raf); };
+  }, [pct]);
+
   const dashArray = CIRC;
-  const dashOffset = CIRC * (1 - pct);
+  const dashOffset = CIRC * (1 - animPct);
   const progressStroke = needClaimToday ? "url(#streakDimGrad)" : "url(#streakGrad)";
 
   /* ========== ANIMACIÓN "IGNITE" RACHA ========== */
@@ -356,7 +342,7 @@ export default function GamificationStats({
     prevClaimedRef.current = claimedToday;
   }, [claimedToday]);
 
-  // ===== Tienda: pop si aumentan monedas (visual) =====
+  // ===== Tienda: pop si aumentan monedas =====
   const hasCoins = baseCoins > 0;
   const [igniteShop, setIgniteShop] = useState(false);
   const prevCoinsRef = useRef(baseCoins);
@@ -369,7 +355,7 @@ export default function GamificationStats({
     prevCoinsRef.current = baseCoins;
   }, [baseCoins]);
 
-  // Accesibilidad teclado para botones
+  // Accesibilidad teclado
   const onKey = (cb) => (e) => {
     if (!cb) return;
     if (e.key === "Enter" || e.key === " ") {
@@ -378,12 +364,9 @@ export default function GamificationStats({
     }
   };
 
-  // Badge debajo del círculo (Racha)
   const StatusBadge = () => {
     if (!showBadge) return null;
-    if (claimedToday) {
-      return <span className="streak-status-badge streak-status-safe">Reclamada</span>;
-    }
+    if (claimedToday) return <span className="streak-status-badge streak-status-safe">Reclamada</span>;
     return (
       <span className={"streak-status-badge streak-status-claim " + (urgent ? "streak-status-urgent" : "")}>
         {urgent ? "¡Reclama!" : "Reclamar"}
@@ -434,7 +417,7 @@ export default function GamificationStats({
               />
             </svg>
 
-            {/* disco blanco con flama y número */}
+            {/* disco con flama y número */}
             <div className={"streak-circle-inner " + (needClaimToday ? "dim-num " : "") + (ignite ? "streak-ignite-num" : "")}>
               <div className="streak-inner-stack">
                 <div className="streak-flame-icon">
@@ -448,7 +431,7 @@ export default function GamificationStats({
         <StatusBadge />
       </div>
 
-      {/* ===== Botón Tienda: aro simple con icono + cantidad ===== */}
+      {/* ===== Botón Tienda ===== */}
       <div className="shop-col">
         <button
           type="button"
@@ -467,13 +450,10 @@ export default function GamificationStats({
                   <stop offset="100%" stopColor="#a5b4fc" />
                 </linearGradient>
               </defs>
-              {/* Pista completa gris */}
               <circle className="shop-track" cx="40" cy="40" r="32" strokeWidth="8" strokeLinecap="round" />
-              {/* Aro azul completo (sin cálculos) */}
               <circle className="shop-progress" cx="40" cy="40" r="32" strokeWidth="8" strokeLinecap="round" />
             </svg>
 
-            {/* Disco blanco con icono + cantidad */}
             <div className="shop-circle-inner">
               <div className="shop-inner-stack">
                 <Coins className={"shop-coin-icon" + (igniteShop ? " shop-ignite-bag" : "")} />

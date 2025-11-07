@@ -1090,24 +1090,58 @@ l título */
   justify-content:space-between;
 }
 
-/* === Modo compacto: cuando los detalles están ocultos === */
-.hero.compact{            /* contenedor hero */
-  align-items:center;     /* centra verticalmente las columnas izquierda/derecha */
+/* ====== HERO con áreas ====== */
+.hero{
+  display:grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "title stats"
+    "extra stats";
+  align-items:center;               /* 👈 centra verticalmente title y stats */
+  gap:24px;
+  background: linear-gradient(135deg,#eef5ff,#f7fbff 60%,#ffffff);
+  border:1px solid var(--border);
+  padding: 24px;
+  border-radius: 20px;
+  box-shadow: var(--shadow-1);
 }
-.hero.compact .hero-left{
-  display:flex;
-  width:100%;
-  justify-content:center; /* centra horizontalmente el contenido de la izquierda */
+
+.hero-title-area{ grid-area: title; align-self:center; }
+.hero-extra-area{ grid-area: extra; }
+.hero-right{ grid-area: stats; align-self:center; justify-self:end; display:flex; align-items:center; gap:16px; }
+
+/* Compacto: una sola fila, sin extra */
+.hero.compact{
+  grid-template-rows: auto;
+  grid-template-areas: "title stats";
 }
-.hero.compact .hero-title-row{
-  justify-content:center; /* centra la fila de título+código */
-  width:100%;
-  text-align:center;
+.hero.compact .hero-extra-area{ display:none; }
+
+/* Fila título */
+.hero-title-row{
+  display:flex; align-items:center; gap:12px;
+  flex-wrap:wrap; justify-content:space-between;
 }
-.hero.compact .hero-left h1{
-  margin:0;
-  text-align:center;
+.hero-left h1{ margin:0; color: var(--brand); font-size: clamp(22px, 3vw, 30px); letter-spacing:.2px; }
+
+/* Botón ojito con pulso cuando está cerrado */
+.title-inline{ display:inline-flex; align-items:center; gap:8px; margin-left:8px; flex-wrap:wrap; }
+.mini-link{ appearance:none; background:#fff; border:1px solid #c7d2fe; color:#1d4ed8; font-weight:800; font-size:.85rem;
+  display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; cursor:pointer;
+  box-shadow:0 8px 18px rgba(59,130,246,.12); transition: transform .18s, background .18s, box-shadow .18s, border-color .18s;
 }
+.mini-link:hover{ transform:translateY(-1px); background:#eff6ff; border-color:#93c5fd; box-shadow:0 12px 24px rgba(59,130,246,.18); }
+.mini-link:focus{ outline:2px solid #c7d2fe; outline-offset:2px; }
+.mini-link svg{ width:16px; height:16px; }
+
+/* brillo del ojito cuando los detalles están ocultos */
+.pulse-eye{ animation: pulseGlow 1.6s ease-in-out infinite; }
+@keyframes pulseGlow{
+  0%,100%{ box-shadow:0 8px 18px rgba(59,130,246,.12); }
+  50%{ box-shadow:0 10px 26px rgba(59,130,246,.22); }
+}
+
   /* Alinea código + botón dentro del H1 */
 .title-inline{
   display:inline-flex;
@@ -1128,47 +1162,51 @@ l título */
 
       <div className="course-detail">
         {/* HERO */}
-        <div className={`hero ${!heroOpen ? "compact" : ""}`}>
-          <div className="hero-left">
-            <div className="hero-title-row">
-              <h1>
-                {curso.nombre}
-                <span className="title-inline">
-                  <span className="code-pill">{curso.codigo_curso}</span>
+        {/* HERO */}
+<div className={`hero ${!heroOpen ? "compact" : ""}`}>
+  {/* Título (izquierda, centrado vertical) */}
+  <div className="hero-title-area hero-left">
+    <div className="hero-title-row">
+      <h1>
+        {curso.nombre}
+        <span className="title-inline">
+          <span className="code-pill">{curso.codigo_curso}</span>
+          <button
+            className={`mini-link ${!heroOpen ? "pulse-eye" : ""}`}
+            onClick={toggleHeroOpen}
+            aria-expanded={heroOpen}
+            aria-controls="hero-extra"
+            title={heroOpen ? "Ocultar detalles del curso" : "Mostrar detalles del curso"}
+          >
+            {heroOpen ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
+        </span>
+      </h1>
+    </div>
+  </div>
 
-                  <button
-                    className={`mini-link ${!heroOpen ? "pulse-eye" : ""}`}
-                    onClick={toggleHeroOpen}
-                    aria-expanded={heroOpen}
-                    aria-controls="hero-extra"
-                    title={heroOpen ? "Ocultar detalles del curso" : "Mostrar detalles del curso"}
-                  >
-                    {heroOpen ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+  {/* Círculos (derecha, centrados vertical) */}
+  <div className="hero-right">
+    <ProgressRing size={140} stroke={12} value={ringValue} label="Progreso" glow />
+    <GamificationStats
+      onCoinsClick={() => navigate(`/curso/${codigoCurso}/store`)}
+      onStreakClick={() => setOpenStreak(true)}
+    />
+  </div>
 
-                </span>
-              </h1>
-            </div>
-
-
-            {heroOpen && (
-              <div id="hero-extra">
-                <p className="hero-desc">{curso.descripcion || "Este curso aún no tiene descripción."}</p>
-                <div className="hero-hints">
-                  <Info size={16} /> <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="hero-right">
-            <ProgressRing size={140} stroke={12} value={ringValue} label="Progreso" glow />
-            <GamificationStats
-              onCoinsClick={() => navigate(`/curso/${codigoCurso}/store`)}
-              onStreakClick={() => setOpenStreak(true)}
-            />
-          </div>
+  {/* Extra (debajo del título; al cerrar ojo se oculta por CSS) */}
+  <div id="hero-extra" className="hero-extra-area">
+    {heroOpen && (
+      <>
+        <p className="hero-desc">{curso.descripcion || "Este curso aún no tiene descripción."}</p>
+        <div className="hero-hints">
+          <Info size={16} /> <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
         </div>
+      </>
+    )}
+  </div>
+</div>
+
 
         {/* ESTRUCTURA */}
         <div className="course-structure">

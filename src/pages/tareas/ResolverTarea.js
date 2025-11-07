@@ -160,70 +160,93 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
   );
 }
 
+/* ===================== Modal bonito de compra de Comodín ===================== */
+function BuyComodinModal({
+  open,
+  item,
+  coinsNow = 0,
+  onCancel,
+  onConfirm,
+  confirming = false,
+  canBuy = false,
+}) {
+  if (!open || !item) return null;
 
-/* ===================== Modal de respuesta correcta ===================== */
-function CorrectAnswerModal({ open, onContinue, autoMs = null }) {
-  const [pieces, setPieces] = React.useState([]);
-
-  React.useEffect(() => {
-    if (!open) return;
-    const conf = Array.from({ length: 22 }, (_, i) => ({
-      id: i,
-      x: (Math.random() * 140 - 70) | 0,
-      y: (Math.random() * -160 - 60) | 0,
-      r: (Math.random() * 360) | 0,
-      d: 700 + Math.random() * 500,
-      s: 8 + Math.random() * 6,
-    }));
-    setPieces(conf);
-
-    // 👇 Solo habría auto-avance si se suministra un número en autoMs (>0)
-    if (typeof autoMs === "number" && autoMs > 0) {
-      const t = setTimeout(() => onContinue?.(), autoMs);
-      return () => clearTimeout(t);
-    }
-  }, [open, onContinue, autoMs]);
-
-  if (!open) return null;
+  const price = Number(item.price || 0);
+  const after = Math.max(0, coinsNow - price);
 
   return (
-    <div className="ok-overlay" role="dialog" aria-modal="true" aria-label="Respuesta correcta">
-      <div className="ok-card">
-        <div className="ok-confetti" aria-hidden>
-          {pieces.map((p) => (
-            <span
-              key={p.id}
-              className="ok-piece"
-              style={{
-                transform: `translate(${p.x}px, ${p.y}px) rotate(${p.r}deg)`,
-                animationDuration: `${p.d}ms`,
-                width: `${p.s}px`,
-                height: `${p.s * 0.6}px`,
-              }}
-            />
-          ))}
+    <div className="buy-overlay" role="dialog" aria-modal="true" aria-label="Comprar comodín">
+      <div className="buy-card">
+        <div className="buy-ribbon">
+          <span className="buy-coin">₡</span>
+          <span>Compra de Comodín</span>
         </div>
 
-        <div className="ok-icon">
-          <CheckCircle size={40} />
+        <div className="buy-iconWrap" aria-hidden>
+          <div className="buy-iconAura" />
+          <div className="buy-icon">✨</div>
         </div>
-        <h3 className="ok-title">¡Respuesta correcta!</h3>
-        <p className="ok-sub">Pulsa <strong>Continuar</strong> para avanzar.</p>
 
-        {/* 👇 Barra de cuenta atrás solo si autoMs está activo */}
-        {typeof autoMs === "number" && autoMs > 0 && (
-          <div className="ok-autobar"><span /></div>
-        )}
+        <h3 className="buy-title">{item.nombre || "Comodín"}</h3>
+        <p className="buy-sub">
+          Este comodín se aplicará <strong>solo al componente actual</strong>.  
+          No se comparte con otros componentes.
+        </p>
 
-        <div className="rt-buttons" style={{ marginTop: 10 }}>
-          <button className="rt-btn rt-btn-primary" onClick={onContinue}>
-            Continuar ahora
+        <div className="buy-grid">
+          <div className="buy-kpi">
+            <div className="buy-kpi-label">Saldo actual</div>
+            <div className="buy-kpi-value">{coinsNow} UTMCoins</div>
+          </div>
+          <div className="buy-kpi">
+            <div className="buy-kpi-label">Precio</div>
+            <div className="buy-kpi-value">{price} UTMCoins</div>
+          </div>
+          <div className="buy-kpi buy-kpi-strong">
+            <div className="buy-kpi-label">Saldo tras comprar</div>
+            <div className="buy-kpi-value">{after} UTMCoins</div>
+          </div>
+        </div>
+
+        <div className="buy-actions">
+          <button className="rt-btn rt-btn-ghost" onClick={onCancel}>
+            Cancelar
+          </button>
+          <button
+            className="rt-btn rt-btn-primary"
+            onClick={onConfirm}
+            disabled={confirming || !canBuy}
+            title={canBuy ? "Comprar comodín para este componente" : "Saldo insuficiente o sin stock"}
+          >
+            {confirming ? "Comprando…" : "Comprar ahora"}
           </button>
         </div>
+
+        {!canBuy && (
+          <div className="buy-banner">
+            Necesitas {Math.max(0, price - coinsNow)} UTMCoins adicionales para completar la compra.
+          </div>
+        )}
       </div>
     </div>
   );
 }
+
+
+/* ===================== Toast de respuesta correcta (2s) ===================== */
+function CorrectToast() {
+  return (
+    <div className="rt-toast rt-toast-correct" role="status" aria-live="polite">
+      <div className="rt-toast-dot" />
+      <strong>¡Respuesta correcta!</strong>
+      <span className="rt-toast-sub">Avanzando…</span>
+    </div>
+  );
+}
+
+
+
 
 export default function ResolverTarea() {
   const { codigoCurso, tareaId } = useParams();
@@ -248,17 +271,19 @@ export default function ResolverTarea() {
   const [tarea, setTarea] = useState(null);
 
   // modal de correcta
-  const [showCorrect, setShowCorrect] = useState(false);
+  const [showCorrectToast, setShowCorrectToast] = useState(false);
+  const correctToastTimerRef = useRef(null);
+
 
   // avanzar después del modal de correcta
   const advanceAfterCorrect = useCallback(() => {
-    setShowCorrect(false);
-    setQueue((prevQueue) => {
-      if (!prevQueue.length) return prevQueue;
-      const [, ...rest] = prevQueue;
-      return rest;
-    });
-  }, []);
+  setQueue((prevQueue) => {
+    if (!prevQueue.length) return prevQueue;
+    const [, ...rest] = prevQueue;
+    return rest;
+  });
+}, []);
+
 
   // componente dueño (para volver y para comodines compartidos entre tareas del mismo componente)
   const [componentId, setComponentId] = useState(
@@ -338,6 +363,8 @@ export default function ResolverTarea() {
   }, [comodin, buyStoreItem, refreshUTMCoins, componentId]);
 
 
+
+  
   // actividades de la tarea
   const [activities, setActivities] = useState([]);
   const [queue, setQueue] = useState([]);
@@ -349,6 +376,7 @@ export default function ResolverTarea() {
   const [completionSent, setCompletionSent] = useState(false);
   const [startedAt] = useState(() => new Date());
   const [sending, setSending] = useState(false);
+  
 
   // recompensa
   const [showReward, setShowReward] = useState(false);
@@ -626,7 +654,7 @@ export default function ResolverTarea() {
     sentCompletionRef.current = true;
     setCompletionSent(true); // <- importante para desbloquear salida
     return r;
-  }, [curso, tarea, activities, results, reportTaskCompletion, startedAt]);
+  }, [curso, tarea, activities, results, reportTaskCompletion, startedAt, componentId]);
 
   const extractOptions = (a) => {
     let op = a?.opciones;
@@ -702,7 +730,7 @@ export default function ResolverTarea() {
 
   // auto-report + refresco post-completado
   useEffect(() => {
-    if (!done || isReview || showCorrect) return;
+   if (!done || isReview || showCorrectToast) return;
     if (completionSent) return;
     if (wasCompletedBefore) return;
     if (!curso || !tarea) return;
@@ -812,7 +840,7 @@ export default function ResolverTarea() {
   }, [
     done,
     isReview,
-    showCorrect,   // 👈 importante
+    showCorrectToast,   // 👈 importante
     completionSent,
     wasCompletedBefore,
     curso,
@@ -822,6 +850,11 @@ export default function ResolverTarea() {
     activities,
     tareaId,
   ]);
+
+  useEffect(() => () => {
+  if (correctToastTimerRef.current) clearTimeout(correctToastTimerRef.current);
+}, []);
+
 
   /* ============================ carga inicial ============================ */
   useEffect(() => {
@@ -1174,36 +1207,42 @@ export default function ResolverTarea() {
   const skipQuestion = goNext;
 
   const handleResult = useCallback(
-    (res) => {
-      if (isReview) return;
-      if (currentIndex == null || !currentActivity) return;
+  (res) => {
+    if (isReview) return;
+    if (currentIndex == null || !currentActivity) return;
 
-      const isObj = typeof res === "object" && res !== null;
-      const isCorrect = isObj ? !!res.correct : !!res;
-      const answer = isObj
-        ? res.answer ?? null
-        : results[currentActivity.id]?.answer ?? null;
-      const meta = isObj
-        ? res.meta ?? null
-        : results[currentActivity.id]?.meta ?? null;
+    const isObj = typeof res === "object" && res !== null;
+    const isCorrect = isObj ? !!res.correct : !!res;
+    const answer = isObj
+      ? res.answer ?? null
+      : results[currentActivity.id]?.answer ?? null;
+    const meta = isObj
+      ? res.meta ?? null
+      : results[currentActivity.id]?.meta ?? null;
 
-      setResults((prev) => ({
-        ...prev,
-        [currentActivity.id]: {
-          correct: prev[currentActivity.id]?.correct || isCorrect,
-          attempts: (prev[currentActivity.id]?.attempts ?? 0) + 1,
-          answer,
-          meta,
-        },
-      }));
+    setResults((prev) => ({
+      ...prev,
+      [currentActivity.id]: {
+        correct: prev[currentActivity.id]?.correct || isCorrect,
+        attempts: (prev[currentActivity.id]?.attempts ?? 0) + 1,
+        answer,
+        meta,
+      },
+    }));
 
-      if (isCorrect) {
-        // Mostramos modal de correcta y diferimos el avance
-        setShowCorrect(true);
-      }
-    },
-    [currentIndex, currentActivity, results, isReview]
-  );
+    if (isCorrect) {
+      // ✅ mostrar barra verde 2s y avanzar
+      setShowCorrectToast(true);
+      if (correctToastTimerRef.current) clearTimeout(correctToastTimerRef.current);
+      correctToastTimerRef.current = setTimeout(() => {
+        setShowCorrectToast(false);
+        advanceAfterCorrect(); // rota la cola
+      }, 2000);
+    }
+  },
+  [isReview, currentIndex, currentActivity, results, advanceAfterCorrect]
+);
+
 
   const restartAll = useCallback(() => {
     if (isReview) return;
@@ -1554,6 +1593,7 @@ export default function ResolverTarea() {
                 onSkip={skipQuestion}
                 componentId={componentId}
                 comodinesRefreshKey={comodinesRefreshKey}
+                showInlineCorrect={showCorrectToast}
               />
             ) : (
               <div className="rt-empty">
@@ -1566,12 +1606,11 @@ export default function ResolverTarea() {
         </main>
       </div>
 
-      <CorrectAnswerModal
-        open={showCorrect}
-        onContinue={advanceAfterCorrect}
-      />
+      
 
-      {showReward && !showCorrect && (
+  
+
+      {showReward && !showCorrectToast  && (
         <RewardOverlay
           coins={coinsEarned}
           onBack={attemptLeave}
@@ -1580,6 +1619,7 @@ export default function ResolverTarea() {
           onClose={attemptLeave}
         />
       )}
+
 
       {/* Modal de confirmación de salida */}
       <ConfirmExitModal
@@ -1600,25 +1640,20 @@ export default function ResolverTarea() {
       />
 
       {comodin && (
-        <ConfirmExitModal
-          open={confirmBuyOpen}
-          title="¿Confirmar compra del comodín?"
-          message={
-            `Vas a comprar "${comodin.nombre}" por ${Number(comodin.price || 0)} UTMCoins.\n` +
-            `Saldo actual: ${coinsNow} UTMCoins.\n` +
-            `Saldo después de comprar: ${Math.max(0, coinsNow - Number(comodin.price || 0))} UTMCoins.`
-          }
-          cancelLabel="Cancelar"
-          confirmLabel={buyingComodin ? "Comprando…" : "Comprar"}
-          confirmDisabled={buyingComodin || !canBuyComodin}
-          onCancel={() => setConfirmBuyOpen(false)}
-          onConfirm={async () => {
-            // ejecuta la compra real
-            await buyOneComodin();
-            setConfirmBuyOpen(false);
-          }}
-        />
-      )}
+  <BuyComodinModal
+    open={confirmBuyOpen}
+    item={comodin}
+    coinsNow={coinsNow}
+    confirming={buyingComodin}
+    canBuy={canBuyComodin}
+    onCancel={() => setConfirmBuyOpen(false)}
+    onConfirm={async () => {
+      await buyOneComodin();
+      setConfirmBuyOpen(false);
+    }}
+  />
+)}
+
 
       {RT_STYLES}
     </div>
@@ -1626,7 +1661,7 @@ export default function ResolverTarea() {
 }
 
 /* ================= Renderers puente ================= */
-function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefreshKey }) {
+function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefreshKey, showInlineCorrect }) {
   const isGame = activity?.tipo_actividad === "juego";
   const isQuestion = activity?.tipo_actividad === "pregunta";
 
@@ -1637,6 +1672,7 @@ function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefr
         onResult={onResult}
         componentId={componentId}
         comodinesRefreshKey={comodinesRefreshKey}
+        showInlineCorrect={showInlineCorrect}
       />
     );
   }
@@ -1649,6 +1685,7 @@ function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefr
         onSkip={onSkip}
         componentId={componentId}
         comodinesRefreshKey={comodinesRefreshKey}
+        showInlineCorrect={showInlineCorrect}
       />
     );
   }
@@ -1677,6 +1714,7 @@ function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefr
     </div>
   );
 }
+
 
 function ReviewAnswers({ activities, results }) {
   const formatValue = (v) => {
@@ -1736,7 +1774,9 @@ function ReviewAnswers({ activities, results }) {
         );
       })}
     </div>
+    
   );
+  
 }
 
 /* ============================= Estilos unificados ============================= */
@@ -2069,11 +2109,18 @@ const RT_STYLES = (
   }
   .rt-btn svg { flex-shrink:0; }
 
-  .rt-btn:hover {
-    transform: translateY(-1px);
-    box-shadow: var(--rt-shadow-hover);
-    background:#f8fafc;
-  }
+  /* Hover genérico: no toques fondo, solo animación */
+.rt-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--rt-shadow-hover);
+}
+
+/* Hover específico del primario: mantener el gradiente */
+.rt-btn-primary:hover{
+  background: linear-gradient(90deg,#4f46e5,#7c3aed);
+  filter:brightness(1.05);
+}
+
 
   .rt-btn-back {
     background:#f8fafc;
@@ -2743,5 +2790,94 @@ const RT_STYLES = (
   @keyframes okShrink {
     from{ width:100% } to{ width:0% }
   }
+
+  /* ====== Buy Comodín Modal ====== */
+.buy-overlay{
+  position:fixed; inset:0; z-index:9998; display:grid; place-items:center;
+  padding:16px; background:rgba(0,0,0,.6); backdrop-filter:blur(6px);
+  animation: cxmFade .2s ease;
+}
+.buy-card{
+  width:min(92vw, 440px);
+  background:linear-gradient(135deg,#0b1430,#0f1f4a 70%,#0a1430);
+  color:#fff; border-radius:22px; border:1px solid rgba(59,130,246,.35);
+  box-shadow:0 30px 80px rgba(0,0,0,.45), 0 0 60px rgba(59,130,246,.25);
+  padding:22px 16px 18px; position:relative; text-align:center;
+  animation: cxmPop .28s cubic-bezier(.16,1,.3,1);
+}
+.buy-ribbon{
+  position:absolute; top:0; left:0; right:0;
+  display:flex; gap:6px; align-items:center; justify-content:center;
+  padding:6px 10px; border-radius:22px 22px 0 0;
+  background:linear-gradient(90deg,#1d4ed8,#3b82f6);
+  font-size:.7rem; font-weight:800; letter-spacing:.06em;
+  box-shadow:0 8px 20px rgba(59,130,246,.35);
+}
+.buy-coin{ font-weight:900; filter:drop-shadow(0 0 8px rgba(255,215,0,.8)); }
+.buy-iconWrap{ position:relative; margin-top:28px; margin-bottom:10px; display:flex; justify-content:center; }
+.buy-iconAura{
+  position:absolute; width:64px; height:64px; border-radius:9999px;
+  background:radial-gradient(circle at 30% 30%, rgba(59,130,246,.5), transparent 70%);
+  filter:blur(10px);
+}
+.buy-icon{
+  width:46px; height:46px; border-radius:14px;
+  display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(135deg,#eff6ff,#dbeafe); color:#1d4ed8;
+  border:2px solid #93c5fd; box-shadow:0 10px 22px rgba(59,130,246,.35);
+  font-weight:800;
+}
+.buy-title{ margin:2px 0 0; font-size:1.1rem; font-weight:900; }
+.buy-sub{ margin:6px auto 12px; max-width:340px; color:#c7d2fe; font-size:.9rem; }
+.buy-grid{
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:8px 0 12px;
+}
+.buy-kpi{
+  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);
+  border-radius:12px; padding:10px;
+}
+.buy-kpi-strong{ background:rgba(16,185,129,.12); border-color:rgba(16,185,129,.3); }
+.buy-kpi-label{ font-size:.7rem; letter-spacing:.06em; text-transform:uppercase; opacity:.8; }
+.buy-kpi-value{ font-size:1.05rem; font-weight:900; }
+.buy-actions{ display:flex; justify-content:center; gap:10px; margin-top:6px; }
+.buy-banner{
+  margin-top:10px; font-size:.85rem; color:#fee2e2; background:rgba(239,68,68,.25);
+  border:1px solid rgba(239,68,68,.45); border-radius:12px; padding:8px 10px;
+}
+@media(max-width:480px){
+  .buy-grid{ grid-template-columns:1fr 1fr; }
+}
+
+/* ====== Toast correcto ====== */
+.rt-toast{
+  position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+  z-index:9999; display:flex; align-items:center; gap:8px;
+  padding:10px 14px; border-radius:12px; font-size:.92rem; font-weight:700;
+  box-shadow:0 12px 30px rgba(0,0,0,.18); animation: toastIn .18s ease;
+}
+.rt-toast-correct{
+  background:linear-gradient(135deg,#16a34a,#22c55e);
+  color:#fff; border:1px solid rgba(255,255,255,.2);
+}
+.rt-toast-sub{ font-weight:600; opacity:.9; }
+.rt-toast-dot{ width:10px; height:10px; border-radius:999px; background:#fff; box-shadow:0 0 0 6px rgba(255,255,255,.18); }
+@keyframes toastIn { from{ transform:translateX(-50%) translateY(10px); opacity:0 } to{ transform:translateX(-50%) translateY(0); opacity:1 } }
+
+
+/* ====== Toast correcto ====== */
+.rt-toast{
+  position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+  z-index:9999; display:flex; align-items:center; gap:8px;
+  padding:10px 14px; border-radius:12px; font-size:.92rem; font-weight:700;
+  box-shadow:0 12px 30px rgba(0,0,0,.18); animation: toastIn .18s ease;
+}
+.rt-toast-correct{
+  background:linear-gradient(135deg,#16a34a,#22c55e);
+  color:#fff; border:1px solid rgba(255,255,255,.2);
+}
+.rt-toast-sub{ font-weight:600; opacity:.9; }
+.rt-toast-dot{ width:10px; height:10px; border-radius:999px; background:#fff; box-shadow:0 0 0 6px rgba(255,255,255,.18); }
+@keyframes toastIn { from{ transform:translateX(-50%) translateY(10px); opacity:0 } to{ transform:translateX(-50%) translateY(0); opacity:1 } }
+
   `}</style>
 );
