@@ -1279,14 +1279,20 @@ export const funcionService = {
   },
 
   async getExamWithQuestions(examId, opts = {}) {
-    const { shuffle = false, limit, revealAnswers = false, strictTime = true } = opts;
+    const {
+      shuffle = false,
+      limit,
+      revealAnswers = false,
+      strictTime = true,
+      qa = false,              // <- NUEVO
+    } = opts;
+
     const qs = new URLSearchParams();
     if (shuffle) qs.set('shuffle', 'true');
     if (revealAnswers) qs.set('revealAnswers', 'true');
     if (strictTime === false) qs.set('strictTime', 'false');
     if (limit) qs.set('limit', String(limit));
-    // includeOrigin por defecto true en el server; si quisieras false:
-    // qs.set('includeOrigin', 'false');
+    if (qa) qs.set('qa', '1'); // <- NUEVO: activa bypass en no-producción
 
     const url = `/api/exams/${examId}/with-questions${qs.toString() ? `?${qs.toString()}` : ''}`;
     return authenticatedRequest(url);

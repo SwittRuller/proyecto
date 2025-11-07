@@ -17,6 +17,17 @@ const fmtDate = (d) => {
   }
 }
 
+const getItemHorario = (it) => {
+  const v =
+    it?.horario_examen_id ??
+    it?.horario_id ??
+    it?.exam?.horario_examen_id ??
+    it?.examen?.horario_examen_id ??
+    it?.horario?.id ??
+    null;
+  return v != null ? Number(v) : null;
+};
+
 const toBool = (v) => {
   const s = String(v).toLowerCase()
   return v === true || v === 1 || s === "1" || s === "true" || s === "t"
@@ -229,6 +240,7 @@ export default function Examen() {
   const [course, setCourse] = useState(null)
   const [mySchedule, setMySchedule] = useState(null)
   const [examId, setExamId] = useState(null)
+  const [courseExams, setCourseExams] = useState([])
 
   const [resumeOffer, setResumeOffer] = useState(null)
 
@@ -602,39 +614,71 @@ export default function Examen() {
 
   // --------------------- Elegir examen aleatorio del curso ---------------------
   useEffect(() => {
-    let alive = true
-      ; (async () => {
-        if (!course?.id) {
-          console.log("[v0] examId useEffect - no course.id")
-          setExamId(null)
-          return
+    let alive = true;
+    (async () => {
+      if (!course?.id || !mySchedule?.horario_id) {
+        setExamId(null);
+        return;
+      }
+      try {
+        const data = await fetchCourseExams?.(Number(course.id));
+        const items = Array.isArray(data?.items) ? data.items : [];
+
+        const scheduleId = Number(mySchedule.horario_id);
+        // Solo exámenes VINCULADOS a mi horario
+        const pool = items.filter((it) => getItemHorario(it) === scheduleId);
+
+        if (!pool.length) {
+          console.warn("[Examen] No hay examen vinculado al horario", scheduleId, items);
+          setExamId(null);
+          setError(`No hay un examen asignado a tu horario #${scheduleId}.`);
+          return;
         }
-        try {
-          console.log("[v0] examId useEffect - fetching exams for course:", course.id)
-          const data = await fetchCourseExams?.(Number(course.id))
-          const items = Array.isArray(data?.items) ? data.items : []
-          console.log("[v0] examId useEffect - items received:", items.length)
-          if (!alive) return
-          const uniqueExamIds = [...new Set(items.map((it) => it?.exam?.id).filter(Boolean))]
-          console.log("[v0] examId useEffect - unique exam IDs:", uniqueExamIds)
-          if (!uniqueExamIds.length) {
-            console.log("[v0] examId useEffect - no exams found")
-            setExamId(null)
-            return
-          }
-          const randomExamId = uniqueExamIds[Math.floor(Math.random() * uniqueExamIds.length)]
-          console.log("[v0] examId useEffect - selected exam ID:", randomExamId)
-          setExamId(randomExamId)
-        } catch (err) {
-          console.error("[v0] examId useEffect - error:", err)
-          if (!alive) return
-          setExamId(null)
+
+        // Elige uno de los que SÍ coinciden con el horario
+        const choice = pool[Math.floor(Math.random() * pool.length)];
+        const chosenExamId =
+          choice?.exam?.id ??
+          choice?.examen?.id ??
+          choice?.exam_id ??
+          null;
+
+        if (!alive) return;
+        if (!chosenExamId) {
+          setExamId(null);
+          setError("No se pudo determinar el ID del examen para tu horario.");
+          return;
         }
-      })()
-    return () => {
-      alive = false
+
+        setExamId(chosenExamId);
+        setError("");
+      } catch (err) {
+        console.error("[Examen] error obteniendo exámenes:", err);
+        if (!alive) return;
+        setExamId(null);
+        setError("No se pudieron cargar los exámenes del curso.");
+      }
+    })();
+    return () => { alive = false; };
+  }, [course?.id, mySchedule?.horario_id, fetchCourseExams]);
+
+  // 2) Elegir examen compatible con mi horario (o que no tenga horario asignado)
+  useEffect(() => {
+    if (!course?.id) return;
+    if (!Array.isArray(courseExams) || courseExams.length === 0) return;
+    const hid = Number(mySchedule?.horario_id);
+    // Preferir los atados a mi horario; si no hay, permitir los de horario NULL
+    let fits = courseExams.filter(ex =>
+      ex?.horario_examen_id == null || Number(ex.horario_examen_id) === hid
+    );
+    if (fits.length === 0) {
+      setError(`No hay exámenes vinculados a tu horario (${hid}).`);
+      setExamId(null);
+      return;
     }
-  }, [course?.id, fetchCourseExams])
+    const chosen = fits[Math.floor(Math.random() * fits.length)];
+    setExamId(chosen.id);
+  }, [course?.id, mySchedule?.horario_id, courseExams]);
 
   // --------------------- Intentar reanudar (solo ofrecer) ---------------------
   useEffect(() => {
@@ -786,7 +830,11 @@ export default function Examen() {
         return
       }
 
-      const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: false })
+      const data = await getExamWithQuestions(Number(examId), {
+        shuffle: false,
+        strictTime: false,
+        qa: qaMode,             // <- añadir
+      });
       if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen")
       const rawQs = data.questions || []
       const uniqQs = dedupeByCanonicalKey(rawQs)
@@ -924,7 +972,11 @@ export default function Examen() {
 
       setPresentacion(pres)
 
-      const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: true })
+      const data = await getExamWithQuestions(Number(examId), {
+        shuffle: false,
+        strictTime: true,
+        qa: qaMode,             // <- añadir
+      });
       if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen")
       const rawQs = data.questions || []
       const uniqQs = dedupeByCanonicalKey(rawQs)
@@ -960,7 +1012,11 @@ export default function Examen() {
             fecha_inicio: new Date().toISOString(),
             qa_bypass: true,
           })
-          const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: true })
+          const data = await getExamWithQuestions(Number(examId), {
+            shuffle: false,
+            strictTime: true,
+            qa: qaMode,             // <- añadir
+          });
           if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen")
           setExamen({ ...(data.exam || {}), preguntas: data.questions || [] })
           const secs = (data.exam?.tiempo_limite_minutos || 10) * 60
