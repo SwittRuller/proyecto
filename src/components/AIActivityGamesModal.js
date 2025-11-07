@@ -553,20 +553,7 @@ export default function AIActivityGamesModal({
                   <option value="medio">Medio (Intermedio)</option>
                   <option value="dificil">Difícil (Avanzado)</option>
                 </select>
-              </div>
-              <div className="config-item">
-                <label>
-                  <Target size={14} />
-                  Puntuación máxima
-                </label>
-                <input
-                  type="number"
-                  min={10}
-                  max={1000}
-                  value={puntuacionMax}
-                  onChange={e => setPuntuacionMax(Number(e.target.value))}
-                />
-              </div>
+              </div>-
             </div>
           </div>
 

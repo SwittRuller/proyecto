@@ -19,6 +19,396 @@ const toNumber = (v, d = 0) => {
   return Number.isFinite(n) ? n : d
 }
 
+
+/* ===== Presentacionales estables (fuera de CursoDetalle) ===== */
+const LinearProgress = ({ value, color, height = 10, label }) => (
+  <div className="lp-wrap">
+    <div className="lp-track" style={{ height }}>
+      <div className="lp-fill" style={{ width: `${value}%`, background: color }} />
+    </div>
+    {label ? <span className="lp-label">{label}</span> : null}
+  </div>
+);
+
+function CircularComponent({
+  component,
+  showDetails = false,
+  calculateRealProgress,
+  isCompletedItem,
+  isUnlockedItem,
+  handleComponentClick,
+}) {
+  const progress = toNumber(calculateRealProgress(component), 0);
+  const completed = isCompletedItem(component);
+  const unlocked = isUnlockedItem(component);
+  const showBeacon = unlocked && !completed && progress < 100;
+
+  return (
+    <button
+      key={component.id}
+      className={`circular-component ${completed ? "is-completed" : ""} ${!unlocked ? "is-locked" : ""}`}
+      onClick={() => unlocked && handleComponentClick(component)}
+      disabled={!unlocked}
+      title={unlocked ? "Abrir componente" : "Bloqueado"}
+      aria-label={`${component.nombre} ${progress}%`}
+    >
+      <div className="component-circle">
+        {showBeacon && (
+          <span className="guide-beacon" aria-hidden="true">
+            <span className="beacon-ping" />
+            <span className="beacon-dot" />
+          </span>
+        )}
+        <ProgressRing size={140} stroke={12} value={progress} glow animate={false} />
+        {!unlocked && (
+          <div className="lock-overlay" aria-hidden="true">
+            <Lock className="w-4 h-4" />
+          </div>
+        )}
+      </div>
+
+      <div className="component-info">
+        <h4 className="component-name" title={component.nombre}>{component.nombre}</h4>
+        {showDetails && (
+          <div className="tags-row">
+            <span className="pill muted">{component.tipo}</span>
+            {completed ? <span className="pill win">Completado</span> : null}
+            {!unlocked ? <span className="pill lock">Bloqueado</span> : null}
+          </div>
+        )}
+      </div>
+    </button>
+  );
+}
+
+const ModuleSection = React.memo(function ModuleSection({
+  mod,
+  codigoCurso,
+  calculateRealProgress,
+  filterComponents,
+  typeStyle,
+  navigate,
+  showDetails = false,
+  calculateRealProgressFn,   // alias opcional si lo prefieres
+  isCompletedItem,
+  isUnlockedItem,
+  handleComponentClick,
+}) {
+  const progress = toNumber(calculateRealProgress(mod), 0);
+  const t = typeStyle[mod.tipo] || {};
+  const compsAll = (mod.children || []).filter((c) => c.tipo === "componente");
+  const comps = filterComponents(compsAll);
+
+  return (
+    <section className="module-section" style={{ background: t.bg }}>
+      <header className="module-header">
+        <div className="module-title">
+          <span className="type-dot" style={{ background: t.color }} />
+          <h3 style={{ color: t.color }}>{mod.nombre}</h3>
+        </div>
+
+        <div className="module-toolbar">
+          <div className="module-progress">
+            <LinearProgress value={progress} color={t.color} height={8} />
+            <span className="progress-text">{progress}%</span>
+          </div>
+
+          <button
+            className="chip"
+            title="Ver recursos del módulo"
+            onClick={() => navigate(`/curso/${codigoCurso}/modulo/${mod.id}/recursos`)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <FolderOpen size={16} /> Recursos
+            {typeof mod.recursos_count === "number" && (
+              <span className="count-badge">{mod.recursos_count}</span>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {mod.descripcion && showDetails ? <p className="muted mtop">{mod.descripcion}</p> : null}
+
+      <div className="components-grid">
+        {comps.length ? (
+          comps.map((c) => (
+            <CircularComponent
+              key={c.id}
+              component={c}
+              showDetails={showDetails}
+              calculateRealProgress={calculateRealProgress}
+              isCompletedItem={isCompletedItem}
+              isUnlockedItem={isUnlockedItem}
+              handleComponentClick={handleComponentClick}
+            />
+          ))
+        ) : (
+          <div className="empty-mini">No hay componentes para este filtro</div>
+        )}
+      </div>
+    </section>
+  );
+});
+
+function LevelTestGate({ nivel, codigoCurso }) {
+  const navigate = useNavigate();
+  const { getLevelTestStatus, startLevelTest } = useFuncion();
+  const [state, setState] = React.useState({ loading: true, status: "loading" });
+
+  const [showInfo, setShowInfo] = React.useState(false);
+  const [dontShowAgain, setDontShowAgain] = React.useState(false);
+  const storageKey = `hideLevelTestInfo:${codigoCurso}:${nivel.id}`;
+
+  React.useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const data = await getLevelTestStatus(nivel.id);
+        if (!alive) return;
+        setState({ loading: false, ...data });
+
+        const shouldSilence = (() => {
+          try { return localStorage.getItem(storageKey) === "1"; } catch { return false; }
+        })();
+        if (!shouldSilence && data.status !== "approved" && data.status !== "no_test") {
+          setShowInfo(true);
+        }
+      } catch {
+        if (alive) setState({ loading: false, error: true });
+      }
+    })();
+    return () => { alive = false; };
+  }, [nivel.id, getLevelTestStatus]); // deps correctos
+
+  const closeInfo = () => {
+    if (dontShowAgain) {
+      try { localStorage.setItem(storageKey, "1"); } catch { }
+    }
+    setShowInfo(false);
+  };
+
+  const goToTest = async () => {
+    try {
+      if (state.status === "in_progress") {
+        navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${state.presentacionId}`);
+      } else {
+        const res = await startLevelTest(state.testId);
+        navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${res.presentacionId}`);
+      }
+    } finally {
+      closeInfo();
+    }
+  };
+
+  if (state.loading || state.status === "no_test" || state.error) return null;
+
+  const Attempts = () => (
+    <span className="tg-tries">
+      {state.restantes} / {state.intentosMax} intentos
+    </span>
+  );
+  const CoinsBadge = () => (
+    <span className={`tg-badge ${state.eligibleCoins ? "ok" : ""}`}>
+      {state.eligibleCoins ? "Con UTMCoins" : "Sin UTMCoins"}
+    </span>
+  );
+
+  let actions = null;
+  if (state.status === "approved") {
+    actions = <span className="tg-approved">Test aprobado ✓</span>;
+  } else if (state.status === "in_progress") {
+    actions = (
+      <>
+        <button
+          className="tg-btn primary"
+          onClick={() => navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${state.presentacionId}`)}
+        >
+          <Play size={16} /> Continuar intento
+        </button>
+        <Attempts />
+        <CoinsBadge />
+      </>
+    );
+  } else {
+    actions = (
+      <>
+        <button
+          className="tg-btn primary"
+          onClick={async () => {
+            try {
+              const res = await startLevelTest(state.testId);
+              navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${res.presentacionId}`);
+            } catch { }
+          }}
+        >
+          <Play size={16} /> Rendir Test
+        </button>
+        <Attempts />
+        <CoinsBadge />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="test-gate" role="region" aria-label={`Test del nivel ${nivel.nombre}`}>
+        <div className="tg-left">
+          <div className="tg-ico"><Play size={18} aria-hidden="true" /></div>
+          <div className="tg-txt">
+            <strong>Test del nivel</strong>
+            <span className="muted">Aprueba para desbloquear el siguiente nivel.</span>
+          </div>
+        </div>
+        <div className="tg-right">{actions}</div>
+      </div>
+
+      {showInfo && (
+        <div className="ltm-backdrop" role="dialog" aria-modal="true" aria-labelledby={`ltm-title-${nivel.id}`}>
+          <div className="ltm-card">
+            <div className="ltm-head">
+              <div className="ltm-ico"><Play size={18} /></div>
+              <div>
+                <h3 id={`ltm-title-${nivel.id}`}>¡Nivel completado!</h3>
+                <p className="ltm-sub">Para avanzar debes <strong>rendir y aprobar</strong> el test del nivel <em>{nivel.nombre}</em>.</p>
+              </div>
+            </div>
+
+            <ul className="ltm-list">
+              <li>Podrás reintentar según los intentos permitidos.</li>
+              <li>Si ya iniciaste, continúa tu intento actual.</li>
+            </ul>
+
+            <label className="ltm-check">
+              <input
+                type="checkbox"
+                checked={dontShowAgain}
+                onChange={(e) => setDontShowAgain(e.target.checked)}
+              />
+              No mostrar de nuevo
+            </label>
+
+            <div className="ltm-actions">
+              <button className="ltm-btn ghost" onClick={closeInfo}>Entendido</button>
+              <button className="ltm-btn primary" onClick={goToTest}>
+                {state.status === "in_progress" ? "Continuar test" : "Ir al test ahora"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+const LevelSection = React.memo(function LevelSection({
+  nivel,
+  codigoCurso,
+  isLevelCompleted,
+  calculateRealProgress,
+  typeStyle,
+  filter,
+  setFilter,
+  openLevels,
+  setOpenLevels,
+  navigate,
+  filterComponents,
+  getIcon,
+  isCompletedItem,
+  isUnlockedItem,
+  handleComponentClick,
+}) {
+  const t = typeStyle[nivel.tipo] || {};
+  const progress = toNumber(calculateRealProgress(nivel), 0);
+  const isLevelOpen = openLevels[nivel.id] !== false;
+
+  const [levelDetailsOpen, toggleLevelDetails] = useStickyToggle(
+    `cd:levelDetails:${codigoCurso}:${nivel.id}`,
+    true
+  );
+
+  return (
+    <section className="level-section">
+      <header className="level-header">
+        <div className="level-title">
+          <div className="level-icon" style={{ background: t.bg, color: t.color }}>
+            {getIcon(nivel.tipo)}
+          </div>
+          <h2 className="level-name" style={{ color: t.color }}>
+            {nivel.nombre}
+          </h2>
+        </div>
+
+        <div className="level-progress-inline">
+          <LinearProgress value={progress} color={t.color} height={10} />
+          <span className="progress-text">{progress}%</span>
+        </div>
+
+        <div className="filters-inline">
+          <Filter size={16} className="muted-icon" />
+          <button className={`chip ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>
+            Todos
+          </button>
+          <button
+            className={`chip ${filter === "unlocked" ? "active" : ""}`}
+            onClick={() => setFilter("unlocked")}
+          >
+            Desbloqueados
+          </button>
+          <button
+            className={`chip ${filter === "completed" ? "active" : ""}`}
+            onClick={() => setFilter("completed")}
+          >
+            Completados
+          </button>
+
+          <button
+            className="ghost-btn"
+            onClick={() => setOpenLevels((s) => ({ ...s, [nivel.id]: !isLevelOpen }))}
+            title={isLevelOpen ? "Contraer nivel" : "Expandir nivel"}
+            aria-expanded={isLevelOpen}
+          >
+            {isLevelOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          </button>
+
+          <button
+            className="mini-link"
+            onClick={toggleLevelDetails}
+            aria-expanded={levelDetailsOpen}
+            title={levelDetailsOpen ? "Ocultar detalles de este nivel" : "Mostrar detalles de este nivel"}
+          >
+            {levelDetailsOpen ? <EyeOff size={14} /> : <Eye size={14} />} Detalles
+          </button>
+        </div>
+      </header>
+
+      {isLevelCompleted(nivel) && <LevelTestGate nivel={nivel} codigoCurso={codigoCurso} />}
+
+      {nivel.descripcion && levelDetailsOpen ? <p className="muted level-desc">{nivel.descripcion}</p> : null}
+
+      <div className={`modules-list ${!isLevelOpen ? "collapsed" : ""}`}>
+        {nivel.children
+          ?.filter((m) => m.tipo === "modulo")
+          .map((m) => (
+            <ModuleSection
+              key={m.id}
+              mod={m}
+              codigoCurso={codigoCurso}
+              calculateRealProgress={calculateRealProgress}
+              filterComponents={filterComponents}
+              typeStyle={typeStyle}
+              navigate={navigate}
+              showDetails={levelDetailsOpen}
+              isCompletedItem={isCompletedItem}
+              isUnlockedItem={isUnlockedItem}
+              handleComponentClick={handleComponentClick}
+            />
+          ))}
+      </div>
+    </section>
+  );
+});
+
+
 /* ===== Persistencia en localStorage ===== */
 const useStickyToggle = (key, defaultOpen = true) => {
   const [open, setOpen] = React.useState(defaultOpen);
@@ -182,13 +572,24 @@ const CursoDetalle = () => {
   useEffect(() => () => { setFooterVisible?.(true) }, [setFooterVisible])
 
   /* ===== Helpers ===== */
-  const calculateRealProgress = (item) => (curso ? toNumber(getElementProgress(curso.id, item.id), 0) : 0)
-  const isCompletedItem = (item) => (curso ? isElementCompleted(curso.id, item.id) : false)
-  const isUnlockedItem = (item) => {
-    if (!curso) return false
-    if (item.tipo === "componente" && item.id === firstComponentId) return true
-    return isElementUnlocked(curso.id, item.id)
-  }
+  const calculateRealProgress = React.useCallback(
+    (item) => (curso ? toNumber(getElementProgress(curso.id, item.id), 0) : 0),
+    [curso, getElementProgress]
+  );
+
+  const isCompletedItem = React.useCallback(
+    (item) => (curso ? isElementCompleted(curso.id, item.id) : false),
+    [curso, isElementCompleted]
+  );
+
+  const isUnlockedItem = React.useCallback(
+    (item) => {
+      if (!curso) return false;
+      if (item.tipo === "componente" && item.id === firstComponentId) return true;
+      return isElementUnlocked(curso.id, item.id);
+    },
+    [curso, firstComponentId, isElementUnlocked]
+  );
   const isLevelCompleted = (nivel) =>
     curso ? isElementCompleted(curso.id, nivel.id) || calculateRealProgress(nivel) >= 100 : false
 
@@ -212,19 +613,13 @@ const CursoDetalle = () => {
     [],
   )
 
-  const handleComponentClick = (component) => {
-    if (!curso) return
-    if (isUnlockedItem(component)) navigate(`/curso/${codigoCurso}/tarea/${component.id}`)
-  }
-
-  const LinearProgress = ({ value, color, height = 10, label }) => (
-    <div className="lp-wrap">
-      <div className="lp-track" style={{ height }}>
-        <div className="lp-fill" style={{ width: `${value}%`, background: color }} />
-      </div>
-      {label ? <span className="lp-label">{label}</span> : null}
-    </div>
-  )
+  const handleComponentClick = React.useCallback(
+    (component) => {
+      if (!curso) return;
+      if (isUnlockedItem(component)) navigate(`/curso/${codigoCurso}/tarea/${component.id}`);
+    },
+    [curso, isUnlockedItem, navigate, codigoCurso]
+  );
 
   const courseProgress = curso ? getCourseProgress(curso.id) : 0
   const [ringValue, setRingValue] = useState(0)
@@ -246,205 +641,6 @@ const CursoDetalle = () => {
   if (loading || progressLoading) return <LoadingSpinner message="Cargando…" />
   if (!curso) return <div className="error-container"><p>Curso no encontrado</p></div>
 
-  /* ====== COMPONENTE: Test de Nivel con modal ====== */
-  const LevelTestGate = ({ nivel }) => {
-    const navigate = useNavigate()
-    const { getLevelTestStatus, startLevelTest } = useFuncion()
-    const [state, setState] = useState({ loading: true, status: "loading" })
-
-    // Modal local
-    const [showInfo, setShowInfo] = useState(false)
-    const [dontShowAgain, setDontShowAgain] = useState(false)
-    const storageKey = `hideLevelTestInfo:${codigoCurso}:${nivel.id}`
-
-    useEffect(() => {
-      let alive = true
-        ; (async () => {
-          try {
-            const data = await getLevelTestStatus(nivel.id)
-            if (!alive) return
-            setState({ loading: false, ...data })
-
-            // Abrir modal automáticamente (solo si no está aprobado y no está silenciado)
-            const shouldSilence = (() => {
-              try { return localStorage.getItem(storageKey) === "1" } catch { return false }
-            })()
-            if (!shouldSilence && data.status !== "approved" && data.status !== "no_test") {
-              setShowInfo(true)
-            }
-          } catch {
-            if (alive) setState({ loading: false, error: true })
-          }
-        })()
-      return () => { alive = false }
-    }, [nivel.id, getLevelTestStatus]) // eslint-disable-line react-hooks/exhaustive-deps
-
-    const closeInfo = () => {
-      if (dontShowAgain) {
-        try { localStorage.setItem(storageKey, "1") } catch { }
-      }
-      setShowInfo(false)
-    }
-
-    const goToTest = async () => {
-      try {
-        if (state.status === "in_progress") {
-          navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${state.presentacionId}`)
-        } else {
-          const res = await startLevelTest(state.testId)
-          navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${res.presentacionId}`)
-        }
-      } finally {
-        closeInfo()
-      }
-    }
-
-    if (state.loading || state.status === "no_test" || state.error) return null
-
-    const Attempts = () => (
-      <span className="tg-tries">
-        {state.restantes} / {state.intentosMax} intentos
-      </span>
-    )
-    const CoinsBadge = () => (
-      <span className={`tg-badge ${state.eligibleCoins ? "ok" : ""}`}>
-        {state.eligibleCoins ? "Con UTMCoins" : "Sin UTMCoins"}
-      </span>
-    )
-
-    let actions = null
-    if (state.status === "approved") {
-      actions = <span className="tg-approved">Test aprobado ✓</span>
-    } else if (state.status === "in_progress") {
-      actions = (
-        <>
-          <button
-            className="tg-btn primary"
-            onClick={() => navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${state.presentacionId}`)}
-          >
-            <Play size={16} /> Continuar intento
-          </button>
-          <Attempts />
-          <CoinsBadge />
-        </>
-      )
-    } else {
-      actions = (
-        <>
-          <button
-            className="tg-btn primary"
-            onClick={async () => {
-              try {
-                const res = await startLevelTest(state.testId)
-                navigate(`/curso/${codigoCurso}/nivel/${nivel.id}/test/${res.presentacionId}`)
-              } catch { }
-            }}
-          >
-            <Play size={16} /> Rendir Test
-          </button>
-          <Attempts />
-          <CoinsBadge />
-        </>
-      )
-    }
-
-    return (
-      <>
-        <div className="test-gate" role="region" aria-label={`Test del nivel ${nivel.nombre}`}>
-          <div className="tg-left">
-            <div className="tg-ico"><Play size={18} aria-hidden="true" /></div>
-            <div className="tg-txt">
-              <strong>Test del nivel</strong>
-              <span className="muted">Aprueba para desbloquear el siguiente nivel.</span>
-            </div>
-          </div>
-          <div className="tg-right">{actions}</div>
-        </div>
-
-        {/* Modal informativo */}
-        {showInfo && (
-          <div className="ltm-backdrop" role="dialog" aria-modal="true" aria-labelledby={`ltm-title-${nivel.id}`}>
-            <div className="ltm-card">
-              <div className="ltm-head">
-                <div className="ltm-ico"><Play size={18} /></div>
-                <div>
-                  <h3 id={`ltm-title-${nivel.id}`}>¡Nivel completado!</h3>
-                  <p className="ltm-sub">Para avanzar debes <strong>rendir y aprobar</strong> el test del nivel <em>{nivel.nombre}</em>.</p>
-                </div>
-              </div>
-
-              <ul className="ltm-list">
-                <li>Podrás reintentar según los intentos permitidos.</li>
-                <li>Si ya iniciaste, continúa tu intento actual.</li>
-              </ul>
-
-              <label className="ltm-check">
-                <input
-                  type="checkbox"
-                  checked={dontShowAgain}
-                  onChange={(e) => setDontShowAgain(e.target.checked)}
-                />
-                No mostrar de nuevo
-              </label>
-
-              <div className="ltm-actions">
-                <button className="ltm-btn ghost" onClick={closeInfo}>Entendido</button>
-                <button className="ltm-btn primary" onClick={goToTest}>
-                  {state.status === "in_progress" ? "Continuar test" : "Ir al test ahora"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </>
-    )
-  }
-
-  /* ===== Renderers ===== */
-  const CircularComponent = ({ component, showDetails = false }) => {
-    const progress = toNumber(calculateRealProgress(component), 0)
-    const completed = isCompletedItem(component)
-    const unlocked = isUnlockedItem(component)
-    const showBeacon = unlocked && !completed && progress < 100
-
-    return (
-      <button
-        key={component.id}
-        className={`circular-component ${completed ? "is-completed" : ""} ${!unlocked ? "is-locked" : ""}`}
-        onClick={() => unlocked && handleComponentClick(component)}
-        disabled={!unlocked}
-        title={unlocked ? "Abrir componente" : "Bloqueado"}
-        aria-label={`${component.nombre} ${progress}%`}
-      >
-        <div className="component-circle">
-          {showBeacon && (
-            <span className="guide-beacon" aria-hidden="true">
-              <span className="beacon-ping" />
-              <span className="beacon-dot" />
-            </span>
-          )}
-          <ProgressRing size={140} stroke={12} value={progress} glow animate={false} />
-          {!unlocked && (
-            <div className="lock-overlay" aria-hidden="true">
-              <Lock className="w-4 h-4" />
-            </div>
-          )}
-        </div>
-
-        <div className="component-info">
-          <h4 className="component-name" title={component.nombre}>{component.nombre}</h4>
-          {showDetails && (
-            <div className="tags-row">
-              <span className="pill muted">{component.tipo}</span>
-              {completed ? <span className="pill win">Completado</span> : null}
-              {!unlocked ? <span className="pill lock">Bloqueado</span> : null}
-            </div>
-          )}
-        </div>
-      </button>
-    )
-  }
-
 
   const filterComponents = (items = []) => {
     switch (filter) {
@@ -454,171 +650,6 @@ const CursoDetalle = () => {
     }
   }
 
-  /* ===== Subcomponents (safe hooks) ===== */
-  const ModuleSection = React.memo(function ModuleSection({
-    mod,
-    codigoCurso,
-    calculateRealProgress,
-    filterComponents,
-    typeStyle,
-    navigate,
-    CircularComponent,
-    showDetails = false, // ← viene del nivel
-  }) {
-    const progress = toNumber(calculateRealProgress(mod), 0);
-    const t = typeStyle[mod.tipo] || {};
-    const compsAll = (mod.children || []).filter((c) => c.tipo === "componente");
-    const comps = filterComponents(compsAll);
-
-    return (
-      <section className="module-section" style={{ background: t.bg }}>
-        <header className="module-header">
-          <div className="module-title">
-            <span className="type-dot" style={{ background: t.color }} />
-            <h3 style={{ color: t.color }}>{mod.nombre}</h3>
-          </div>
-
-          <div className="module-toolbar">
-            <div className="module-progress">
-              <LinearProgress value={progress} color={t.color} height={8} />
-              <span className="progress-text">{progress}%</span>
-            </div>
-
-            <button
-              className="chip"
-              title="Ver recursos del módulo"
-              onClick={() => navigate(`/curso/${codigoCurso}/modulo/${mod.id}/recursos`)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-            >
-              <FolderOpen size={16} /> Recursos
-              {typeof mod.recursos_count === "number" && (
-                <span className="count-badge">{mod.recursos_count}</span>
-              )}
-            </button>
-          </div>
-        </header>
-
-        {/* Descripción del módulo depende del 'detalles' del nivel */}
-        {mod.descripcion && showDetails ? <p className="muted mtop">{mod.descripcion}</p> : null}
-
-        <div className="components-grid">
-          {comps.length ? (
-            comps.map((c) => <CircularComponent key={c.id} component={c} showDetails={showDetails} />)
-          ) : (
-            <div className="empty-mini">No hay componentes para este filtro</div>
-          )}
-        </div>
-      </section>
-    );
-  });
-
-
-  const LevelSection = React.memo(function LevelSection({
-    nivel,
-    codigoCurso,
-    isLevelCompleted,
-    calculateRealProgress,
-    typeStyle,
-    filter,
-    setFilter,
-    openLevels,
-    setOpenLevels,
-    LevelTestGate,
-    navigate,
-    CircularComponent,
-    filterComponents,
-    getIcon,
-  }) {
-    const t = typeStyle[nivel.tipo] || {};
-    const progress = toNumber(calculateRealProgress(nivel), 0);
-    const isLevelOpen = openLevels[nivel.id] !== false;
-
-    // Toggle único y persistente por nivel
-    const [levelDetailsOpen, toggleLevelDetails] = useStickyToggle(
-      `cd:levelDetails:${codigoCurso}:${nivel.id}`,
-      true
-    );
-
-    return (
-      <section className="level-section">
-        <header className="level-header">
-          <div className="level-title">
-            <div className="level-icon" style={{ background: t.bg, color: t.color }}>
-              {getIcon(nivel.tipo)}
-            </div>
-            <h2 className="level-name" style={{ color: t.color }}>
-              {nivel.nombre}
-            </h2>
-          </div>
-
-          <div className="level-progress-inline">
-            <LinearProgress value={progress} color={t.color} height={10} />
-            <span className="progress-text">{progress}%</span>
-          </div>
-
-          <div className="filters-inline">
-            <Filter size={16} className="muted-icon" />
-            <button className={`chip ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>
-              Todos
-            </button>
-            <button
-              className={`chip ${filter === "unlocked" ? "active" : ""}`}
-              onClick={() => setFilter("unlocked")}
-            >
-              Desbloqueados
-            </button>
-            <button
-              className={`chip ${filter === "completed" ? "active" : ""}`}
-              onClick={() => setFilter("completed")}
-            >
-              Completados
-            </button>
-
-            <button
-              className="ghost-btn"
-              onClick={() => setOpenLevels((s) => ({ ...s, [nivel.id]: !isLevelOpen }))}
-              title={isLevelOpen ? "Contraer nivel" : "Expandir nivel"}
-              aria-expanded={isLevelOpen}
-            >
-              {isLevelOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-            </button>
-
-            {/* Toggle discreto de detalles (único) */}
-            <button
-              className="mini-link"
-              onClick={toggleLevelDetails}
-              aria-expanded={levelDetailsOpen}
-              title={levelDetailsOpen ? "Ocultar detalles de este nivel" : "Mostrar detalles de este nivel"}
-            >
-              {levelDetailsOpen ? <EyeOff size={14} /> : <Eye size={14} />} Detalles
-            </button>
-          </div>
-        </header>
-
-        {isLevelCompleted(nivel) && <LevelTestGate nivel={nivel} />}
-
-        {nivel.descripcion && levelDetailsOpen ? <p className="muted level-desc">{nivel.descripcion}</p> : null}
-
-        <div className={`modules-list ${!isLevelOpen ? "collapsed" : ""}`}>
-          {nivel.children
-            ?.filter((m) => m.tipo === "modulo")
-            .map((m) => (
-              <ModuleSection
-                key={m.id}
-                mod={m}
-                codigoCurso={codigoCurso}
-                calculateRealProgress={calculateRealProgress}
-                filterComponents={filterComponents}
-                typeStyle={typeStyle}
-                navigate={navigate}
-                CircularComponent={CircularComponent}
-                showDetails={levelDetailsOpen} // ← propaga a módulos y componentes
-              />
-            ))}
-        </div>
-      </section>
-    );
-  });
 
 
 
@@ -1122,11 +1153,13 @@ const CursoDetalle = () => {
                 setFilter={setFilter}
                 openLevels={openLevels}
                 setOpenLevels={setOpenLevels}
-                LevelTestGate={LevelTestGate}
                 navigate={navigate}
-                CircularComponent={CircularComponent}
                 filterComponents={filterComponents}
                 getIcon={getIcon}
+                /* 👇 helpers necesarios para no remount y mantener estado */
+                isCompletedItem={isCompletedItem}
+                isUnlockedItem={isUnlockedItem}
+                handleComponentClick={handleComponentClick}
               />
             ))
           ) : (
@@ -1136,6 +1169,7 @@ const CursoDetalle = () => {
               <p>Cuando el docente agregue niveles y módulos, podrás verlos aquí.</p>
             </div>
           )}
+
         </div>
 
         {/* Modal de Racha */}

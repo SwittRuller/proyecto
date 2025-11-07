@@ -1158,21 +1158,6 @@ const handleChangeMemorama = (par, field, maxLen) => (e) => {
               placeholder="Instrucciones para los estudiantes..."
             />
           </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label>
-                <Target size={16} className="inline-icon" />
-                Puntuación máxima
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={puntuacionMax}
-                onChange={e => setPuntuacionMax(Number(e.target.value))}
-              />
-            </div>
-          </div>
         </div>
 
         <div className="agm-footer">
