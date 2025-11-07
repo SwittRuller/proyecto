@@ -8,7 +8,7 @@
 /* Sección izquierda - Imagen/Branding */
 .login-left {
   flex: 1;
-  background: linear-gradient(135deg, var(--colorVerde) 0%, var(--verde-oscuro) 100%);
+  background: linear-gradient(135deg, var(--verde-claro) 0%, var(--verde-oscuro) 100%);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -85,16 +85,21 @@
   animation: slideInRight 0.8s ease-out;
 }
 
+/* === Animaciones globales === */
 @keyframes slideInRight {
   from {
     opacity: 0;
     transform: translateX(50px);
   }
-
   to {
     opacity: 1;
     transform: translateX(0);
   }
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* Logo section */
@@ -111,7 +116,7 @@
   border-radius: 16px;
   padding: 10px;
   /* respiración interior para la imagen */
-  background: var(--verde-muy-claro);
+  background: var(--verde-claro);
   border: 3px solid var(--colorAmarillo);
   box-shadow: 0 8px 20px var(--shadow-verde);
   display: grid;
@@ -130,7 +135,7 @@
   pointer-events: none;
 }
 
-/* Imagen del logo */
+/* Imagen del logo pequeño (card) */
 .logo-img {
   max-width: 95%;
   max-height: 95%;
@@ -243,7 +248,7 @@
 
 /* Login Button */
 .login-button {
-  background: linear-gradient(135deg, var(--colorVerde) 0%, var(--verde-oscuro) 100%);
+  background: linear-gradient(135deg, var(--verde-muy-oscuro) 0%, var(--verde-oscuro) 100%);
   text-decoration: none;
   color: white;
   border: none;
@@ -266,7 +271,6 @@
   font-size: 0.9rem;
 }
 
-
 /* Loading Spinner */
 .loading-spinner {
   display: flex;
@@ -285,13 +289,8 @@
 }
 
 @keyframes spin {
-  0% {
-    transform: rotate(0deg);
-  }
-
-  100% {
-    transform: rotate(360deg);
-  }
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }
 
 /* Login Footer */
@@ -323,8 +322,7 @@
 /* ======== Branding del panel izquierdo (imagen grande + tagline) ======== */
 .brand-wrap {
   position: relative;
-  z-index: 1;
-  /* sobre el ::before de .login-left */
+  z-index: 1; /* sobre el ::before de .login-left */
   text-align: center;
   max-width: min(620px, 90%);
   margin-inline: auto;
@@ -337,6 +335,10 @@
   image-rendering: -webkit-optimize-contrast;
   filter: drop-shadow(0 12px 28px rgba(0, 0, 0, .18));
   user-select: none;
+
+  /* === MISMA animación que el card === */
+  animation: slideInRight 0.8s ease-out both;
+  will-change: transform, opacity;
 }
 
 .brand-tagline {
@@ -346,6 +348,9 @@
   color: rgba(255, 255, 255, .92);
   font-weight: 500;
   letter-spacing: .2px;
+
+  /* Aparición suave opcional */
+  animation: fadeInUp 0.6s ease-out 0.15s both;
 }
 
 /* Ajustes responsive del branding */
@@ -360,10 +365,9 @@
   }
 }
 
-
 /* Responsive Design */
 @media (max-width: 768px) {
-
+  /* OJO: Aquí ocultas el panel izquierdo en móvil */
   .login-left {
     display: none;
   }
@@ -401,13 +405,21 @@
   }
 
   .form-group input {
-    font-size: 16px;
-    /* Evita zoom en iOS */
+    font-size: 16px; /* Evita zoom en iOS */
     padding: 14px 16px;
   }
 
   .login-button {
     padding: 16px 20px;
     font-size: 1rem;
+  }
+}
+
+/* Accesibilidad: respetar preferencia de reducir movimiento */
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo,
+  .brand-tagline,
+  .login-card {
+    animation: none !important;
   }
 }

@@ -7,7 +7,7 @@ import LoadingSpinner from "../components/LoadingSpinner"
 import ProgressRing from "../components/ui/ProgressRing";
 import {
   BookOpen, Layers, Package, CheckSquare, Play, Lock, ChevronDown, ChevronUp, Filter, Info, FolderOpen,
-  CalendarDays, Clock, ShieldCheck, Trophy, Eye, EyeOff
+  CalendarDays, Clock, ShieldCheck, Trophy, Eye, EyeOff, ShoppingBag
 } from "lucide-react"
 
 import StreakModal from "../components/gamification/StreakModal"
@@ -376,8 +376,9 @@ const LevelSection = React.memo(function LevelSection({
             aria-expanded={levelDetailsOpen}
             title={levelDetailsOpen ? "Ocultar detalles de este nivel" : "Mostrar detalles de este nivel"}
           >
-            {levelDetailsOpen ? <EyeOff size={14} /> : <Eye size={14} />} Detalles
+            {levelDetailsOpen ? <EyeOff size={16} /> : <Eye size={16} />} Detalles
           </button>
+
         </div>
       </header>
 
@@ -1049,75 +1050,106 @@ const CursoDetalle = () => {
         .ltm-btn.ghost:hover{ background:#f9fafb; }
         .ltm-btn.primary:hover{ filter:brightness(1.05); transform: translateY(-1px); }
 
-      /* Toggle discreto (reutilizable) */
+/* Toggle discreto pero más visible (reemplaza el bloque anterior) */
 .mini-link{
   appearance:none;
-  background:transparent;
-  border:0;
+  background:#fff;
+  border:1px solid #c7d2fe;
+  color:#1d4ed8;
+  font-weight:800;
+  font-size:.85rem;
   display:inline-flex;
   align-items:center;
   gap:6px;
-  font-size:.85rem;
-  color: var(--muted);
-  opacity:.75;
-  padding:4px 6px;
-  border-radius:8px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  padding:6px 10px;
+  border-radius:999px;
   cursor:pointer;
-  transition: opacity .18s ease, background .18s ease, transform .18s ease;
+  box-shadow:0 8px 18px rgba(59,130,246,.12);
+  transition: transform .18s ease, background .18s ease, box-shadow .18s ease, border-color .18s ease;
 }
-.mini-link:hover{ opacity:1; background:#f6f8fb; }
-.mini-link:focus{ outline:2px solid #c7d2fe; outline-offset:2px; }
+.mini-link:hover{
+  transform: translateY(-1px);
+  background:#eff6ff;
+  border-color:#93c5fd;
+  box-shadow:0 12px 24px rgba(59,130,246,.18);
+}
+.mini-link:focus{
+  outline:2px solid #c7d2fe;
+  outline-offset:2px;
+}
+.mini-link svg{ width:16px; height:16px; }
+l título */
 
-/* Alineación sutil en la derecha del título */
-.hero-mini{ margin-left:auto; }
+
+/* === Fila del título (estilo base) === */
+.hero-title-row{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  justify-content:space-between;
+}
+
+/* === Modo compacto: cuando los detalles están ocultos === */
+.hero.compact{            /* contenedor hero */
+  align-items:center;     /* centra verticalmente las columnas izquierda/derecha */
+}
+.hero.compact .hero-left{
+  display:flex;
+  width:100%;
+  justify-content:center; /* centra horizontalmente el contenido de la izquierda */
+}
+.hero.compact .hero-title-row{
+  justify-content:center; /* centra la fila de título+código */
+  width:100%;
+  text-align:center;
+}
+.hero.compact .hero-left h1{
+  margin:0;
+  text-align:center;
+}
+  /* Alinea código + botón dentro del H1 */
+.title-inline{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin-left:8px;
+  flex-wrap:wrap;
+}
+  .pulse-eye{ animation: pulseGlow 1.6s ease-in-out infinite; }
+@keyframes pulseGlow{
+  0%,100%{ box-shadow:0 8px 18px rgba(59,130,246,.12); }
+  50%{ box-shadow:0 10px 26px rgba(59,130,246,.22); }
+}
 
 
-        /* === RING HERO === */
-        .hero-right .pr-wrap{ width: var(--ring, 140px) !important; height: var(--ring, 140px) !important; }
-        @media (max-width: 768px){ .hero-right .pr-wrap{ --ring:110px; } }
-        @media (max-width: 480px){ .hero-right .pr-wrap{ --ring:90px; } }
 
-        /* === RING COMPONENTES === */
-        .component-circle .pr-wrap{ width: 100% !important; height: 100% !important; }
-        .component-circle .pr-center .pr-value{ font-size: clamp(.85rem, 4.8vw, 1.1rem); }
-        .component-circle .pr-center .pr-title{ font-size: clamp(.62rem, 2.8vw, .8rem); }
-
-        /* Responsive (recortado) */
-        @media (max-width: 1024px){
-          .hero{ grid-template-columns: 1fr; }
-          .hero-right{ justify-content:center; width: 100%; }
-          .level-header{ flex-direction: column; align-items: flex-start; }
-          .module-header{ flex-direction: column; align-items: flex-start; }
-        }
-        @media (max-width: 640px){
-          .course-detail{ padding: 14px; }
-          .components-grid{ grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
-          .component-circle{ width: 110px; height: 110px; }
-        }
       `}</style>
 
       <div className="course-detail">
         {/* HERO */}
-        <div className="hero">
+        <div className={`hero ${!heroOpen ? "compact" : ""}`}>
           <div className="hero-left">
-            <div className="hero-title-row" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'space-between' }}>
+            <div className="hero-title-row">
               <h1>
-                {curso.nombre} <span className="code-pill">{curso.codigo_curso}</span>
-              </h1>
+                {curso.nombre}
+                <span className="title-inline">
+                  <span className="code-pill">{curso.codigo_curso}</span>
 
-              {/* Botón discreto */}
-              <button
-                className="mini-link hero-mini"
-                onClick={toggleHeroOpen}
-                aria-expanded={heroOpen}
-                aria-controls="hero-extra"
-                title={heroOpen ? "Ocultar detalles del curso" : "Mostrar detalles del curso"}
-              >
-                {heroOpen ? <><EyeOff size={14} /></> : <><Eye size={14} /></>}
-              </button>
+                  <button
+                    className={`mini-link ${!heroOpen ? "pulse-eye" : ""}`}
+                    onClick={toggleHeroOpen}
+                    aria-expanded={heroOpen}
+                    aria-controls="hero-extra"
+                    title={heroOpen ? "Ocultar detalles del curso" : "Mostrar detalles del curso"}
+                  >
+                    {heroOpen ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+
+                </span>
+              </h1>
             </div>
+
 
             {heroOpen && (
               <div id="hero-extra">

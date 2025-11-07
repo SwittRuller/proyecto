@@ -132,10 +132,6 @@ const Login = () => {
               ) : 'Iniciar Sesión'}
             </button>
           </form>
-
-          <div className="login-footer">
-            <p>¿Olvidaste tu contraseña? <a href="#forgot">Recuperar</a></p>
-          </div>
         </div>
       </div>
     </div>

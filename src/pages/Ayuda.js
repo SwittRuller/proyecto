@@ -138,7 +138,7 @@ export default function Ayuda() {
           </p>
 
           <div className="faq-toolbar" role="region" aria-label="Herramientas de búsqueda">
-            <div className="faq-search">
+               {/* <div className="faq-search">
               <span className="faq-search-icon" aria-hidden>🔎</span>
               <input
                 type="search"
@@ -150,7 +150,7 @@ export default function Ayuda() {
               {query && (
                 <button className="faq-clear" onClick={() => setQuery("")} aria-label="Limpiar">✕</button>
               )}
-            </div>
+            </div>   */}
 
             <div className="faq-bulk">
               <button className="ghost" onClick={expandAll}>Expandir todo</button>
@@ -195,15 +195,7 @@ export default function Ayuda() {
                     {it.a /* respeta JSX o string, tal cual lo definiste */}
                   </div>
 
-                  <div className="faq-actions">
-                    <button className="mini" onClick={() => copyLink(it.id)}>Copiar enlace</button>
-                    {/* Si la respuesta incluye una ruta /curso/... la detectamos en texto plano */}
-                    {/\b\/curso\/[^\s]+/i.test(it.aText) && (
-                      <Link className="mini link" to={it.aText.match(/\b\/curso\/[^\s]+/i)?.[0] || "#"}>
-                        Ir a la sección →
-                      </Link>
-                    )}
-                  </div>
+                  
                 </div>
               </article>
             );

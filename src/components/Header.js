@@ -62,8 +62,8 @@ const Header = () => {
   const isMobile = useIsMobile(768);
   const location = useLocation();
 
-  // 👇 NEW: saber si estoy en /login
-  const isLoginPage = location.pathname === "/login"; // 👈 NEW
+  // saber si estoy en /login
+  const isLoginPage = location.pathname === "/login";
 
   const [courseFlags, setCourseFlags] = useState(null);
   const { user, logout, currentRole, switchRole } = useAuth();
@@ -258,10 +258,13 @@ const Header = () => {
           id="primary-navigation"
           className={`nav-links ${isMobile ? 'mobile' : 'desktop'} ${isMenuOpen ? 'show' : ''} align-${navAlign}`}
         >
-          <SafeNavLink to={homeHref} end onClick={handleLinkClick} className="pill-link">
-            <span className="pill-label">{inCourse ? 'Autoaprendizaje' : 'Inicio'}</span>
-            <span className="pill-underline" />
-          </SafeNavLink>
+          {/* Oculta "Inicio" SOLO en /login */}
+          {!isLoginPage && (
+            <SafeNavLink to={homeHref} end onClick={handleLinkClick} className="pill-link">
+              <span className="pill-label">{inCourse ? 'Autoaprendizaje' : 'Inicio'}</span>
+              <span className="pill-underline" />
+            </SafeNavLink>
+          )}
 
           {user && (
             <SafeNavLink
@@ -333,9 +336,7 @@ const Header = () => {
             </>
           )}
 
-          {/* 👇 NEW: botón "Iniciar sesión" en menú móvil
-                 solo si NO hay user
-                 y NO estamos ya en /login */}
+          {/* botón "Iniciar sesión" en menú móvil (si no hay user y no estamos en /login) */}
           {isMobile && !user && !isLoginPage && (
             <SafeNavLink to="/login" className="login-button-mobile" onClick={handleLinkClick}>
               Iniciar sesión
@@ -445,8 +446,7 @@ const Header = () => {
                 )}
               </>
             ) : (
-              // 👇 NEW: botón login en desktop
-              // solo si NO es móvil, NO está logueado y NO estamos en /login
+              // botón login en desktop (si no es móvil, no hay user y no estamos en /login)
               (!isMobile && !isLoginPage) && (
                 <SafeNavLink to="/login" className="login-button">
                   Iniciar sesión
