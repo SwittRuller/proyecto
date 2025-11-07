@@ -19,6 +19,14 @@ import {
   Funnel,
 } from "lucide-react";
 
+import {
+  ResponsiveContainer,
+  BarChart, Bar,
+  PieChart, Pie, Cell, LineChart, Line,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+} from "recharts";
+
+
 // ⚠️ Usa el casing real del archivo (en tu repo está como funcionService.js)
 import { funcionService } from "../../services/FuncionService";
 
@@ -42,6 +50,7 @@ const initialParams = {
     includeCoins: true,     // 👈 NUEVO
     includeStreaks: true,   // 👈 NUEVO
     includeFunnel: true,    // 👈 NUEVO
+    includeUnified: true, // 👈 Unificar todo en la tabla de Estudiantes
     passThreshold: 70,
   },
   cursos: {
@@ -59,8 +68,10 @@ const initialParams = {
     includeExams: true,
     includeActivity: true,
     includeCoins: true,     // 👈 NUEVO
-    includeStreaks: true,   // 👈 NUEVO
+    includeStreaks: true,
+    includeCharts: true,   // 👈 NUEVO
     attemptMode: "best", // best | last | first
+    includeUnified: true, // 👈 Unificar (Coins/Racha → Detalle)
   },
   docente: {
     teacherId: "",
@@ -80,6 +91,424 @@ const initialParams = {
     includeRoleBreakdown: true,
   },
 };
+
+/* ========= Helpers para datasets de gráficos ========= */
+function computeEstadosCurso(students = []) {
+  const acc = { Aprobado: 0, Reprobado: 0, Activo: 0, Retirado: 0 };
+  for (const s of students) {
+    const estadoStr = String(s?.estado_curso || "").toLowerCase();
+    const aprobado = s?.curso_aprobado === true || /aprob/.test(estadoStr);
+    const reprobado = s?.curso_reprobado === true || /reprob/.test(estadoStr);
+    const retirado = s?.curso_retirado === true || /retir/.test(estadoStr);
+    const activo = s?.curso_activo === true || (!aprobado && !reprobado && !retirado);
+
+    if (aprobado) acc.Aprobado++;
+    else if (reprobado) acc.Reprobado++;
+    else if (retirado) acc.Retirado++;
+    else if (activo) acc.Activo++;
+  }
+  return [
+    { name: "Aprobado", value: acc.Aprobado },
+    { name: "Reprobado", value: acc.Reprobado },
+    { name: "Activo", value: acc.Activo },
+    { name: "Retirado", value: acc.Retirado },
+  ];
+}
+
+function computeHistProgreso(students = [], step = 20) {
+  const buckets = [];
+  for (let i = 0; i < 100; i += step) {
+    const label = `${i}–${i + step}`;
+    buckets.push({ label, count: 0 });
+  }
+  for (const s of students) {
+    const p = Number(s?.progreso_pct ?? 0);
+    const idx = Math.min(Math.floor(p / step), buckets.length - 1);
+    buckets[idx].count++;
+  }
+  return buckets;
+}
+
+function datasetExamenKPIs(kpis = {}) {
+  return [
+    { name: "Registrados", valor: Number(kpis?.exam_registrados ?? 0) },
+    { name: "Completados", valor: Number(kpis?.exam_completados ?? 0) },
+    { name: "Aprobados", valor: Number(kpis?.exam_aprobados ?? 0) },
+  ];
+}
+
+function getLabelFromRow(row) {
+  return (
+    row?.estudiante ||
+    row?.nombre ||
+    row?.displayName ||
+    row?.email ||
+    `ID ${row?.usuario_id ?? row?.user_id ?? row?.id ?? "?"}`
+  );
+}
+function topN(rows = [], { key, n = 10 }) {
+  return [...rows]
+    .filter(r => Number.isFinite(Number(r?.[key])))
+    .sort((a, b) => Number(b[key]) - Number(a[key]))
+    .slice(0, n)
+    .map(r => ({ name: getLabelFromRow(r), value: Number(r[key]) }));
+}
+
+function cursosComparativo(rows = []) {
+  return rows.map(r => ({
+    name:
+      r?.codigo_curso
+        ? `[${r.codigo_curso}] ${r?.nombre ?? ""}`.trim()
+        : (r?.nombre ?? `Curso ${r?.curso_id ?? ""}`),
+    progreso: Number(r?.progreso_promedio_pct ?? r?.promedio_progreso ?? 0),
+    examen: Number(r?.exam_promedio_pct ?? 0),
+    inscritos: Number(r?.inscritos_total ?? 0),
+  }));
+}
+
+const PALETTE = ["#10b981", "#ef4444", "#3b82f6", "#f59e0b", "#8b5cf6", "#06b6d4", "#22c55e", "#eab308"];
+
+function CursoCharts({ preview, enabled }) {
+  if (!enabled || !preview) return null;
+
+  const students = Array.isArray(preview.students) ? preview.students : [];
+  const estados = computeEstadosCurso(students);
+  const histProg = computeHistProgreso(students);
+  const examKpis = datasetExamenKPIs(preview.kpis || {});
+
+  const coinsTop =
+    (Array.isArray(preview.coinsRanking) && preview.coinsRanking.length)
+      ? topN(preview.coinsRanking, { key: "saldo", n: 10 })
+      : topN(students, { key: "coins_saldo", n: 10 });
+
+  const streakTop =
+    (Array.isArray(preview.streaks) && preview.streaks.length)
+      ? topN(
+        preview.streaks.map(r => ({
+          ...r,
+          racha_val: Number(r?.racha_actual_dias ?? r?.racha ?? 0),
+        })),
+        { key: "racha_val", n: 10 }
+      )
+      : topN(
+        students.map(r => ({ ...r, racha_val: Number(r?.racha_actual_dias ?? 0) })),
+        { key: "racha_val", n: 10 }
+      );
+
+  return (
+    <div className="charts-grid">
+      {/* Estados del curso (donut) */}
+      <div className="chart-card">
+        <h4 className="chart-title">Estado de estudiantes</h4>
+        <ResponsiveContainer width="100%" height={260}>
+          <PieChart>
+            <Tooltip />
+            <Legend />
+            <Pie
+              data={estados}
+              dataKey="value"
+              nameKey="name"
+              innerRadius={50}
+              outerRadius={90}
+              paddingAngle={2}
+            >
+              {estados.map((_, i) => <Cell key={i} fill={PALETTE[i % PALETTE.length]} />)}
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Distribución de progreso (barras) */}
+      <div className="chart-card">
+        <h4 className="chart-title">Distribución de progreso (%)</h4>
+        <ResponsiveContainer width="100%" height={260}>
+          <BarChart data={histProg}>
+            <CartesianGrid strokeDasharray="3 3" />
+            <XAxis dataKey="label" />
+            <YAxis allowDecimals={false} />
+            <Tooltip />
+            <Legend />
+            <Bar dataKey="count" name="Estudiantes" />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Exámenes (barras) */}
+      <div className="chart-card">
+        <h4 className="chart-title">Exámenes</h4>
+        <ResponsiveContainer width="100%" height={260}>
+          <BarChart data={examKpis}>
+            <CartesianGrid strokeDasharray="3 3" />
+            <XAxis dataKey="name" />
+            <YAxis allowDecimals={false} />
+            <Tooltip />
+            <Legend />
+            <Bar dataKey="valor" name="Cantidad" />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Top 10 UTMCoins (si hay) */}
+      {coinsTop.length > 0 && (
+        <div className="chart-card">
+          <h4 className="chart-title">Top 10 UTMCoins</h4>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={coinsTop}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="name" hide />
+              <YAxis />
+              <Tooltip />
+              <Legend />
+              <Bar dataKey="value" name="Saldo" />
+            </BarChart>
+          </ResponsiveContainer>
+          <div className="chart-note">* Nombres ocultos en eje X para evitar ruido. Usa tooltip.</div>
+        </div>
+      )}
+
+      {/* Top 10 Rachas (si hay) */}
+      {streakTop.length > 0 && (
+        <div className="chart-card">
+          <h4 className="chart-title">Top 10 Rachas (días)</h4>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={streakTop}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="name" hide />
+              <YAxis />
+              <Tooltip />
+              <Legend />
+              <Bar dataKey="value" name="Días" />
+            </BarChart>
+          </ResponsiveContainer>
+          <div className="chart-note">* Nombres ocultos en eje X para evitar ruido. Usa tooltip.</div>
+        </div>
+      )}
+
+      <style>{`
+        .charts-grid{
+          display:grid;
+          grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+          gap:12px; margin: 8px 0 14px;
+        }
+        .chart-card{
+          background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:12px;
+        }
+        .chart-title{ margin:0 0 6px; font-size:14px; color:#111827; font-weight:700; }
+        .chart-note{ margin-top:6px; font-size:12px; color:#6b7280; }
+      `}</style>
+    </div>
+  );
+}
+
+function MultiCursosCharts({ preview, enabled }) {
+  if (!enabled || !preview?.by_child?.length) return null;
+  const data = cursosComparativo(preview.by_child);
+
+  return (
+    <div className="charts-grid">
+      <div className="chart-card">
+        <h4 className="chart-title">Comparativo por curso (Promedios %)</h4>
+        <ResponsiveContainer width="100%" height={300}>
+          <BarChart data={data}>
+            <CartesianGrid strokeDasharray="3 3" />
+            <XAxis dataKey="name" hide />
+            <YAxis domain={[0, 100]} />
+            <Tooltip />
+            <Legend />
+            <Bar dataKey="progreso" name="Progreso promedio" />
+            <Bar dataKey="examen" name="Examen promedio" />
+          </BarChart>
+        </ResponsiveContainer>
+        <div className="chart-note">* Usa el tooltip para ver el curso; eje X oculto por espacio.</div>
+      </div>
+    </div>
+  );
+}
+
+
+
+/* ========= Helpers gráficos para pestaña Estudiante ========= */
+function getCourseLabelFromRow(row = {}) {
+  return (
+    row?.curso_nombre ||
+    row?.nombre_curso ||
+    row?.nombre ||
+    (row?.codigo_curso ? `[${row.codigo_curso}] ${row?.nombre ?? ""}`.trim() : "") ||
+    (row?.curso_id ? `Curso ${row.curso_id}` : "Curso")
+  );
+}
+
+function studentCourseComparativo(rows = []) {
+  return rows.map((r) => ({
+    name: getCourseLabelFromRow(r),
+    // progreso en %
+    progreso: Number(
+      r?.progreso_pct ?? r?.progreso ?? r?.progress_pct ?? r?.progress ?? 0
+    ),
+    // nota/porcentaje de examen en %
+    examen: Number(
+      r?.examen_pct ?? r?.nota ?? r?.score ?? r?.exam_pct ?? 0
+    ),
+  }));
+}
+
+// Agrupa movimientos de coins por día y separa obtenidas/gastadas
+function coinsTimeSeries(movs = []) {
+  const byDay = new Map();
+  const asNumber = (x) => {
+    const n = typeof x === "string" ? parseFloat(x) : Number(x);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const isSpend = (m, amt) => {
+    const t = String(m?.tipo || m?.type || m?.motivo || "").toLowerCase();
+    if (/gasto|spent|compra|redeem|redeemed|shop|tienda|debit|salida/.test(t)) return true;
+    if (String(m?.direction || "").toLowerCase() === "out") return true;
+    return amt < 0;
+  };
+  const getAmount = (m) =>
+    asNumber(m?.monto ?? m?.cantidad ?? m?.valor ?? m?.coins ?? m?.utmcoins ?? m?.importe ?? m?.amount);
+
+  const getDate = (m) => {
+    const raw = m?.fecha || m?.created_at || m?.timestamp || m?.date || m?.fecha_movimiento;
+    const d = raw ? new Date(raw) : null;
+    if (!d || isNaN(d.getTime())) return null;
+    const y = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${y}-${mm}-${dd}`;
+  };
+
+  for (const m of movs) {
+    const date = getDate(m);
+    if (!date) continue;
+    const amt = getAmount(m);
+    const spend = isSpend(m, amt);
+    const k = date;
+    if (!byDay.has(k)) byDay.set(k, { date: k, obtenidas: 0, gastadas: 0 });
+    if (spend) byDay.get(k).gastadas += Math.abs(amt);
+    else byDay.get(k).obtenidas += Math.abs(amt);
+  }
+  return Array.from(byDay.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+
+function StudentCharts({ preview, enabled }) {
+  if (!enabled || !preview) return null;
+
+  const perCourse = Array.isArray(preview.by_child) ? preview.by_child : [];
+  const comp = studentCourseComparativo(perCourse);
+
+  const hasProg = comp.some(d => Number.isFinite(d.progreso) && d.progreso > 0);
+  const hasExam = comp.some(d => Number.isFinite(d.examen) && d.examen >= 0);
+
+  const coins = preview.coinsStudent || null;
+  const movs = Array.isArray(preview.coinsMovs) ? preview.coinsMovs : [];
+  const ts = coinsTimeSeries(movs);
+
+  const hasPieCoins = coins && (Number(coins.total_obtenidas || 0) > 0 || Number(coins.total_gastadas || 0) > 0);
+  const pieCoins = hasPieCoins ? [
+    { name: "Obtenidas", value: Number(coins.total_obtenidas || 0) },
+    { name: "Gastadas", value: Number(coins.total_gastadas || 0) },
+  ] : [];
+
+  const streak = preview.streakStudent || null;
+  const streakBars = streak ? [
+    { name: "Actual", value: Number(streak.racha_actual_dias || 0) },
+    { name: "Mejor", value: Number(streak.mejor_racha_dias || 0) },
+  ] : [];
+
+  // Si no hay nada que graficar, no renders
+  const nothing =
+    (!hasProg && !hasExam) &&
+    (!hasPieCoins && !ts.length) &&
+    (!streak || (streakBars[0].value === 0 && streakBars[1].value === 0));
+
+  if (nothing) return null;
+
+  return (
+    <div className="charts-grid">
+      {/* Progreso / Examen por curso */}
+      {(hasProg || hasExam) && (
+        <div className="chart-card">
+          <h4 className="chart-title">Cursos del estudiante (Progreso/Examen %)</h4>
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={comp}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="name" hide />
+              <YAxis domain={[0, 100]} />
+              <Tooltip />
+              <Legend />
+              {hasProg && <Bar dataKey="progreso" name="Progreso %" />}
+              {hasExam && <Bar dataKey="examen" name="Examen %" />}
+            </BarChart>
+          </ResponsiveContainer>
+          <div className="chart-note">* Usa el tooltip para ver el nombre del curso completo.</div>
+        </div>
+      )}
+
+      {/* UTMCoins: Obtenidas vs Gastadas (pie) */}
+      {hasPieCoins && (
+        <div className="chart-card">
+          <h4 className="chart-title">UTMCoins del estudiante</h4>
+          <ResponsiveContainer width="100%" height={260}>
+            <PieChart>
+              <Tooltip />
+              <Legend />
+              <Pie
+                data={pieCoins}
+                dataKey="value"
+                nameKey="name"
+                innerRadius={50}
+                outerRadius={90}
+                paddingAngle={2}
+              >
+                {pieCoins.map((_, i) => (
+                  <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
+                ))}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      {/* UTMCoins: serie temporal de movimientos */}
+      {ts.length > 0 && (
+        <div className="chart-card">
+          <h4 className="chart-title">Movimientos de UTMCoins (por día)</h4>
+          <ResponsiveContainer width="100%" height={280}>
+            <LineChart data={ts}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="date" />
+              <YAxis allowDecimals={false} />
+              <Tooltip />
+              <Legend />
+              <Line type="monotone" dataKey="obtenidas" name="Obtenidas" dot={false} />
+              <Line type="monotone" dataKey="gastadas" name="Gastadas" dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+          <div className="chart-note">* Suma diaria de entradas/salidas. Puede variar según filtros.</div>
+        </div>
+      )}
+
+      {/* Racha: Actual vs Mejor */}
+      {streak && (streakBars[0].value > 0 || streakBars[1].value > 0) && (
+        <div className="chart-card">
+          <h4 className="chart-title">Racha del estudiante (días)</h4>
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={streakBars}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="name" />
+              <YAxis allowDecimals={false} />
+              <Tooltip />
+              <Legend />
+              <Bar dataKey="value" name="Días" />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function AdminReportes() {
   const [tab, setTab] = useState("curso");
@@ -111,8 +540,8 @@ export default function AdminReportes() {
         const normCourses = Array.isArray(cs?.items)
           ? cs.items
           : Array.isArray(cs)
-          ? cs
-          : cs?.courses || [];
+            ? cs
+            : cs?.courses || [];
         setCourses(
           (normCourses || []).map((c) => ({
             id: c.id ?? c.curso_id ?? c.courseId,
@@ -127,8 +556,8 @@ export default function AdminReportes() {
         const normStudents = Array.isArray(st?.items)
           ? st.items
           : Array.isArray(st)
-          ? st
-          : [];
+            ? st
+            : [];
         setStudents(
           (normStudents || []).map((s) => ({
             id: s.id ?? s.user_id ?? s.estudiante_id,
@@ -147,8 +576,8 @@ export default function AdminReportes() {
         const normTeachers = Array.isArray(tt?.items)
           ? tt.items
           : Array.isArray(tt)
-          ? tt
-          : [];
+            ? tt
+            : [];
         setTeachers(
           (normTeachers || []).map((t) => ({
             id: t.id ?? t.user_id ?? t.docente_id,
@@ -245,6 +674,67 @@ export default function AdminReportes() {
           const r = await funcionService.getStreaksByCourse(id).catch(() => []);
           streaks = Array.isArray(r) ? r : [];
         }
+        // Normaliza estudiantes base
+        const studentsBase = Array.isArray(studentsList) ? normalizeStudents(studentsList) : [];
+
+        // Si unificamos: indexa coins y rachas por usuario y fusiona
+        let studentsUnified = studentsBase;
+        if (params.curso.includeStudentList && params.curso.includeUnified) {
+          const coinsIdx = buildCoinsIndex(coinsRanking || []);
+          const streakIdx = buildStreakIndex(streaks || []);
+
+          studentsUnified = studentsBase.map((s) => {
+            const uid = Number(s.usuario_id) || null;
+            const c = coinsIdx.get(uid) || {};
+            const r = streakIdx.get(uid) || {};
+
+            // Derivados tipo "funnel" por alumno (evita replicar métricas de curso)
+            const estado = String(s.estado_curso || "").toLowerCase();
+            const exEstado = String(s.examen_estado || "").toLowerCase();
+            const curso_aprobado = /aprob/.test(estado) || (s.examen_aprobado === true);
+            const curso_reprobado = /reprob/.test(estado);
+            const curso_retirado = /retir/.test(estado);
+            const curso_activo = /activo|inscrito/.test(estado);
+            const examen_agendado = /agend/.test(exEstado) ? true : null;
+            const examen_completado = /complet/.test(exEstado) || (s.examen_pct != null) ? true : null;
+
+            // Controla el ORDEN de columnas (las primeras serán las que verás primero)
+            return {
+              usuario_id: s.usuario_id,
+              estudiante: s.estudiante,
+              email: s.email,
+              estado_curso: s.estado_curso,
+              progreso_pct: s.progreso_pct,
+
+              // —— Estado/funnel por alumno (derivado) ——
+              curso_activo,
+              curso_aprobado,
+              curso_reprobado,
+              curso_retirado,
+
+              // —— Examen ——
+              examen_estado: s.examen_estado,
+              examen_pct: s.examen_pct,
+              examen_aprobado: s.examen_aprobado,
+              examen_agendado,
+              examen_completado,
+
+              // —— UTMCoins ——
+              coins_saldo: c.coins_saldo ?? null,
+              coins_total_obtenidas: c.coins_total_obtenidas ?? null,
+              coins_total_gastadas: c.coins_total_gastadas ?? null,
+              coins_fecha_primera: c.coins_fecha_primera ?? null,
+              coins_fecha_ultima: c.coins_fecha_ultima ?? null,
+
+              // —— Racha ——
+              racha_actual_dias: r.racha_actual_dias ?? null,
+              mejor_racha_dias: r.mejor_racha_dias ?? null,
+              fecha_ultima_conexion: r.fecha_ultima_conexion ?? null,
+              fecha_inicio_racha: r.fecha_inicio_racha ?? null,
+            };
+          });
+        }
+
 
         let funnel = [];
         if (params.curso.includeFunnel) {
@@ -256,14 +746,13 @@ export default function AdminReportes() {
 
         setPreview({
           kpis,
-          students: Array.isArray(studentsList)
-            ? normalizeStudents(studentsList)
-            : [],
+          // si unificamos, usamos studentsUnified y ocultamos tablas separadas
+          students: studentsUnified,
           coinsSummary,
-          coinsRanking,
-          streaks,
-          funnel,
-        });
+          coinsRanking: params.curso.includeUnified ? [] : coinsRanking,
+          streaks: params.curso.includeUnified ? [] : streaks,
+          funnel: params.curso.includeUnified ? [] : funnel,
+        });;
       }
 
       // ---------- VARIOS CURSOS ----------
@@ -284,6 +773,7 @@ export default function AdminReportes() {
         if (!usuarioId) throw new Error("Selecciona un estudiante.");
 
         const data = await funcionService.getStudentReport(usuarioId);
+
         // Coins y racha (opcional)
         let coins = null;
         let movs = [];
@@ -310,11 +800,29 @@ export default function AdminReportes() {
           }
         }
 
+        // === Unificación al estilo "curso": metemos Coins/Racha como columnas de la tabla Detalle ===
+        const base = Array.isArray(data) ? data : [];
+        const { firstTx, lastTx } = getMovDates(movs);
+        const unified = (base.length ? base : [{}]).map((row) => ({
+          ...row,
+          // —— UTMCoins (resumen) ——
+          coins_saldo: num(coins?.saldo),
+          coins_total_obtenidas: num(coins?.total_obtenidas),
+          coins_total_gastadas: num(coins?.total_gastadas),
+          coins_movs_count: Array.isArray(movs) ? movs.length : 0,
+          coins_fecha_primera: firstTx || null,
+          coins_fecha_ultima: lastTx || null,
+          // —— Racha ——
+          racha_actual_dias: num(streak?.racha_actual_dias),
+          mejor_racha_dias: num(streak?.mejor_racha_dias),
+        }));
+
         setPreview({
-          by_child: Array.isArray(data) ? data : [],
-          coinsStudent: coins,
-          coinsMovs: movs,
-          streakStudent: streak,
+          // si unificamos, el "Detalle" ya incluye Coins/Racha y ocultamos las secciones separadas
+          by_child: params.estudiante.includeUnified ? unified : base,
+          coinsStudent: params.estudiante.includeUnified ? null : coins,
+          coinsMovs: params.estudiante.includeUnified ? [] : movs,
+          streakStudent: params.estudiante.includeUnified ? null : streak,
         });
       }
 
@@ -431,7 +939,7 @@ export default function AdminReportes() {
         try {
           const w = iframe.contentWindow;
           if (w) w.removeEventListener("afterprint", cleanup);
-        } catch {}
+        } catch { }
         setTimeout(() => {
           if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
         }, 100);
@@ -444,12 +952,12 @@ export default function AdminReportes() {
           try {
             w.focus();
             w.print();
-          } catch {}
+          } catch { }
           setTimeout(cleanup, 3000);
         };
         try {
           w.addEventListener("afterprint", cleanup);
-        } catch {}
+        } catch { }
         if ("requestAnimationFrame" in w) {
           w.requestAnimationFrame(() => setTimeout(doPrint, 50));
         } else {
@@ -610,14 +1118,14 @@ export default function AdminReportes() {
     return `
       <div class="kpi-grid">
         ${entries
-          .map(
-            ([k, v]) => `
+        .map(
+          ([k, v]) => `
           <div class="kpi">
             <div class="kpi-val">${escapeHtml(formatVal(v))}</div>
             <div class="kpi-key">${escapeHtml(fmtKey(k))}</div>
           </div>`
-          )
-          .join("")}
+        )
+        .join("")}
       </div>
     `;
   }
@@ -636,11 +1144,11 @@ export default function AdminReportes() {
         </thead>
         <tbody>
           ${rows
-            .map(
-              (r) => `
+        .map(
+          (r) => `
             <tr>${headers.map((h) => `<td>${escapeHtml(formatVal(r[h]))}</td>`).join("")}</tr>`
-            )
-            .join("")}
+        )
+        .join("")}
         </tbody>
       </table>
     `;
@@ -855,6 +1363,14 @@ export default function AdminReportes() {
                     <input type="checkbox" checked={params.curso.includeFunnel}
                       onChange={() => toggleP("curso", "includeFunnel")} /> <Funnel className="inline w-4 h-4" /> Funnel del curso
                   </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={params.curso.includeUnified}
+                      onChange={() => toggleP("curso", "includeUnified")}
+                    /> Unificar (Rachas/Coins → Estudiantes)
+                  </label>
+
                 </div>
 
                 <label className="label">Umbral de aprobación (exámenes)</label>
@@ -929,6 +1445,7 @@ export default function AdminReportes() {
                   </>
                 )}
 
+
                 <div className="grid-2">
                   <div>
                     <label className="label">Desde</label>
@@ -971,6 +1488,20 @@ export default function AdminReportes() {
                   <label className="check">
                     <input type="checkbox" checked={params.estudiante.includeStreaks}
                       onChange={() => toggleP("estudiante", "includeStreaks")} /> <Flame className="inline w-4 h-4" /> Racha (estudiante)
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={params.estudiante.includeUnified}
+                      onChange={() => toggleP("estudiante", "includeUnified")}
+                    /> Unificar (UTMCoins/Racha → Detalle)
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={params.estudiante.includeCharts}
+                      onChange={() => toggleP("estudiante", "includeCharts")}
+                    /> Incluir gráficos
                   </label>
                 </div>
               </div>
@@ -1106,6 +1637,13 @@ export default function AdminReportes() {
                     ))}
                   </div>
                 )}
+                {tab === "curso" && params?.curso?.includeCharts && (
+                  <CursoCharts preview={preview} enabled />
+                )}
+
+                {tab === "estudiante" && params?.estudiante?.includeCharts && (
+                  <StudentCharts preview={preview} enabled />
+                )}
 
                 {"resumen" in preview && (
                   <div className="kpi-grid">
@@ -1154,20 +1692,28 @@ export default function AdminReportes() {
                 {Array.isArray(preview.coinsRanking) && preview.coinsRanking.length > 0 && (
                   <>
                     <h4 className="section-title">Ranking UTMCoins</h4>
-                    <table className="table">
-                      <thead>
-                        <tr>{Object.keys(preview.coinsRanking[0]).map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
-                      </thead>
-                      <tbody>
-                        {preview.coinsRanking.map((row, idx) => (
-                          <tr key={idx}>
-                            {Object.keys(preview.coinsRanking[0]).map((h) => <td key={h}>{formatVal(row[h])}</td>)}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <div className="table-wrap">
+                      {(() => {
+                        const headers = headerKeys(preview.coinsRanking, "usuario_id");
+                        return (
+                          <table className="table">
+                            <thead>
+                              <tr>{headers.map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {preview.coinsRanking.map((row, idx) => (
+                                <tr key={idx}>
+                                  {headers.map((h) => <td key={h}>{formatVal(row[h])}</td>)}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        );
+                      })()}
+                    </div>
                   </>
                 )}
+
 
                 {preview.coinsStudent && (
                   <>
@@ -1186,38 +1732,54 @@ export default function AdminReportes() {
                 {Array.isArray(preview.coinsMovs) && preview.coinsMovs.length > 0 && (
                   <>
                     <h4 className="section-title">Movimientos UTMCoins</h4>
-                    <table className="table">
-                      <thead>
-                        <tr>{Object.keys(preview.coinsMovs[0]).map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
-                      </thead>
-                      <tbody>
-                        {preview.coinsMovs.map((row, idx) => (
-                          <tr key={idx}>
-                            {Object.keys(preview.coinsMovs[0]).map((h) => <td key={h}>{formatVal(row[h])}</td>)}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <div className="table-wrap">
+                      {(() => {
+                        const headers = headerKeys(preview.coinsMovs);
+                        return (
+                          <table className="table">
+                            <thead>
+                              <tr>{headers.map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {preview.coinsMovs.map((row, idx) => (
+                                <tr key={idx}>
+                                  {headers.map((h) => <td key={h}>{formatVal(row[h])}</td>)}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        );
+                      })()}
+                    </div>
                   </>
                 )}
+
 
                 {Array.isArray(preview.streaks) && preview.streaks.length > 0 && (
                   <>
                     <h4 className="section-title"><Flame className="inline w-4 h-4" /> Rachas (Curso)</h4>
-                    <table className="table">
-                      <thead>
-                        <tr>{Object.keys(preview.streaks[0]).map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
-                      </thead>
-                      <tbody>
-                        {preview.streaks.map((row, idx) => (
-                          <tr key={idx}>
-                            {Object.keys(preview.streaks[0]).map((h) => <td key={h}>{formatVal(row[h])}</td>)}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <div className="table-wrap">
+                      {(() => {
+                        const headers = headerKeys(preview.streaks, "usuario_id");
+                        return (
+                          <table className="table">
+                            <thead>
+                              <tr>{headers.map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {preview.streaks.map((row, idx) => (
+                                <tr key={idx}>
+                                  {headers.map((h) => <td key={h}>{formatVal(row[h])}</td>)}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        );
+                      })()}
+                    </div>
                   </>
                 )}
+
 
                 {preview.streakStudent && (
                   <>
@@ -1236,58 +1798,85 @@ export default function AdminReportes() {
                 {Array.isArray(preview.funnel) && preview.funnel.length > 0 && (
                   <>
                     <h4 className="section-title"><Funnel className="inline w-4 h-4" /> Funnel del curso</h4>
-                    <table className="table">
-                      <thead>
-                        <tr>{Object.keys(preview.funnel[0]).map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
-                      </thead>
-                      <tbody>
-                        {preview.funnel.map((row, idx) => (
-                          <tr key={idx}>
-                            {Object.keys(preview.funnel[0]).map((h) => <td key={h}>{formatVal(row[h])}</td>)}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <div className="table-wrap">
+                      {(() => {
+                        const headers = headerKeys(preview.funnel);
+                        return (
+                          <table className="table">
+                            <thead>
+                              <tr>{headers.map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {preview.funnel.map((row, idx) => (
+                                <tr key={idx}>
+                                  {headers.map((h) => <td key={h}>{formatVal(row[h])}</td>)}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        );
+                      })()}
+                    </div>
                   </>
                 )}
 
-                {"by_child" in preview &&
-                  Array.isArray(preview.by_child) &&
-                  preview.by_child.length > 0 && (
-                    <>
-                      <h4 className="section-title">Detalle</h4>
-                      <table className="table">
-                        <thead>
-                          <tr>{Object.keys(preview.by_child[0]).map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
-                        </thead>
-                        <tbody>
-                          {preview.by_child.map((row, idx) => (
-                            <tr key={idx}>
-                              {Object.keys(preview.by_child[0]).map((h) => <td key={h}>{formatVal(row[h])}</td>)}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </>
-                  )}
+
+                {"by_child" in preview && Array.isArray(preview.by_child) && preview.by_child.length > 0 && (
+                  <>
+                    <h4 className="section-title">Detalle</h4>
+                    <div className="table-wrap">
+                      {(() => {
+                        const headers = headerKeys(preview.by_child);
+                        return (
+                          <table className="table">
+                            <thead>
+                              <tr>{headers.map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {preview.by_child.map((row, idx) => (
+                                <tr key={idx}>
+                                  {headers.map((h) => <td key={h}>{formatVal(row[h])}</td>)}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        );
+                      })()}
+                    </div>
+                  </>
+                )}
+                {tab === "cursos" && params?.cursos?.includeCharts && (
+                  <MultiCursosCharts preview={preview} enabled />
+                )}
+
+
 
                 {"students" in preview && Array.isArray(preview.students) && preview.students.length > 0 && (
                   <>
                     <h4 className="section-title">Estudiantes</h4>
-                    <table className="table">
-                      <thead>
-                        <tr>{Object.keys(preview.students[0] || { estudiante: "", email: "" }).map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
-                      </thead>
-                      <tbody>
-                        {preview.students.map((row, idx) => (
-                          <tr key={idx}>
-                            {Object.keys(preview.students[0] || {}).map((h) => <td key={h}>{formatVal(row[h])}</td>)}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <div className="table-wrap">
+                      {(() => {
+                        const headers = headerKeys(preview.students, "usuario_id");
+                        return (
+                          <table className="table">
+                            <thead>
+                              <tr>{headers.map((h) => <th key={h}>{fmtKey(h)}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {preview.students.map((row, idx) => (
+                                <tr key={idx}>
+                                  {headers.map((h) => <td key={h}>{formatVal(row[h])}</td>)}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        );
+                      })()}
+                    </div>
                   </>
                 )}
+
+
 
                 {!preview.kpis &&
                   !preview.by_child &&
@@ -1351,6 +1940,10 @@ export default function AdminReportes() {
         .table { width: 100%; border-collapse: collapse; font-size: 14px; }
         .table th, .table td { border:1px solid #e5e7eb; padding:8px; }
         .table th { background:#f8fafc; text-align:left; color:#374151; font-weight:700; }
+        .table-wrap{ width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; margin: 6px 0 12px; }
+        .table{ min-width: 1200px; table-layout: auto; }
+        .table th, .table td{ white-space: nowrap; }
+
         .json-box { background:#0b1020; color:#e5e7eb; border-radius:12px; padding:12px; overflow:auto; }
         .chips { display:flex; flex-wrap:wrap; gap:6px; }
         .chip { background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe; border-radius:999px; padding:4px 10px; display:inline-flex; align-items:center; gap:8px; }
@@ -1359,10 +1952,106 @@ export default function AdminReportes() {
           .rp-body { grid-template-columns: 1fr; }
           .rp-filters { border-right:none; border-bottom:1px solid #eef2f7; }
         }
+         /* ✅ Permite que el panel de la derecha se encoja dentro del grid */
+        .rp-body { min-width: 0; }
+        .rp-preview { min-width: 0; }
+        .preview-content { min-width: 0; }
+
+        /* ✅ Deja espacio para que se vea la barra de scroll horizontal */
+        .rp-preview { padding-bottom: 8px; }
+
+        /* ✅ (Opcional) si tu SO esconde la barra, fuerza que se vea bajita */
+        .table-wrap::-webkit-scrollbar { height: 8px; }
+        .table-wrap { scrollbar-width: thin; }
+ 
       `}</style>
     </div>
   );
 }
+
+// === Helpers para unificación =========================================
+
+function normKeyObj(obj = {}) {
+  // normaliza llaves: "Usuario id" → "usuario_id"
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    const kk = String(k).toLowerCase().replace(/\s+/g, "_");
+    out[kk] = v;
+  }
+  return out;
+}
+
+function buildCoinsIndex(rows) {
+  const map = new Map();
+  (rows || []).forEach((row) => {
+    const r = normKeyObj(row);
+    const uid =
+      num(r.usuario_id) ?? num(r.usuario) ?? num(r.user_id) ?? num(r.id);
+    if (!uid) return;
+    map.set(uid, {
+      coins_saldo: num(r.saldo) ?? num(r.saldo_actual) ?? num(r.coins),
+      coins_total_obtenidas:
+        num(r.total_obtenidas) ?? num(r.total_ganadas) ?? null,
+      coins_total_gastadas:
+        num(r.total_gastadas) ?? num(r.total_gast) ?? null,
+      coins_fecha_primera:
+        r.fecha_primera_obtencion ?? r.first_obtained_at ?? null,
+      coins_fecha_ultima:
+        r.fecha_ultima_transaccion ?? r.last_tx_at ?? null,
+    });
+  });
+  return map;
+}
+
+function buildStreakIndex(rows) {
+  const map = new Map();
+  (rows || []).forEach((row) => {
+    const r = normKeyObj(row);
+    const uid =
+      num(r.usuario_id) ?? num(r.usuario) ?? num(r.user_id) ?? num(r.id);
+    if (!uid) return;
+    map.set(uid, {
+      racha_actual_dias: num(r.racha_actual_dias),
+      mejor_racha_dias: num(r.mejor_racha_dias),
+      fecha_ultima_conexion: r.fecha_ultima_conexion ?? r.last_seen_at ?? null,
+      fecha_inicio_racha: r.fecha_inicio_racha_actual ?? r.streak_start ?? null,
+    });
+  });
+  return map;
+}
+
+function num(v) {
+  const n = typeof v === "string" ? Number.parseFloat(v) : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+function headerKeys(rows, preferFirstKey) {
+  if (!Array.isArray(rows) || !rows.length) return [];
+  const set = new Set();
+  rows.forEach(r => Object.keys(r || {}).forEach(k => set.add(k)));
+  const keys = Array.from(set);
+  if (preferFirstKey && keys.includes(preferFirstKey)) {
+    keys.splice(keys.indexOf(preferFirstKey), 1);
+    keys.unshift(preferFirstKey);
+  }
+  return keys;
+}
+
+function getMovDates(movs = []) {
+  try {
+    if (!Array.isArray(movs) || !movs.length) return { firstTx: null, lastTx: null };
+    const times = movs
+      .map((m) => new Date(m.fecha || m.created_at || m.timestamp || m.date || '').getTime())
+      .filter((t) => Number.isFinite(t));
+    if (!times.length) return { firstTx: null, lastTx: null };
+    const firstTx = new Date(Math.min(...times)).toISOString();
+    const lastTx = new Date(Math.max(...times)).toISOString();
+    return { firstTx, lastTx };
+  } catch {
+    return { firstTx: null, lastTx: null };
+  }
+}
+
+
 
 // ==== utilidades / csv ====
 function fmtKey(k) {
