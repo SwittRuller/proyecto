@@ -1866,24 +1866,58 @@ export const funcionService = {
   },
 
 
-  // Estado de comodines de una tarea
-  async getComodinesState(tareaId) {
-    const qs = new URLSearchParams({ tarea_id: String(Number(tareaId)) }).toString();
-    console.log(qs)
-    return authenticatedRequest(`/api/gamification/comodines/state?${qs}`, {
-      method: "GET"
-    });
+  async getComodinesState(target) {
+    const params = new URLSearchParams();
+
+    if (target && typeof target === 'object') {
+      const hasTarea = target.tareaId != null;
+      const hasComp = target.componenteId != null;
+
+      if (!hasTarea && !hasComp) {
+        throw new Error('getComodinesState: Debes enviar { tareaId } o { componenteId }');
+      }
+      if (hasTarea) params.set('tarea_id', String(Number(target.tareaId)));
+      if (hasComp) params.set('componente_id', String(Number(target.componenteId)));
+    } else if (target != null) {
+      // Compatibilidad antigua: número suelto = tareaId
+      params.set('tarea_id', String(Number(target)));
+    } else {
+      throw new Error('getComodinesState: target requerido');
+    }
+
+    return authenticatedRequest(
+      `/api/gamification/comodines/state?${params.toString()}`,
+      { method: 'GET' }
+    );
   },
 
-  async useComodin(tareaId, { signal } = {}) {
+  /**
+   * Consumir comodín/vida/reset_vidas
+   * Firma flexible:
+   *   useComodin(tareaOrNull, { kind, componenteId, tareaId })
+   * Prioridad:
+   *   - Si llega componenteId => se manda componente_id
+   *   - Si no, se usa tareaId || tareaOrNull como tarea_id
+   */
+  async useComodin(tareaOrNull, { kind = 'reintentar', componenteId, tareaId } = {}) {
+    const body = { kind };
+
+    if (componenteId != null) {
+      body.componente_id = Number(componenteId);
+    } else {
+      const tid = (tareaId != null) ? Number(tareaId) : Number(tareaOrNull);
+      if (!Number.isFinite(tid)) {
+        throw new Error('useComodin: requiere componenteId o tareaId/tareaOrNull numérico');
+      }
+      body.tarea_id = tid;
+    }
+
     return authenticatedRequest(`/api/gamification/comodines/use`, {
       method: 'POST',
-      body: JSON.stringify({ tarea_id: Number(tareaId) }),
-      signal
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     });
-  }
-  ,
-
+  },
   async claimStudentStreak() {
     try {
       const resp = await authenticatedRequest(`/api/gamification/streak/claim`, {

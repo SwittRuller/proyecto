@@ -14,7 +14,16 @@ import {
   useOutletContext,
 } from "react-router-dom";
 import { useFuncion } from "../../context/FuncionContext";
-import { ArrowLeft, Target, CheckCircle, ChevronRight, Wand2, Coins as CoinsIcon } from "lucide-react";
+import {
+  ArrowLeft,
+  Target,
+  CheckCircle,
+  ChevronRight,
+  Wand2,
+  Coins as CoinsIcon,
+  HelpCircle,
+  Gamepad2,
+} from "lucide-react";
 import PreguntaRenderer from "./renderers/PreguntaRenderer";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import JuegoRenderer from "./renderers/JuegoRenderer";
@@ -36,12 +45,7 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
   }, []);
 
   return (
-    <div
-      className="reward-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Recompensa de la tarea"
-    >
+    <div className="reward-overlay" role="dialog" aria-modal="true" aria-label="Recompensa de la tarea">
       <div className="reward-container">
         <div className="reward-particles" aria-hidden>
           {particles.map((p) => (
@@ -60,12 +64,7 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
 
         <div className="reward-content">
           <div className="reward-coin-wrapper" aria-hidden>
-            <svg
-              className="reward-coin"
-              viewBox="0 0 100 100"
-              width="120"
-              height="120"
-            >
+            <svg className="reward-coin" viewBox="0 0 100 100" width="120" height="120">
               <defs>
                 <linearGradient id="coinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#ffd700" />
@@ -80,31 +79,9 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
                   </feMerge>
                 </filter>
               </defs>
-              <circle
-                cx="50"
-                cy="50"
-                r="45"
-                fill="url(#coinGrad)"
-                filter="url(#coinGlow)"
-              />
-              <circle
-                cx="50"
-                cy="50"
-                r="38"
-                fill="none"
-                stroke="#ffa500"
-                strokeWidth="2"
-                opacity="0.6"
-              />
-              <text
-                x="50"
-                y="50"
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize="32"
-                fontWeight="bold"
-                fill="#8b4513"
-              >
+              <circle cx="50" cy="50" r="45" fill="url(#coinGrad)" filter="url(#coinGlow)" />
+              <circle cx="50" cy="50" r="38" fill="none" stroke="#ffa500" strokeWidth="2" opacity="0.6" />
+              <text x="50" y="50" textAnchor="middle" dominantBaseline="central" fontSize="32" fontWeight="bold" fill="#8b4513">
                 ₡
               </text>
             </svg>
@@ -120,9 +97,7 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
           </div>
 
           <p className="reward-message">
-            {coins > 0
-              ? "¡Sigue así, lo estás haciendo genial! 🎉"
-              : "Ya habías reclamado las monedas de esta tarea."}
+            {coins > 0 ? "¡Sigue así, lo estás haciendo genial! 🎉" : "Ya habías reclamado las monedas de esta tarea."}
           </p>
 
           <div className="rt-buttons" style={{ marginTop: 16 }}>
@@ -130,21 +105,14 @@ function RewardOverlay({ coins = 0, onBack, onNext, hasNext = false, onClose }) 
               Volver al Componente
             </button>
             {hasNext && (
-              <button
-                onClick={onNext}
-                className="rt-btn rt-btn-primary rt-btn-inline"
-              >
+              <button onClick={onNext} className="rt-btn rt-btn-primary rt-btn-inline">
                 Siguiente tarea <ChevronRight size={16} />
               </button>
             )}
           </div>
 
           {onClose && (
-            <button
-              onClick={onClose}
-              aria-label="Cerrar"
-              className="rt-btn rt-btn-ghost reward-close-btn"
-            >
+            <button onClick={onClose} aria-label="Cerrar" className="rt-btn rt-btn-ghost reward-close-btn">
               ×
             </button>
           )}
@@ -190,8 +158,7 @@ function BuyComodinModal({
 
         <h3 className="buy-title">{item.nombre || "Comodín"}</h3>
         <p className="buy-sub">
-          Este comodín se aplicará <strong>solo al componente actual</strong>.  
-          No se comparte con otros componentes.
+          Este comodín se aplicará <strong>solo al componente actual</strong>. No se comparte con otros componentes.
         </p>
 
         <div className="buy-grid">
@@ -223,36 +190,307 @@ function BuyComodinModal({
           </button>
         </div>
 
-        {!canBuy && (
-          <div className="buy-banner">
-            Necesitas {Math.max(0, price - coinsNow)} UTMCoins adicionales para completar la compra.
-          </div>
-        )}
+        {!canBuy && <div className="buy-banner">Necesitas {Math.max(0, price - coinsNow)} UTMCoins adicionales para completar la compra.</div>}
+      </div>
+    </div>
+  );
+}
+
+/* ===================== Modal de respuesta correcta (auto-avance) ===================== */
+function CorrectModal({ autoMs = 1800, onContinue }) {
+  useEffect(() => {
+    const t = setTimeout(() => onContinue?.(), autoMs);
+    return () => clearTimeout(t);
+  }, [autoMs, onContinue]);
+
+  return (
+    <div className="cm-overlay" role="dialog" aria-modal="true" aria-label="Respuesta correcta">
+      <div className="cm-card">
+        <div className="cm-icon">
+          <CheckCircle size={28} />
+        </div>
+        <h3 className="cm-title">¡Respuesta correcta!</h3>
+        <p className="cm-sub">Pasando a la siguiente actividad…</p>
+
+        <div className="cm-progress" style={{ ["--cm-ms"]: `${autoMs}ms` }} />
+
+        <div className="cm-actions">
+          <button className="rt-btn rt-btn-success" onClick={onContinue}>
+            Continuar ahora
+          </button>
+        </div>
       </div>
     </div>
   );
 }
 
 
-/* ===================== Toast de respuesta correcta (2s) ===================== */
-function CorrectToast() {
+
+/* ===================== Subbloques reutilizables ===================== */
+function TaskInfoCard({ tarea, isReview }) {
+  if (!tarea) return null;
   return (
-    <div className="rt-toast rt-toast-correct" role="status" aria-live="polite">
-      <div className="rt-toast-dot" />
-      <strong>¡Respuesta correcta!</strong>
-      <span className="rt-toast-sub">Avanzando…</span>
+    <div className="rt-card rt-pop">
+      <div className="rt-eyebrow rt-eyebrow-blue">Tarea</div>
+      <h2 className="rt-title">{tarea.nombre}{isReview ? " — Revisión" : ""}</h2>
+      {tarea.descripcion && <p className="rt-desc">{tarea.descripcion}</p>}
     </div>
   );
 }
 
+function ProgressBlock({ total, correctCount, pct, activities, queue, results, isReview, questionCount, gameCount, lives = 3 }) {
+  return (
+    <div className="rt-card">
+      <div className="rt-chips">
+        <span className="rt-chip rt-chip-q" title={`${questionCount} pregunta(s)`}>
+          <HelpCircle size={14} /> <strong>{questionCount}</strong>
+        </span>
+        <span className="rt-chip rt-chip-g" title={`${gameCount} juego(s)`}>
+          <Gamepad2 size={14} /> <strong>{gameCount}</strong>
+        </span>
+        <span className="rt-chip rt-chip-life" title="Vidas restantes">
+          ❤️ <strong style={{ marginLeft: 4 }}>{lives}</strong>
+        </span>
+      </div>
+
+      {/* Progreso general */}
+      <div className="rt-row rt-row-between rt-row-gap" style={{ marginTop: 6 }}>
+        <div className="rt-row rt-row-gap">
+          <Target size={16} className="rt-icon-blue" />
+          <strong className="rt-strong">{correctCount}</strong>
+          <span className="rt-dim">/ {total} {isReview ? "contestadas" : "correctas"}</span>
+        </div>
+        <div className={`rt-badge ${pct === 100 ? "rt-badge-success" : ""}`}>{pct}%</div>
+      </div>
+
+      <div className="rt-progress">
+        <div className="rt-progress-bar" style={{ width: `${pct}%` }} />
+        <div className="rt-progress-stripes" />
+      </div>
+
+      {/* Mapa de puntos por actividad con indicador de actual */}
+      <div className="rt-dots">
+        {activities.map((a, i) => {
+          const r = results[a.id] || { correct: false };
+          const isCurrent = !isReview && i === (queue[0] ?? null);
+          return (
+            <div
+              key={a.id}
+              title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"}`}
+              className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${isCurrent ? "rt-dot-current" : ""}`}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ComodinBlock({
+  isReview,
+  comodinLoading,
+  comodin,
+  canBuyComodin,
+  buyingComodin,
+  setConfirmBuyOpen,
+  coinsNow,
+  comodinMsg,
+}) {
+  if (isReview) return null;
+  return (
+    <div className="rt-card">
+      <div className="rt-row rt-row-between">
+        <div className="rt-row rt-row-gap">
+          <Wand2 size={16} className="rt-icon-blue" />
+          <strong className="rt-strong">Comodín</strong>
+        </div>
+        {comodinLoading ? (
+          <span className="rt-dim">Cargando…</span>
+        ) : comodin ? (
+          <div className="rt-row rt-row-gap" title="Precio">
+            <CoinsIcon size={14} />
+            <strong>{Number(comodin.price || 0)}</strong>
+          </div>
+        ) : (
+          <span className="rt-dim">No disponible</span>
+        )}
+      </div>
+
+      <div className="rt-row" style={{ marginTop: 8 }}>
+        <button
+          className="rt-btn rt-btn-primary"
+          disabled={!comodin || !canBuyComodin || buyingComodin}
+          onClick={() => setConfirmBuyOpen(true)}
+          title={canBuyComodin ? "Comprar comodín para este componente" : "Saldo insuficiente o sin stock"}
+        >
+          {buyingComodin ? "Comprando…" : "Comprar comodín"}
+        </button>
+
+        {!canBuyComodin && comodin && (
+          <span className="rt-dim">Necesitas {Math.max(0, (Number(comodin.price || 0) - coinsNow))} UTMCoins más</span>
+        )}
+      </div>
+
+      {comodinMsg.msg && (
+        <div className={`rt-banner ${comodinMsg.type === "ok" ? "rt-banner-ok" : "rt-banner-err"}`} style={{ marginTop: 8 }}>
+          {comodinMsg.msg}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ===================== Hook unificado de controles (skip/retry/consumos + vidas) ===================== */
+function useTaskControls({ tareaId, componentId, goNext, getComodinesState, callComodin, onOpenBuyComodin }) {
+  const [estado, setEstado] = React.useState({
+    comodines: 3,
+    sinGanancias: false,
+    bloqueadoGlobal: false,
+    vidas: 3,                 // 👈 NUEVO
+  });
+
+  const [modals, setModals] = React.useState({
+    skipBlocked: false,
+    noComodines: false,
+    sinGanancias: false,
+    noLives: false,           // 👈 NUEVO
+  });
+
+  const refresh = React.useCallback(async () => {
+    if (!getComodinesState) return;
+    if (!componentId && !tareaId) return;
+
+    // 👈 Pedimos estado con ambos IDs: vidas por tarea, comodines por componente
+    const data = await getComodinesState({
+      componenteId: componentId ?? undefined,
+      tareaId: tareaId ?? undefined,
+    }).catch(() => null);
+
+    setEstado((s) => ({
+      ...s,
+      comodines: Number.isFinite(data?.comodines_restantes) ? Number(data.comodines_restantes) : s.comodines,
+      vidas: Number.isFinite(data?.vidas_restantes) ? Number(data.vidas_restantes) : s.vidas,
+      sinGanancias: !!data?.sin_ganancias,
+      bloqueadoGlobal: !!data?.bloqueado_global,
+    }));
+  }, [componentId, tareaId, getComodinesState]);
+
+
+  React.useEffect(() => { refresh(); }, [refresh]);
+
+  const applyServerState = (data, fallback = {}) => {
+    setEstado((s) => {
+      const comodines = Number.isFinite(data?.comodines_restantes) ? data.comodines_restantes : (fallback.decComodin ? Math.max(0, s.comodines - 1) : s.comodines);
+      const vidas = Number.isFinite(data?.vidas_restantes) ? data.vidas_restantes : (fallback.decVida ? Math.max(0, s.vidas - 1) : s.vidas);
+      const sinG = !!data?.sin_ganancias || comodines <= 0;
+      const bloqueadoG = !!data?.bloqueado_global && !sinG ? data.bloqueado_global : s.bloqueadoGlobal;
+      return { ...s, comodines, vidas, sinGanancias: sinG, bloqueadoGlobal: bloqueadoG };
+    });
+  };
+
+  // Consumo genérico de comodín (pista/reintentar/otros)
+  const consume = async (kind) => {
+    const id = String(componentId ?? tareaId ?? "");
+    if (!id || !callComodin) return { ok: false };
+    if (estado.comodines <= 0) {
+      setModals(m => ({ ...m, noComodines: true }));
+      return { ok: false, reason: "no-comodines" };
+    }
+    try {
+      const data = await callComodin(id, {
+        kind,
+        componenteId: componentId ?? undefined,
+        tareaId: componentId ? undefined : tareaId,
+      });
+      applyServerState(data, { decComodin: 1 });
+      return { ok: true, ...data };
+    } catch (e) {
+      return { ok: false, error: e };
+    }
+  };
+
+  // Reintentar (usa comodín)
+  const retry = async () => consume("reintentar");
+
+  // Saltar
+  const skip = ({ locked } = {}) => {
+    if (locked && !estado.sinGanancias && !estado.bloqueadoGlobal && estado.comodines > 0) {
+      setModals(m => ({ ...m, skipBlocked: true }));
+      return;
+    }
+    goNext();
+  };
+  const confirmSkipBlocked = () => {
+    setModals(m => ({ ...m, skipBlocked: false }));
+    setEstado(s => ({ ...s, bloqueadoGlobal: true }));
+    goNext();
+  };
+
+
+  const loseLife = async () => {
+    if (estado.vidas <= 0) {
+      setModals(m => ({ ...m, noLives: true }));
+      onOpenBuyComodin?.();
+      return;
+    }
+
+    let nextLives = null;
+    const ownerCompId = componentId ?? null;
+    const idForCall = String(ownerCompId ?? tareaId ?? "");
+
+    try {
+      // 🔑 IMPORTANTE: primer arg = componentId (si existe)
+      const data = await callComodin?.(idForCall, {
+        kind: "quitar_vida",
+        componenteId: ownerCompId ?? undefined,
+        tareaId, // vidas son por tarea
+      });
+
+      setEstado((s) => {
+        const serverLives = Number.isFinite(data?.vidas_restantes) ? Number(data.vidas_restantes) : s.vidas - 1;
+        nextLives = serverLives;
+        const serverComodines = Number.isFinite(data?.comodines_restantes) ? Number(data.comodines_restantes) : s.comodines;
+        const sinG = !!data?.sin_ganancias || serverComodines <= 0;
+        const bloqueadoG = !!data?.bloqueado_global && !sinG ? data.bloqueado_global : s.bloqueadoGlobal;
+        return { ...s, vidas: serverLives, comodines: serverComodines, sinGanancias: sinG, bloqueadoGlobal: bloqueadoG };
+      });
+    } catch {
+      setEstado((s) => {
+        nextLives = Math.max(0, s.vidas - 1);
+        return { ...s, vidas: nextLives };
+      });
+    }
+
+    if (nextLives !== null && nextLives <= 0) {
+      setModals(m => ({ ...m, noLives: true }));
+      onOpenBuyComodin?.();
+    }
+  };
 
 
 
+
+  return {
+    estado,              // { comodines, sinGanancias, bloqueadoGlobal, vidas }
+    consume,
+    retry,
+    skip,
+    loseLife,            // 👈 NUEVO
+    modals, setModals,
+    confirmSkipBlocked,
+    refresh,
+  };
+}
+
+
+
+/* ============================= Componente principal ============================= */
 export default function ResolverTarea() {
   const { codigoCurso, tareaId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const { setFooterVisible } = useOutletContext() || {};
+  const [hardLockNoLives, setHardLockNoLives] = useState(false);
 
   const {
     fetchCourses,
@@ -264,32 +502,31 @@ export default function ResolverTarea() {
     fetchStoreItems,
     buyStoreItem,
     refreshUTMCoins,
+    // ✅ funciones de comodines:
+    getComodinesState,
+    useComodin: callComodin, // 👈 alias: ya no “parece” hook
   } = useFuncion();
 
   const [loading, setLoading] = useState(true);
   const [curso, setCurso] = useState(null);
   const [tarea, setTarea] = useState(null);
 
-  // modal de correcta
+  // toast de correcta + temporizador para auto avance
   const [showCorrectToast, setShowCorrectToast] = useState(false);
   const correctToastTimerRef = useRef(null);
+  const AUTO_ADVANCE_MS = 2000;
 
-
-  // avanzar después del modal de correcta
+  // avanzar después del toast
   const advanceAfterCorrect = useCallback(() => {
-  setQueue((prevQueue) => {
-    if (!prevQueue.length) return prevQueue;
-    const [, ...rest] = prevQueue;
-    return rest;
-  });
-}, []);
+    setQueue((prevQueue) => {
+      if (!prevQueue.length) return prevQueue;
+      const [, ...rest] = prevQueue;
+      return rest;
+    });
+  }, []);
 
-
-  // componente dueño (para volver y para comodines compartidos entre tareas del mismo componente)
-  const [componentId, setComponentId] = useState(
-    location.state?.componentId ?? null
-  );
-
+  // componente dueño
+  const [componentId, setComponentId] = useState(location.state?.componentId ?? null);
   const [nextTask, setNextTask] = useState(null);
 
   // ==== Quick-buy de comodín ====
@@ -298,25 +535,50 @@ export default function ResolverTarea() {
   const [buyingComodin, setBuyingComodin] = useState(false);
   const [comodinMsg, setComodinMsg] = useState({ type: "", msg: "" });
   const [comodinesRefreshKey, setComodinesRefreshKey] = useState(0);
-  const [confirmBuyOpen, setConfirmBuyOpen] = useState(false); // 👈 NUEVO
+  const [confirmBuyOpen, setConfirmBuyOpen] = useState(false);
 
-  // Carga del item tipo 'comodin' desde la tienda
+  const ensureLivesOnEnter = useCallback(
+    async (compId) => {
+      if (!compId && !tareaId) return;
+      try {
+        // 👇 Pedimos STATE con ambos IDs para leer vidas correctas de la tarea
+        const st = await getComodinesState?.({
+          componenteId: compId ?? undefined,
+          tareaId: Number(tareaId),
+        }).catch(() => null);
+
+        const vidas = Number(st?.vidas_restantes ?? NaN);
+
+        // Si el backend reporta 0 vidas, reseteamos vidas de la TAREA
+        if (Number.isFinite(vidas) && vidas <= 0 && compId) {
+          await callComodin?.(String(compId), {
+            kind: "reset_vidas",
+            componenteId: compId,
+            tareaId: Number(tareaId),
+          });
+        }
+      } catch { /* no-op */ }
+    },
+    [getComodinesState, callComodin, tareaId]
+  );
+
+
+
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         setComodinLoading(true);
         const res = await fetchStoreItems?.({ onlyActive: true }).catch(() => ({}));
-        const raw = Array.isArray(res?.items) ? res.items : (res?.products || []);
-        // toma el primero con categoria/tipo 'comodin'
-        const first = raw.find(it => String(it?.categoria ?? it?.tipo ?? "").toLowerCase() === "comodin");
+        const raw = Array.isArray(res?.items) ? res.items : res?.products || [];
+        const first = raw.find((it) => String(it?.categoria ?? it?.tipo ?? "").toLowerCase() === "comodin");
         if (alive && first) {
           setComodin({
             id: first.id,
             nombre: first.nombre || first.name || "Comodín",
             price: Number(first.precio_coins ?? first.price_coins ?? first.price ?? 0),
             activo: (first.activo ?? first.active ?? true) === true,
-            stock: first.stock_infinito === true ? null : (first.stock_actual ?? first.stock ?? null),
+            stock: first.stock_infinito === true ? null : first.stock_actual ?? first.stock ?? null,
             limit_per_user: first.limit_per_user ?? first.limit ?? null,
           });
         }
@@ -324,7 +586,9 @@ export default function ResolverTarea() {
         alive && setComodinLoading(false);
       }
     })();
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, [fetchStoreItems]);
 
   const coinsNow = Number(utmCoins?.cantidad_actual ?? 0);
@@ -339,14 +603,11 @@ export default function ResolverTarea() {
     try {
       setBuyingComodin(true);
       setComodinMsg({ type: "", msg: "" });
-
-      // Pasamos componentId para que se aplique a ESTE componente
       const res = await buyStoreItem({
         itemId: comodin.id,
         quantity: 1,
         componentId: componentId ?? null,
       });
-
       const ok = Boolean(res?.ok ?? res?.success ?? res?.purchase?.id ?? res?.data?.purchase?.id ?? res?.id);
       if (ok) {
         setComodinMsg({ type: "ok", msg: "Comodín comprado y aplicado al componente." });
@@ -362,9 +623,6 @@ export default function ResolverTarea() {
     }
   }, [comodin, buyStoreItem, refreshUTMCoins, componentId]);
 
-
-
-  
   // actividades de la tarea
   const [activities, setActivities] = useState([]);
   const [queue, setQueue] = useState([]);
@@ -376,7 +634,6 @@ export default function ResolverTarea() {
   const [completionSent, setCompletionSent] = useState(false);
   const [startedAt] = useState(() => new Date());
   const [sending, setSending] = useState(false);
-  
 
   // recompensa
   const [showReward, setShowReward] = useState(false);
@@ -408,16 +665,9 @@ export default function ResolverTarea() {
       return String(v);
     }
   };
-  const norm = (s) =>
-    toStr(s)
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "")
-      .trim()
-      .toLowerCase();
-  const toArray = (v) =>
-    Array.isArray(v) ? v : v == null || v === "" ? [] : [v];
-  const isPlainObject = (x) =>
-    x != null && typeof x === "object" && !Array.isArray(x);
+  const norm = (s) => toStr(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
+  const toArray = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
+  const isPlainObject = (x) => x != null && typeof x === "object" && !Array.isArray(x);
 
   const normalizeAnswerByType = (tipo, raw) => {
     const t = (tipo || "").toLowerCase();
@@ -428,18 +678,12 @@ export default function ResolverTarea() {
       case "seleccion_multiple":
       case "multi_seleccion": {
         const arr = Array.isArray(raw) ? raw : raw == null ? [] : [raw];
-        const normArr = [
-          ...new Set(
-            arr.map((v) => (Number.isNaN(Number(v)) ? String(v) : Number(v)))
-          ),
-        ];
+        const normArr = [...new Set(arr.map((v) => (Number.isNaN(Number(v)) ? String(v) : Number(v))))];
         normArr.sort((a, b) => (a > b ? 1 : a < b ? -1 : 0));
         return normArr;
       }
       case "verdadero_falso":
-        return typeof raw === "boolean"
-          ? raw
-          : String(raw).toLowerCase() === "true";
+        return typeof raw === "boolean" ? raw : String(raw).toLowerCase() === "true";
       case "completar":
       case "respuesta_corta":
         return (raw ?? "").toString().trim();
@@ -452,16 +696,8 @@ export default function ResolverTarea() {
     const t = (tipo_pregunta || "").toLowerCase();
 
     if (t === "seleccion_multiple" || t === "multi_seleccion") {
-      const exp = Array.isArray(expected?.correctas)
-        ? expected.correctas
-        : Array.isArray(expected)
-          ? expected
-          : [];
-      const res = Array.isArray(respuesta)
-        ? respuesta
-        : respuesta == null
-          ? []
-          : [respuesta];
+      const exp = Array.isArray(expected?.correctas) ? expected.correctas : Array.isArray(expected) ? expected : [];
+      const res = Array.isArray(respuesta) ? respuesta : respuesta == null ? [] : [respuesta];
       const toKey = (v) => (Number.isNaN(Number(v)) ? String(v) : Number(v));
       const A = [...new Set(exp.map(toKey))].sort();
       const B = [...new Set(res.map(toKey))].sort();
@@ -474,9 +710,7 @@ export default function ResolverTarea() {
     if (t === "opcion_multiple") {
       const exp = expected?.correcta ?? expected;
       if (exp == null || exp === "") return null;
-      const left = Number.isNaN(Number(respuesta))
-        ? String(respuesta)
-        : Number(respuesta);
+      const left = Number.isNaN(Number(respuesta)) ? String(respuesta) : Number(respuesta);
       const right = Number.isNaN(Number(exp)) ? String(exp) : Number(exp);
       return left === right;
     }
@@ -511,11 +745,10 @@ export default function ResolverTarea() {
   };
 
   const buildSubmissionPayload = (cursoId, tareaIdNum, acts, resMap) => {
-     const qActs = acts.filter((a) => a.tipo_actividad === "pregunta");
-     const answers = qActs.map((a) => {
+    const qActs = acts.filter((a) => a.tipo_actividad === "pregunta");
+    const answers = qActs.map((a) => {
       const r = resMap[a.id] || {};
-      const tipo =
-        r?.meta?.tipo_pregunta || a?.tipo_pregunta || a?.tipo || "pregunta";
+      const tipo = r?.meta?.tipo_pregunta || a?.tipo_pregunta || a?.tipo || "pregunta";
       const rawAnswer = r?.answer ?? null;
       const respuesta = normalizeAnswerByType(tipo, rawAnswer);
       const rawId = a.estructura_pregunta_id ?? a.id;
@@ -536,34 +769,28 @@ export default function ResolverTarea() {
     });
 
     if (answers.length) {
-   return { curso_id: Number(cursoId), tarea_id: Number(tareaIdNum), answers };
- }
- // 👉 Solo hay juegos: usa el shape “completo”
- const gActs = acts.filter((a) => a.tipo_actividad === "juego");
- const actividades = gActs.map((a) => {
-   const r = resMap[a.id] || {};
-   return { id: a.id, tipo: "juego", correct: !!r.correct, attempts: 1 };
- });
- return { curso_id: Number(cursoId), tarea_id: Number(tareaIdNum), actividades };
+      return { curso_id: Number(cursoId), tarea_id: Number(tareaIdNum), answers };
+    }
+    const gActs = acts.filter((a) => a.tipo_actividad === "juego");
+    const actividades = gActs.map((a) => {
+      const r = resMap[a.id] || {};
+      return { id: a.id, tipo: "juego", correct: !!r.correct, attempts: 1 };
+    });
+    return { curso_id: Number(cursoId), tarea_id: Number(tareaIdNum), actividades };
   };
 
   const collectTaskActivities = useCallback((tareaObj) => {
     if (!tareaObj) return [];
-    // caso árbol nuevo
-    const childActs = Array.isArray(tareaObj.children)
-      ? tareaObj.children.filter((ch) => ch?.tipo === "actividad")
-      : [];
+    const childActs = Array.isArray(tareaObj.children) ? tareaObj.children.filter((ch) => ch?.tipo === "actividad") : [];
     if (childActs.length > 0) {
       return childActs.map((a) => ({
         ...a,
         tipo: "actividad",
-        tipo_actividad:
-          a.tipo_actividad ?? (a.tipo === "juego" ? "juego" : "pregunta"),
+        tipo_actividad: a.tipo_actividad ?? (a.tipo === "juego" ? "juego" : "pregunta"),
         _label: a.tipo_actividad === "juego" ? "Juego" : "Pregunta",
       }));
     }
 
-    // compatibilidad vieja
     const list = [];
     if (Array.isArray(tareaObj.preguntas)) {
       tareaObj.preguntas.forEach((p, idx) => {
@@ -596,9 +823,7 @@ export default function ResolverTarea() {
     for (const n of struct) {
       for (const m of n.children || []) {
         for (const comp of m.children || []) {
-          if (
-            (comp.children || []).some((t) => String(t.id) === String(tid))
-          ) {
+          if ((comp.children || []).some((t) => String(t.id) === String(tid))) {
             return comp.id;
           }
         }
@@ -609,20 +834,11 @@ export default function ResolverTarea() {
 
   /* ============================== derivados ============================== */
   const total = activities.length;
-  const correctCount = useMemo(
-    () => Object.values(results).filter((r) => r.correct).length,
-    [results]
-  );
+  const correctCount = useMemo(() => Object.values(results).filter((r) => r.correct).length, [results]);
   const done = total > 0 && correctCount === total;
 
-  const questionCount = useMemo(
-    () => activities.filter((a) => a.tipo_actividad === "pregunta").length,
-    [activities]
-  );
-  const gameCount = useMemo(
-    () => activities.filter((a) => a.tipo_actividad === "juego").length,
-    [activities]
-  );
+  const questionCount = useMemo(() => activities.filter((a) => a.tipo_actividad === "pregunta").length, [activities]);
+  const gameCount = useMemo(() => activities.filter((a) => a.tipo_actividad === "juego").length, [activities]);
   const pct = total ? Math.round((correctCount / total) * 100) : 0;
 
   /* ====================== envío/completado ====================== */
@@ -630,29 +846,19 @@ export default function ResolverTarea() {
     if (!curso || !tarea || !reportTaskCompletion) return null;
 
     const finishedAt = new Date();
-    const answersPayload = buildSubmissionPayload(
-      curso.id,
-      tarea.id,
-      activities,
-      results
-    );
+    const answersPayload = buildSubmissionPayload(curso.id, tarea.id, activities, results);
 
     const metaWrap = {
       ...answersPayload,
       started_at: startedAt.toISOString(),
       finished_at: finishedAt.toISOString(),
-
-      component_id: componentId ?? null, // 👈 NUEVO
-
-      meta: {
-        from: "ResolverTarea.jsx",
-        user_agent: navigator?.userAgent ?? "",
-      },
+      component_id: componentId ?? null,
+      meta: { from: "ResolverTarea.jsx", user_agent: navigator?.userAgent ?? "" },
     };
 
     const r = await reportTaskCompletion(metaWrap);
     sentCompletionRef.current = true;
-    setCompletionSent(true); // <- importante para desbloquear salida
+    setCompletionSent(true);
     return r;
   }, [curso, tarea, activities, results, reportTaskCompletion, startedAt, componentId]);
 
@@ -702,13 +908,7 @@ export default function ResolverTarea() {
     }
 
     if (t === "seleccion_multiple" || t === "multi_seleccion") {
-      const arr = Array.isArray(value?.correctas)
-        ? value.correctas
-        : Array.isArray(value)
-          ? value
-          : value == null
-            ? []
-            : [value];
+      const arr = Array.isArray(value?.correctas) ? value.correctas : Array.isArray(value) ? value : value == null ? [] : [value];
       const labels = arr.map((v) => map.get(toId(v)) ?? String(v));
       return labels.length ? join(labels) : "—";
     }
@@ -730,7 +930,7 @@ export default function ResolverTarea() {
 
   // auto-report + refresco post-completado
   useEffect(() => {
-   if (!done || isReview || showCorrectToast) return;
+    if (!done || isReview || showCorrectToast) return;
     if (completionSent) return;
     if (wasCompletedBefore) return;
     if (!curso || !tarea) return;
@@ -738,24 +938,17 @@ export default function ResolverTarea() {
     (async () => {
       try {
         setSending(true);
-
         const result = await sendTaskCompletion();
 
-        // 🔁 refrescar submission => para mostrar revisión inmediata
         if (getTaskSubmission) {
           try {
             const submission = await getTaskSubmission(curso.id, Number(tareaId));
-            if (
-              Array.isArray(submission?.answers) &&
-              submission.answers.length
-            ) {
+            if (Array.isArray(submission?.answers) && submission.answers.length) {
               const map = {};
               activities.forEach((a) => {
                 const s =
                   submission.answers.find(
-                    (x) =>
-                      Number(x.actividad_id) ===
-                      Number(a.estructura_pregunta_id ?? a.id)
+                    (x) => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
                   ) || {};
 
                 const tipo = s.tipo_pregunta ?? a.tipo_pregunta;
@@ -782,9 +975,6 @@ export default function ResolverTarea() {
                 };
               });
 
-              // 🔄 MERGE SIN PERDER CORRECT
-              // Si el frontend ya marcó una actividad como correcta (por ejemplo un juego),
-              // NO dejamos que el servidor la "baje" a incorrecta/null.
               setResults((prev) => {
                 const merged = { ...prev };
                 for (const [id, entry] of Object.entries(map)) {
@@ -793,24 +983,16 @@ export default function ResolverTarea() {
                     ...prevEntry,
                     ...entry,
                     correct: prevEntry.correct || entry.correct,
-                    // si ya teníamos attempts previos, mantenlos
-                    attempts:
-                      prevEntry.attempts ??
-                      entry.attempts ??
-                      1,
+                    attempts: prevEntry.attempts ?? entry.attempts ?? 1,
                   };
                 }
                 return merged;
               });
 
-              // ya no quedan pendientes en la cola visual
               setQueue([]);
             }
           } catch (e) {
-            console.warn(
-              "No se pudo actualizar la revisión con getTaskSubmission:",
-              e
-            );
+            console.warn("No se pudo actualizar la revisión con getTaskSubmission:", e);
           }
         }
 
@@ -840,7 +1022,7 @@ export default function ResolverTarea() {
   }, [
     done,
     isReview,
-    showCorrectToast,   // 👈 importante
+    showCorrectToast,
     completionSent,
     wasCompletedBefore,
     curso,
@@ -851,10 +1033,12 @@ export default function ResolverTarea() {
     tareaId,
   ]);
 
-  useEffect(() => () => {
-  if (correctToastTimerRef.current) clearTimeout(correctToastTimerRef.current);
-}, []);
-
+  useEffect(
+    () => () => {
+      if (correctToastTimerRef.current) clearTimeout(correctToastTimerRef.current);
+    },
+    []
+  );
 
   /* ============================ carga inicial ============================ */
   useEffect(() => {
@@ -865,14 +1049,9 @@ export default function ResolverTarea() {
       setLoading(true);
       try {
         // 1. Buscar curso por código
-        const courseData = await fetchCourses({
-          search: codigoCurso,
-        });
-        const foundCourse = courseData.courses.find(
-          (c) => c.codigo_curso === codigoCurso
-        );
+        const courseData = await fetchCourses({ search: codigoCurso });
+        const foundCourse = courseData.courses.find((c) => c.codigo_curso === codigoCurso);
         if (!foundCourse) throw new Error("Curso no encontrado");
-
         setCurso(foundCourse);
 
         // 2. Traer estructura estudiante
@@ -885,12 +1064,9 @@ export default function ResolverTarea() {
           .flatMap((n) => n.children || [])
           .flatMap((m) => m.children || [])
           .flatMap((comp) => comp.children || [])
-          .find(
-            (t) => String(t.id) === String(tid) && t.tipo === "tarea"
-          );
+          .find((t) => String(t.id) === String(tid) && t.tipo === "tarea");
 
         if (!tareaNode) throw new Error("Tarea no encontrada");
-
         setTarea(tareaNode);
 
         // 4. Actividades de la tarea
@@ -911,39 +1087,29 @@ export default function ResolverTarea() {
             .flatMap((m) => m.children || [])
             .find((c) => String(c.id) === String(ownerCompId));
 
-          const tareasList = (compNode?.children || []).filter(
-            (t) => t.tipo === "tarea"
-          );
-
-          const idx = tareasList.findIndex(
-            (t) => String(t.id) === String(tid)
-          );
-
-          if (idx >= 0 && idx + 1 < tareasList.length) {
-            next = tareasList[idx + 1];
-          }
+          const tareasList = (compNode?.children || []).filter((t) => t.tipo === "tarea");
+          const idx = tareasList.findIndex((t) => String(t.id) === String(tid));
+          if (idx >= 0 && idx + 1 < tareasList.length) next = tareasList[idx + 1];
         } catch { }
 
         setNextTask(next);
 
+        // ✅ Asegura vidas al entrar (si están en 0 => reset a 3)
+        try {
+          const ownerCompId = componentId ?? compId;
+          await ensureLivesOnEnter(ownerCompId);
+        } catch { /* no-op */ }
+
         // 7. Si estamos en modo Revisión, precargamos respuestas
         if (isReview && getTaskSubmission) {
           try {
-            const submission = await getTaskSubmission(
-              foundCourse.id,
-              Number(tareaId)
-            );
-            if (
-              Array.isArray(submission?.answers) &&
-              submission.answers.length
-            ) {
+            const submission = await getTaskSubmission(foundCourse.id, Number(tareaId));
+            if (Array.isArray(submission?.answers) && submission.answers.length) {
               const map = {};
               acts.forEach((a) => {
                 const s =
                   submission.answers.find(
-                    (x) =>
-                      Number(x.actividad_id) ===
-                      Number(a.estructura_pregunta_id ?? a.id)
+                    (x) => Number(x.actividad_id) === Number(a.estructura_pregunta_id ?? a.id)
                   ) || {};
 
                 const tipo = s.tipo_pregunta ?? a.tipo_pregunta;
@@ -1043,10 +1209,7 @@ export default function ResolverTarea() {
     let mo;
     if ("MutationObserver" in window) {
       mo = new MutationObserver(assess);
-      mo.observe(container, {
-        childList: true,
-        subtree: true,
-      });
+      mo.observe(container, { childList: true, subtree: true });
     }
 
     return () => {
@@ -1056,15 +1219,7 @@ export default function ResolverTarea() {
       if (mo) mo.disconnect();
       imgs.forEach((img) => img.removeEventListener("load", onImgLoad));
     };
-  }, [
-    loading,
-    activities.length,
-    queue.length,
-    results,
-    sending,
-    isReview,
-    setFooterVisible,
-  ]);
+  }, [loading, activities.length, queue.length, results, sending, isReview, setFooterVisible]);
 
   useEffect(
     () => () => {
@@ -1074,12 +1229,8 @@ export default function ResolverTarea() {
   );
 
   // ============================== SALIDA / BLOQUEO ==============================
-  // estado global que dice “ya puedes irte sin modal”
-  const [canLeaveSafely, setCanLeaveSafely] = useState(
-    isReview || wasCompletedBefore || false
-  );
+  const [canLeaveSafely, setCanLeaveSafely] = useState(isReview || wasCompletedBefore || false);
 
-  // update canLeaveSafely cuando cambian condiciones
   useEffect(() => {
     if (isReview || wasCompletedBefore || done || completionSent) {
       setCanLeaveSafely(true);
@@ -1087,25 +1238,15 @@ export default function ResolverTarea() {
     }
   }, [isReview, wasCompletedBefore, done, completionSent]);
 
-  // ref en vivo para listeners
   const canLeaveSafelyRef = useRef(canLeaveSafely);
   useEffect(() => {
     canLeaveSafelyRef.current = canLeaveSafely;
   }, [canLeaveSafely]);
 
-  // acción final de salida
   const leaveNow = useCallback(async () => {
     isTryingHardLeaveRef.current = true;
 
-    // si terminaste pero faltaba mandar completion, lo mandamos antes de irnos
-    if (
-      !isReview &&
-      done &&
-      !completionSent &&
-      !wasCompletedBefore &&
-      curso &&
-      tarea
-    ) {
+    if (!isReview && done && !completionSent && !wasCompletedBefore && curso && tarea) {
       try {
         setSending(true);
         await sendTaskCompletion();
@@ -1115,9 +1256,7 @@ export default function ResolverTarea() {
     }
 
     if (componentId) {
-      navigate(`/curso/${codigoCurso}/tarea/${componentId}`, {
-        replace: true,
-      });
+      navigate(`/curso/${codigoCurso}/tarea/${componentId}`, { replace: true });
     } else {
       navigate(-1);
     }
@@ -1134,7 +1273,6 @@ export default function ResolverTarea() {
     sendTaskCompletion,
   ]);
 
-  // cuando el usuario intenta salir (botón Volver, cerrar overlay, etc)
   const attemptLeave = useCallback(() => {
     if (canLeaveSafelyRef.current) {
       leaveNow();
@@ -1143,7 +1281,6 @@ export default function ResolverTarea() {
     }
   }, [leaveNow]);
 
-  // bloquear botón atrás del navegador
   useEffect(() => {
     if (popSetupRef.current) return;
     popSetupRef.current = true;
@@ -1157,9 +1294,7 @@ export default function ResolverTarea() {
     pushBlockState();
 
     const onPopState = () => {
-      if (isTryingHardLeaveRef.current) {
-        return;
-      }
+      if (isTryingHardLeaveRef.current) return;
 
       if (canLeaveSafelyRef.current) {
         leaveNow();
@@ -1171,13 +1306,11 @@ export default function ResolverTarea() {
     };
 
     window.addEventListener("popstate", onPopState);
-
     return () => {
       window.removeEventListener("popstate", onPopState);
     };
   }, [leaveNow]);
 
-  // bloqueo recargar / cerrar pestaña SOLO si aún no puede irse
   useEffect(() => {
     const handleBeforeUnload = (event) => {
       if (isTryingHardLeaveRef.current) return;
@@ -1206,72 +1339,60 @@ export default function ResolverTarea() {
   }, []);
   const skipQuestion = goNext;
 
-  const handleResult = useCallback(
-  (res) => {
-    if (isReview) return;
-    if (currentIndex == null || !currentActivity) return;
+  // === Controles unificados para Saltar/Reintentar/Consumos de comodines ===
+  const controls = useTaskControls({
+    tareaId: tarea?.id,
+    componentId,                 // 👈 importante: vidas a nivel de componente
+    goNext,
+    getComodinesState,
+    callComodin,
+    onOpenBuyComodin: () => setConfirmBuyOpen(true),  // 👈 abre compra si te quedas sin vidas
+  });
 
-    const isObj = typeof res === "object" && res !== null;
-    const isCorrect = isObj ? !!res.correct : !!res;
-    const answer = isObj
-      ? res.answer ?? null
-      : results[currentActivity.id]?.answer ?? null;
-    const meta = isObj
-      ? res.meta ?? null
-      : results[currentActivity.id]?.meta ?? null;
-
-    setResults((prev) => ({
-      ...prev,
-      [currentActivity.id]: {
-        correct: prev[currentActivity.id]?.correct || isCorrect,
-        attempts: (prev[currentActivity.id]?.attempts ?? 0) + 1,
-        answer,
-        meta,
-      },
-    }));
-
-    if (isCorrect) {
-      // ✅ mostrar barra verde 2s y avanzar
-      setShowCorrectToast(true);
-      if (correctToastTimerRef.current) clearTimeout(correctToastTimerRef.current);
-      correctToastTimerRef.current = setTimeout(() => {
-        setShowCorrectToast(false);
-        advanceAfterCorrect(); // rota la cola
-      }, 2000);
+  useEffect(() => {
+    if (controls?.estado?.vidas <= 0) {
+      setCanLeaveSafely(true);
+      setConfirmExitOpen(false);
+      setHardLockNoLives(true);
     }
-  },
-  [isReview, currentIndex, currentActivity, results, advanceAfterCorrect]
-);
+  }, [controls?.estado?.vidas]);
+
+  const handleResult = useCallback(
+    (res) => {
+      if (isReview) return;
+      if (currentIndex == null || !currentActivity) return;
+
+      const isObj = typeof res === "object" && res !== null;
+      const isCorrect = isObj ? !!res.correct : !!res;
+      const answer = isObj ? res.answer ?? null : results[currentActivity.id]?.answer ?? null;
+      const meta = isObj ? res.meta ?? null : results[currentActivity.id]?.meta ?? null;
+
+      setResults((prev) => ({
+        ...prev,
+        [currentActivity.id]: {
+          correct: prev[currentActivity.id]?.correct || isCorrect,
+          attempts: (prev[currentActivity.id]?.attempts ?? 0) + 1,
+          answer,
+          meta,
+        },
+      }));
+
+      if (isCorrect) {
+        setShowCorrectToast(true); // mostrará modal y auto-avance
+      } else {
+        controls.loseLife();       // 👈 resta 1 vida al fallar
+      }
+    },
+    [isReview, currentIndex, currentActivity, results, controls]
+  );
 
 
-  const restartAll = useCallback(() => {
-    if (isReview) return;
-    const init = {};
-    activities.forEach((a) => {
-      init[a.id] = {
-        correct: false,
-        attempts: 0,
-        answer: null,
-        meta: null,
-      };
-    });
-    setResults(init);
-    setQueue(activities.map((_, idx) => idx));
-    sentCompletionRef.current = false;
-    setCompletionSent(false);
-  }, [activities, isReview]);
 
   const handleGoNextTask = useCallback(
     async () => {
       if (isReview || !nextTask) return;
       try {
-        if (
-          done &&
-          !completionSent &&
-          !wasCompletedBefore &&
-          curso &&
-          tarea
-        ) {
+        if (done && !completionSent && !wasCompletedBefore && curso && tarea) {
           setSending(true);
           await sendTaskCompletion();
         }
@@ -1281,17 +1402,7 @@ export default function ResolverTarea() {
       const targetUrl = `/curso/${codigoCurso}/tarea/${nextTask.id}/resolver`;
       window.location.assign(targetUrl);
     },
-    [
-      isReview,
-      nextTask,
-      done,
-      completionSent,
-      wasCompletedBefore,
-      curso,
-      tarea,
-      sendTaskCompletion,
-      codigoCurso,
-    ]
+    [isReview, nextTask, done, completionSent, wasCompletedBefore, curso, tarea, sendTaskCompletion, codigoCurso]
   );
 
   /* ============================== Render ============================== */
@@ -1314,11 +1425,7 @@ export default function ResolverTarea() {
 
       {/* Header móvil con botón volver y título corto */}
       <div className="rt-header-mobile">
-        <button
-          onClick={attemptLeave}
-          disabled={sending}
-          className="rt-btn rt-btn-back"
-        >
+        <button onClick={attemptLeave} disabled={sending} className="rt-btn rt-btn-back">
           <ArrowLeft size={16} />
           <span>{sending ? "Guardando…" : "Volver"}</span>
         </button>
@@ -1333,268 +1440,77 @@ export default function ResolverTarea() {
       </div>
 
       <div className="rt-container">
-        {/* ===== SIDEBAR (izquierda en desktop) ===== */}
+        {/* ===== SIDEBAR ===== */}
         <aside className="rt-sidebar">
-          {/* Topbar / volver (desktop) */}
+          {/* Topbar / volver (solo desktop) */}
           <div className="rt-topbar">
-            <button
-              onClick={attemptLeave}
-              disabled={sending}
-              className="rt-btn rt-btn-back"
-            >
+            <button onClick={attemptLeave} disabled={sending} className="rt-btn rt-btn-back">
               <ArrowLeft size={16} />
               <span>{sending ? "Guardando…" : "Volver"}</span>
             </button>
           </div>
 
-          {/* Card tarea */}
-          <div className="rt-card rt-pop">
-            <div className="rt-eyebrow rt-eyebrow-blue">Tarea</div>
-            <h2 className="rt-title">
-              {tarea.nombre}
-              {isReview ? " — Revisión" : ""}
-            </h2>
-            {tarea.descripcion && (
-              <p className="rt-desc">{tarea.descripcion}</p>
-            )}
-          </div>
+          <TaskInfoCard tarea={tarea} isReview={isReview} />
+          <ProgressBlock
+            total={total}
+            correctCount={correctCount}
+            pct={pct}
+            activities={activities}
+            queue={queue}
+            results={results}
+            isReview={isReview}
+            questionCount={questionCount}
+            gameCount={gameCount}
+            lives={controls.estado.vidas}         // 👈 NUEVO
+          />
 
-          {/* Progreso */}
-          <div className="rt-card">
-            <div className="rt-row rt-row-between rt-row-gap">
-              <div className="rt-row rt-row-gap">
-                <Target size={16} className="rt-icon-blue" />
-                <strong className="rt-strong">{correctCount}</strong>
-                <span className="rt-dim">
-                  / {total} {isReview ? "contestadas" : "correctas"}
-                </span>
-              </div>
-              <div className={`rt-badge ${done ? "rt-badge-success" : ""}`}>
-                {pct}%
-              </div>
-            </div>
-
-            <div className="rt-progress">
-              <div
-                className="rt-progress-bar"
-                style={{
-                  width: `${pct}%`,
-                }}
-              />
-              <div className="rt-progress-stripes" />
-            </div>
-
-            {/* Dots */}
-            <div className="rt-dots">
-              {activities.map((a, i) => {
-                const r = results[a.id] || {
-                  correct: false,
-                };
-                const isCurrent = !isReview && i === (queue[0] ?? null);
-                return (
-                  <div
-                    key={a.id}
-                    title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"
-                      }`}
-                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${isCurrent ? "rt-dot-current" : ""
-                      }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          {/* ==== Compra rápida de Comodín (desktop) ==== */}
-          {!isReview && (
-            <div className="rt-card">
-              <div className="rt-row rt-row-between">
-                <div className="rt-row rt-row-gap">
-                  <Wand2 size={16} className="rt-icon-blue" />
-                  <strong className="rt-strong">Comodín</strong>
-                </div>
-                {comodinLoading ? (
-                  <span className="rt-dim">Cargando…</span>
-                ) : comodin ? (
-                  <div className="rt-row rt-row-gap" title="Precio">
-                    <CoinsIcon size={14} />
-                    <strong>{Number(comodin.price || 0)}</strong>
-                  </div>
-                ) : (
-                  <span className="rt-dim">No disponible</span>
-                )}
-              </div>
-
-              <div className="rt-row" style={{ marginTop: 8 }}>
-                <button
-                  className="rt-btn rt-btn-primary"
-                  disabled={!comodin || !canBuyComodin || buyingComodin}
-                  onClick={() => setConfirmBuyOpen(true)}
-                  title={canBuyComodin ? "Comprar comodín para este componente" : "Saldo insuficiente o sin stock"}
-                >
-                  {buyingComodin ? "Comprando…" : "Comprar comodín"}
-                </button>
-
-                {!canBuyComodin && comodin && (
-                  <span className="rt-dim">
-                    Necesitas {Math.max(0, (Number(comodin.price || 0) - coinsNow))} UTMCoins más
-                  </span>
-                )}
-              </div>
-
-              {comodinMsg.msg && (
-                <div className={`rt-banner ${comodinMsg.type === "ok" ? "rt-banner-ok" : "rt-banner-err"}`} style={{ marginTop: 8 }}>
-                  {comodinMsg.msg}
-                </div>
-              )}
-            </div>
-          )}
-
-
-          {/* KPIs y Siguiente */}
-          <div className="rt-card rt-card-grid">
-            <div className="rt-kpi rt-kpi-blue">
-              <div className="rt-kpi-label">Preguntas</div>
-              <div className="rt-kpi-value">{questionCount}</div>
-            </div>
-            <div className="rt-kpi rt-kpi-purple">
-              <div className="rt-kpi-label">Juegos</div>
-              <div className="rt-kpi-value">{gameCount}</div>
-            </div>
-
-            {done && nextTask && !isReview && (
-              <button
-                onClick={handleGoNextTask}
-                className="rt-btn rt-btn-primary rt-nexttask-btn"
-              >
-                Siguiente tarea <ChevronRight size={16} />
-              </button>
-            )}
-          </div>
+          <ComodinBlock
+            isReview={isReview}
+            comodinLoading={comodinLoading}
+            comodin={comodin}
+            canBuyComodin={canBuyComodin}
+            buyingComodin={buyingComodin}
+            setConfirmBuyOpen={setConfirmBuyOpen}
+            coinsNow={coinsNow}
+            comodinMsg={comodinMsg}
+          />
+          {/* (Se eliminó KPIsBlock por solicitud) */}
         </aside>
-
-        {/* ===== BLOQUE RESUMEN PARA MÓVIL ===== */}
-        <div className="rt-mobileProgress">
-          {/* Card tarea resumida */}
-          <div className="rt-card rt-pop">
-            <div className="rt-eyebrow rt-eyebrow-blue">Tarea</div>
-            <h2 className="rt-title">
-              {tarea.nombre}
-              {isReview ? " — Revisión" : ""}
-            </h2>
-            {tarea.descripcion && (
-              <p className="rt-desc">{tarea.descripcion}</p>
-            )}
-          </div>
-
-          {/* Progreso */}
-          <div className="rt-card">
-            <div className="rt-row rt-row-between rt-row-gap">
-              <div className="rt-row rt-row-gap">
-                <Target size={16} className="rt-icon-blue" />
-                <strong className="rt-strong">{correctCount}</strong>
-                <span className="rt-dim">
-                  / {total} {isReview ? "contestadas" : "correctas"}
-                </span>
-              </div>
-              <div className={`rt-badge ${done ? "rt-badge-success" : ""}`}>
-                {pct}%
-              </div>
-            </div>
-
-            <div className="rt-progress">
-              <div
-                className="rt-progress-bar"
-                style={{
-                  width: `${pct}%`,
-                }}
-              />
-              <div className="rt-progress-stripes" />
-            </div>
-
-            <div className="rt-dots">
-              {activities.map((a, i) => {
-                const r = results[a.id] || {
-                  correct: false,
-                };
-                const isCurrent = !isReview && i === (queue[0] ?? null);
-                return (
-                  <div
-                    key={a.id}
-                    title={`${a._label ?? "Actividad"} #${i + 1} - ${r.correct ? "Correcta" : "Pendiente"
-                      }`}
-                    className={`rt-dot ${r.correct ? "rt-dot-ok" : ""} ${isCurrent ? "rt-dot-current" : ""
-                      }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          {/* KPIs */}
-          <div className="rt-card rt-card-grid">
-            <div className="rt-kpi rt-kpi-blue">
-              <div className="rt-kpi-label">Preguntas</div>
-              <div className="rt-kpi-value">{questionCount}</div>
-            </div>
-            <div className="rt-kpi rt-kpi-purple">
-              <div className="rt-kpi-label">Juegos</div>
-              <div className="rt-kpi-value">{gameCount}</div>
-            </div>
-
-            {done && nextTask && !isReview && (
-              <button
-                onClick={handleGoNextTask}
-                className="rt-btn rt-btn-primary rt-nexttask-btn"
-              >
-                Siguiente tarea <ChevronRight size={16} />
-              </button>
-            )}
-          </div>
-        </div>
 
         {/* ===== CONTENIDO PRINCIPAL ===== */}
         <main className="rt-main">
           {!isReview ? (
             done ? (
-              <div className="rt-done rt-done-dark">
-                <div className="rt-done-icon rt-done-icon-dark">
+              <div className="rt-done">
+                <div className="rt-done-icon">
                   <CheckCircle size={36} />
                 </div>
 
-                <h3 className="rt-done-title-dark">¡Tarea Completada!</h3>
+                <h3 className="rt-done-title">¡Tarea Completada!</h3>
 
-                <p className="rt-done-desc-dark">
-                  Todas las actividades fueron respondidas correctamente.
-                </p>
+                <p className="rt-done-desc">Todas las actividades fueron respondidas correctamente.</p>
 
                 <div className="rt-buttons" style={{ marginTop: 8 }}>
-                  <button
-                    onClick={attemptLeave}
-                    className="rt-btn rt-btn-light"
-                  >
+                  <button onClick={attemptLeave} className="rt-btn rt-btn-light">
                     Volver al Componente
                   </button>
-                </div>
-
-                <div className="rt-restart-zone">
-                  <button
-                    onClick={restartAll}
-                    className="rt-btn rt-btn-ghost"
-                  >
-                    Reintentar toda la tarea
-                  </button>
+                  {!!nextTask && (
+                    <button onClick={handleGoNextTask} className="rt-btn rt-btn-success rt-btn-inline">
+                      Siguiente tarea <ChevronRight size={16} />
+                    </button>
+                  )}
                 </div>
               </div>
             ) : currentActivity ? (
-              <ActivityRunner
-                key={currentActivity.id}
-                activity={currentActivity}
-                onResult={handleResult}
-                onSkip={skipQuestion}
-                componentId={componentId}
-                comodinesRefreshKey={comodinesRefreshKey}
-                showInlineCorrect={showCorrectToast}
-              />
+                <ActivityRunner
+                  key={currentActivity?.id}
+                  activity={currentActivity}
+                  onResult={handleResult}
+                  componentId={componentId}
+                  comodinesRefreshKey={comodinesRefreshKey}
+                  showInlineCorrect={showCorrectToast}
+                  controls={controls}
+                />
             ) : (
               <div className="rt-empty">
                 <span className="rt-dim">Cargando actividad…</span>
@@ -1606,11 +1522,16 @@ export default function ResolverTarea() {
         </main>
       </div>
 
-      
-
-  
-
-      {showReward && !showCorrectToast  && (
+      {showCorrectToast && (
+        <CorrectModal
+          autoMs={AUTO_ADVANCE_MS}
+          onContinue={() => {
+            setShowCorrectToast(false);
+            advanceAfterCorrect();
+          }}
+        />
+      )}
+      {showReward && !showCorrectToast && (
         <RewardOverlay
           coins={coinsEarned}
           onBack={attemptLeave}
@@ -1620,16 +1541,11 @@ export default function ResolverTarea() {
         />
       )}
 
-
       {/* Modal de confirmación de salida */}
       <ConfirmExitModal
         open={confirmExitOpen}
         title="¿Salir de la tarea?"
-        message={
-          done
-            ? "Vas a salir de esta tarea."
-            : "Todavía no has terminado. ¿Seguro que quieres salir?"
-        }
+        message={done ? "Vas a salir de esta tarea." : "Todavía no has terminado. ¿Seguro que quieres salir?"}
         cancelLabel="Seguir aquí"
         confirmLabel="Salir ahora"
         onCancel={() => setConfirmExitOpen(false)}
@@ -1640,20 +1556,105 @@ export default function ResolverTarea() {
       />
 
       {comodin && (
-  <BuyComodinModal
-    open={confirmBuyOpen}
-    item={comodin}
-    coinsNow={coinsNow}
-    confirming={buyingComodin}
-    canBuy={canBuyComodin}
-    onCancel={() => setConfirmBuyOpen(false)}
-    onConfirm={async () => {
-      await buyOneComodin();
-      setConfirmBuyOpen(false);
-    }}
-  />
-)}
+        <BuyComodinModal
+          open={confirmBuyOpen}
+          item={comodin}
+          coinsNow={coinsNow}
+          confirming={buyingComodin}
+          canBuy={canBuyComodin}
+          onCancel={() => {
+            setConfirmBuyOpen(false);
+            if (hardLockNoLives || controls?.estado?.vidas <= 0) {
+              // Canceló la compra sin vidas: salir al componente
+              leaveNow();
+            }
+          }}
+          onConfirm={async () => {
+            await buyOneComodin();
+            setConfirmBuyOpen(false);
+          }}
+        />
+      )}
 
+
+      {/* ===== Modales centralizados para skip/retry/coins ===== */}
+      {controls.modals.skipBlocked && (
+        <div className="cxm-overlay">
+          <div className="cxm-card">
+            <div className="cxm-ribbon">Acción sensible</div>
+            <h4 className="cxm-title">¿Saltar actividad bloqueada?</h4>
+            <p className="cxm-msg">
+              Si saltas estando bloqueado, <b>todas las preguntas</b> quedarán bloqueadas hasta que uses un comodín.
+            </p>
+            <div className="cxm-actions">
+              <button className="rt-btn cxm-btn-cancel" onClick={() => controls.setModals(m => ({ ...m, skipBlocked: false }))}>
+                Cancelar
+              </button>
+              <button className="rt-btn cxm-btn-confirm" onClick={controls.confirmSkipBlocked}>
+                Saltar y bloquear todo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {controls.modals.noComodines && (
+        <div className="cxm-overlay">
+          <div className="cxm-card">
+            <div className="cxm-ribbon" style={{ background: 'linear-gradient(90deg,#f59e0b,#fbbf24)' }}>Aviso</div>
+            <h4 className="cxm-title">Comodines agotados</h4>
+            <p className="cxm-msg">No puedes usar <b>Reintentar</b> ni <b>Pista</b> en esta tarea.</p>
+            <div className="cxm-actions">
+              <button className="rt-btn cxm-btn-cancel" onClick={() => controls.setModals(m => ({ ...m, noComodines: false }))}>
+                Entendido
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {controls.modals.sinGanancias && (
+        <div className="cxm-overlay">
+          <div className="cxm-card">
+            <div className="cxm-ribbon" style={{ background: 'linear-gradient(90deg,#16a34a,#22c55e)' }}>Economía</div>
+            <h4 className="cxm-title">Sin UTM Coins en esta tarea</h4>
+            <p className="cxm-msg">Puedes continuar, pero no ganarás monedas por las respuestas correctas.</p>
+            <div className="cxm-actions">
+              <button className="rt-btn cxm-btn-cancel" onClick={() => controls.setModals(m => ({ ...m, sinGanancias: false }))}>
+                Continuar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {controls.modals.noLives && (
+        <div className="cxm-overlay">
+          <div className="cxm-card">
+            <div className="cxm-ribbon" style={{ background: 'linear-gradient(90deg,#0f172a,#1f2937)' }}>Vidas agotadas</div>
+            <h4 className="cxm-title">Te has quedado sin vidas</h4>
+            <p className="cxm-msg">
+              No puedes seguir intentando por ahora. Compra un <b>comodín</b> para continuar
+              o vuelve al componente.
+            </p>
+            <div className="cxm-actions">
+              <button
+                className="rt-btn cxm-btn-cancel"
+                onClick={() => {
+                  controls.setModals(m => ({ ...m, noLives: false }));
+                  setConfirmBuyOpen(true); // abrir compra directa
+                }}
+              >
+                Comprar comodín
+              </button>
+              {/* 👇 usar salida directa sin confirmación */}
+              <button className="rt-btn cxm-btn-confirm" onClick={leaveNow}>
+                Volver al componente
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {RT_STYLES}
     </div>
@@ -1661,7 +1662,7 @@ export default function ResolverTarea() {
 }
 
 /* ================= Renderers puente ================= */
-function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefreshKey, showInlineCorrect }) {
+function ActivityRunner({ activity, onResult, componentId, comodinesRefreshKey, showInlineCorrect, controls }) {
   const isGame = activity?.tipo_actividad === "juego";
   const isQuestion = activity?.tipo_actividad === "pregunta";
 
@@ -1673,6 +1674,7 @@ function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefr
         componentId={componentId}
         comodinesRefreshKey={comodinesRefreshKey}
         showInlineCorrect={showInlineCorrect}
+        controls={controls}                 // ✅ NUEVO
       />
     );
   }
@@ -1682,10 +1684,10 @@ function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefr
       <PreguntaRenderer
         question={activity}
         onResult={onResult}
-        onSkip={onSkip}
         componentId={componentId}
         comodinesRefreshKey={comodinesRefreshKey}
         showInlineCorrect={showInlineCorrect}
+        controls={controls}                 // ✅ NUEVO
       />
     );
   }
@@ -1693,21 +1695,13 @@ function ActivityRunner({ activity, onResult, onSkip, componentId, comodinesRefr
   return (
     <div className="rt-fallback">
       <div className="rt-eyebrow rt-eyebrow-blue">Actividad</div>
-      <h3 className="rt-title-sm">
-        {activity?.nombre || activity?.titulo || "Actividad"}
-      </h3>
+      <h3 className="rt-title-sm">{activity?.nombre || activity?.titulo || "Actividad"}</h3>
       <p className="rt-desc">Renderer pendiente de implementar.</p>
       <div className="rt-buttons">
-        <button
-          onClick={() => onResult(true)}
-          className="rt-btn rt-btn-success"
-        >
+        <button onClick={() => onResult(true)} className="rt-btn rt-btn-success">
           Marcar Correcto
         </button>
-        <button
-          onClick={() => onResult(false)}
-          className="rt-btn rt-btn-light"
-        >
+        <button onClick={() => onResult(false)} className="rt-btn rt-btn-light">
           Marcar Incorrecto
         </button>
       </div>
@@ -1738,14 +1732,9 @@ function ReviewAnswers({ activities, results }) {
         const showExpected = r.expectedText ?? formatValue(r.expected);
 
         return (
-          <div
-            key={a.id}
-            className={`rt-review-card ${r.correct ? "rt-review-ok" : ""}`}
-          >
+          <div key={a.id} className={`rt-review-card ${r.correct ? "rt-review-ok" : ""}`}>
             <div className="rt-row rt-row-between">
-              <strong className="rt-review-strong">
-                Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}
-              </strong>
+              <strong className="rt-review-strong">Actividad {idx + 1}: {a.titulo || a.nombre || a.tipo_actividad}</strong>
               {r.correct && <span className="rt-dot rt-dot-ok" />}
             </div>
 
@@ -1755,17 +1744,13 @@ function ReviewAnswers({ activities, results }) {
                 <div className="rt-review-val">{showAnswer}</div>
               </div>
               <div className="rt-review-col">
-                <div className="rt-eyebrow rt-eyebrow-blue">
-                  Respuesta correcta
-                </div>
+                <div className="rt-eyebrow rt-eyebrow-blue">Respuesta correcta</div>
                 <div className="rt-review-val">{showExpected}</div>
               </div>
 
               {r.meta?.explicacion && (
                 <div className="rt-explain">
-                  <div className="rt-eyebrow rt-eyebrow-blue">
-                    Explicación
-                  </div>
+                  <div className="rt-eyebrow rt-eyebrow-blue">Explicación</div>
                   <div className="rt-explain-text">{r.meta.explicacion}</div>
                 </div>
               )}
@@ -1774,9 +1759,7 @@ function ReviewAnswers({ activities, results }) {
         );
       })}
     </div>
-    
   );
-  
 }
 
 /* ============================= Estilos unificados ============================= */
@@ -1813,7 +1796,7 @@ const RT_STYLES = (
     flex-direction: column;
   }
 
-  /* header compacto sólo visible en móvil */
+  /* header compacto (visible solo en móvil) */
   .rt-header-mobile {
     display: flex;
     align-items: flex-start;
@@ -1821,32 +1804,18 @@ const RT_STYLES = (
     gap: 12px;
     margin-bottom: 16px;
   }
-  .rt-header-mobile-info {
-    flex:1;
-    min-width:0;
-  }
+  .rt-header-mobile-info { flex:1; min-width:0; }
   .rt-mobile-title{
-    font-weight:700;
-    font-size:1rem;
-    color:var(--rt-text-main);
-    line-height:1.2;
-    word-break:break-word;
+    font-weight:700; font-size:1rem; color:var(--rt-text-main);
+    line-height:1.2; word-break:break-word;
   }
   .rt-eyebrow {
-    font-size: .7rem;
-    text-transform: uppercase;
-    font-weight:600;
-    letter-spacing:.08em;
-    color: var(--rt-text-dim);
+    font-size: .7rem; text-transform: uppercase; font-weight:600;
+    letter-spacing:.08em; color: var(--rt-text-dim);
   }
-  .rt-eyebrow-blue {
-    color: var(--rt-blue-main);
-  }
+  .rt-eyebrow-blue { color: var(--rt-blue-main); }
 
-  /* =========================
-     GRID DESKTOP
-     sidebar izquierda (320px), preguntas derecha (flexible)
-     ========================= */
+  /* ========================= GRID POR ÁREAS ========================= */
   .rt-container {
     max-width: 1280px;
     width: 100%;
@@ -1855,15 +1824,17 @@ const RT_STYLES = (
     column-gap: clamp(16px,2vw,24px);
     row-gap: 16px;
     grid-template-columns: 320px minmax(0,1fr);
+    grid-template-areas:
+      "sidebar main";
     align-items: start;
     flex: 1 1 auto;
     min-height: 0;
   }
+  .rt-sidebar { grid-area: sidebar; }
+  .rt-main { grid-area: main; }
 
   /* MAIN CONTENT */
   .rt-main {
-    grid-column: 2;
-    grid-row: 1;
     background: var(--rt-card-bg);
     border: 1px solid var(--rt-card-border);
     border-radius: var(--rt-card-radius);
@@ -1875,8 +1846,6 @@ const RT_STYLES = (
 
   /* SIDEBAR */
   .rt-sidebar {
-    grid-column: 1;
-    grid-row: 1;
     position: sticky;
     top: 10px;
     align-self: start;
@@ -1884,17 +1853,14 @@ const RT_STYLES = (
     gap: 12px;
     height: fit-content;
   }
+    .rt-chip-life{
+  background:#fee2e2;
+  color:#b91c1c;
+  border-color:#fecaca;
+}
 
-  /* resumen móvil (hidden desktop por defecto) */
-  .rt-mobileProgress {
-    display:none;
-  }
-
-  /* Top bar (volver) desktop-only */
-  .rt-topbar {
-    display:flex;
-    justify-content:flex-start;
-  }
+  /* Top bar (volver) solo desktop */
+  .rt-topbar { display:flex; justify-content:flex-start; }
 
   /* CARD BASE */
   .rt-card {
@@ -1905,979 +1871,307 @@ const RT_STYLES = (
     padding: 14px 16px;
   }
 
-  .rt-pop {
-    position: relative;
-    overflow: hidden;
-  }
+  .rt-pop { position: relative; overflow: hidden; }
   .rt-pop:before{
-    content:"";
-    position:absolute;
-    inset:0;
-    pointer-events:none;
-    background: radial-gradient(
-      500px 200px at -10% -20%,
-      rgba(15,95,184,0.10),
-      transparent 70%
-    );
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background: radial-gradient(500px 200px at -10% -20%, rgba(15,95,184,0.10), transparent 70%);
   }
 
   .rt-title {
-    margin: 4px 0 4px;
-    font-size: 1rem;
-    color: var(--rt-text-main);
-    font-weight: 800;
-    letter-spacing: .02em;
-    line-height:1.25;
-    word-break: break-word;
+    margin: 4px 0 4px; font-size: 1rem; color: var(--rt-text-main);
+    font-weight: 800; letter-spacing: .02em; line-height:1.25; word-break: break-word;
   }
-  .rt-title-sm {
-    margin: 4px 0;
-    font-size: .95rem;
-    font-weight:700;
-    color: var(--rt-text-main);
-  }
-  .rt-desc {
-    margin: 4px 0 0 0;
-    color: var(--rt-text-dim);
-    font-size:.9rem;
-    line-height:1.35;
-  }
+  .rt-title-sm { margin: 4px 0; font-size: .95rem; font-weight:700; color:var(--rt-text-main); }
+  .rt-desc { margin: 4px 0 0; color: var(--rt-text-dim); font-size:.9rem; line-height:1.35; }
 
-  .rt-row {
-    display:flex;
-    align-items:center;
-    gap:8px;
-    flex-wrap:wrap;
-  }
-  .rt-row-between {
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:8px;
-    flex-wrap:wrap;
-  }
+  .rt-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .rt-row-between { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   .rt-row-gap { gap:8px; }
 
-  .rt-icon-blue {
-    color: var(--rt-blue-main);
-  }
-  .rt-strong {
-    font-weight:700;
-    color:var(--rt-text-main);
-  }
+  .rt-icon-blue { color: var(--rt-blue-main); }
+  .rt-strong { font-weight:700; color:var(--rt-text-main); }
 
   /* BADGES / PILLS */
   .rt-badge {
-    padding: 4px 10px;
-    border-radius: var(--rt-radius-pill);
-    border:1px solid var(--rt-card-border);
-    background:#f8fafc;
-    font-weight:700;
-    font-size:.75rem;
-    color:var(--rt-text-main);
-    line-height:1.2;
-    box-shadow: 0 1px 2px rgba(0,0,0,.04) inset;
+    padding: 4px 10px; border-radius: var(--rt-radius-pill); border:1px solid var(--rt-card-border);
+    background:#f8fafc; font-weight:700; font-size:.75rem; color:var(--rt-text-main);
+    line-height:1.2; box-shadow: 0 1px 2px rgba(0,0,0,.04) inset;
   }
-  .rt-badge-success {
-    background: var(--rt-green-bg);
-    border-color: var(--rt-green-border);
-    color: var(--rt-green-main);
-  }
+  .rt-badge-success { background: var(--rt-green-bg); border-color: var(--rt-green-border); color: var(--rt-green-main); }
 
   /* PROGRESS BAR */
   .rt-progress {
-    position: relative;
-    height: 10px;
-    border-radius: var(--rt-radius-pill);
-    overflow: hidden;
-    border:1px solid var(--rt-card-border);
-    background: #f1f5f9;
-    margin-top: 10px;
+    position: relative; height: 10px; border-radius: var(--rt-radius-pill);
+    overflow: hidden; border:1px solid var(--rt-card-border); background: #f1f59; margin-top: 10px;
   }
   .rt-progress-bar {
-    position:absolute;
-    inset:0;
-    width:0;
-    background: linear-gradient(90deg,#4f46e5,#7c3aed);
+    position:absolute; inset:0; width:0; background: linear-gradient(90deg,#4f46e5,#7c3aed);
     animation: rtGrow .45s ease;
   }
   .rt-progress-stripes {
-    position:absolute;
-    inset:0;
-    background-size:20px 20px;
+    position:absolute; inset:0; background-size:20px 20px;
     background-image:linear-gradient(45deg,rgba(255,255,255,.4) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.4) 50%,rgba(255,255,255,.4) 75%,transparent 75%,transparent);
-    mix-blend-mode: soft-light;
-    animation: rtMove 1.2s linear infinite;
-    pointer-events:none;
+    mix-blend-mode: soft-light; animation: rtMove 1.2s linear infinite; pointer-events:none;
   }
 
-  /* DOTS progreso preguntas */
-  .rt-dots {
-    display:flex;
-    flex-wrap:wrap;
-    gap:6px;
-    margin-top:12px;
-  }
-  .rt-dot {
-    width:12px;
-    height:12px;
-    border-radius:var(--rt-radius-pill);
-    background:#e2e8f0;
-    border:1px solid var(--rt-card-border);
-  }
-  .rt-dot-ok {
-    background: var(--rt-green-bg);
-    border-color: var(--rt-green-border);
-    box-shadow:0 0 0 2px rgba(22,163,74,.15);
-  }
-  .rt-dot-current {
-    outline:2px solid var(--rt-blue-main);
-    box-shadow:0 0 0 2px rgba(15,95,184,.25);
-  }
+  /* DOTS */
+  .rt-dots { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .rt-dot { width:12px; height:12px; border-radius:var(--rt-radius-pill); background:#e2e8f0; border:1px solid var(--rt-card-border); }
+  .rt-dot-ok { background: var(--rt-green-bg); border-color: var(--rt-green-border); box-shadow:0 0 0 2px rgba(22,163,74,.15); }
+  .rt-dot-current { outline:2px solid var(--rt-blue-main); box-shadow:0 0 0 2px rgba(15,95,184,.25); }
 
-  /* KPI GRID */
-  .rt-card-grid {
-    display:grid;
-    grid-template-columns: repeat(2,minmax(0,1fr));
-    gap:12px;
+  /* Chips */
+  .rt-chips{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .rt-chip{
+    display:inline-flex; align-items:center; gap:6px; padding:4px 8px;
+    border-radius:9999px; border:1px solid; font-size:.85rem; line-height:1; white-space:nowrap;
   }
-  .rt-kpi {
-    border:1px solid var(--rt-card-border);
-    border-radius:12px;
-    background:#f8fafc;
-    padding:10px 12px;
-    box-shadow:0 2px 4px rgba(0,0,0,.03) inset;
-  }
-  .rt-kpi-label {
-    font-size:.7rem;
-    letter-spacing:.08em;
-    text-transform:uppercase;
-    color:var(--rt-text-dim);
-    font-weight:600;
-  }
-  .rt-kpi-value {
-    font-size:1.25rem;
-    font-weight:800;
-    color:var(--rt-text-main);
-    line-height:1.2;
-  }
-  .rt-kpi-blue {
-    box-shadow: inset 0 0 0 1px var(--rt-blue-border);
-    background: var(--rt-blue-bg);
-    color: var(--rt-blue-main);
-  }
-  .rt-kpi-purple {
-    box-shadow: inset 0 0 0 1px var(--rt-purple-border);
-    background: var(--rt-purple-bg);
-    color: var(--rt-purple-main);
-  }
-
-  .rt-nexttask-btn {
-    grid-column: 1 / -1;
-    justify-content:center;
-    text-align:center;
-    font-size:.9rem;
-    font-weight:700;
-  }
+  .rt-chip svg{ width:14px; height:14px; }
+  .rt-chip-q{ background:#fff7ed; color:#c2410c; border-color:#fed7aa; }
+  .rt-chip-g{ background:#f5f3ff; color:#6d28d9; border-color:#ddd6fe; }
 
   /* BUTTONS */
-  .rt-buttons {
-    display:flex;
-    flex-wrap:wrap;
-    row-gap:8px;
-    column-gap:10px;
-    justify-content:center;
-  }
-
+  .rt-buttons { display:flex; flex-wrap:wrap; row-gap:8px; column-gap:10px; justify-content:center; }
   .rt-btn {
-    position:relative;
-    overflow:hidden;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    gap:8px;
-    padding:10px 14px;
-    border-radius:10px;
-    border:1px solid var(--rt-card-border);
-    background:#fff;
-    color:var(--rt-text-main);
-    font-weight:700;
-    font-size:.9rem;
-    cursor:pointer;
-    line-height:1.2;
+    position:relative; overflow:hidden; display:inline-flex; align-items:center; justify-content:center;
+    gap:8px; padding:10px 14px; border-radius:10px; border:1px solid var(--rt-card-border);
+    background:#fff; color:var(--rt-text-main); font-weight:700; font-size:.9rem; cursor:pointer; line-height:1.2;
     transition:transform .12s ease, box-shadow .15s ease, background .15s ease;
   }
-  .rt-btn svg { flex-shrink:0; }
-
-  /* Hover genérico: no toques fondo, solo animación */
-.rt-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--rt-shadow-hover);
-}
-
-/* Hover específico del primario: mantener el gradiente */
-.rt-btn-primary:hover{
-  background: linear-gradient(90deg,#4f46e5,#7c3aed);
-  filter:brightness(1.05);
-}
-
+  .rt-btn:hover { transform: translateY(-1px); box-shadow: var(--rt-shadow-hover); }
+  .rt-btn-primary{ background: linear-gradient(90deg,#4f46e5,#7c3aed); color:#fff; border:none; box-shadow: 0 10px 24px rgba(99,102,241,.18); }
+  .rt-btn-primary:hover{ filter:brightness(1.05); }
+  .rt-btn-success{ background: var(--rt-green-main); border:none; color:#fff; }
+  .rt-btn-light{ background:#f8fafc; border:1px solid var(--rt-card-border); color:#var(--rt-text-main); }
+  .rt-btn-ghost{ background:#fff; border:1px solid var(--rt-card-border); color:#var(--rt-text-dim); }
+  .rt-btn-inline{ display:inline-flex; align-items:center; }
 
   .rt-btn-back {
-    background:#f8fafc;
-    border:1px solid #e2e8f0;
-    border-radius:10px;
-    box-shadow:0 1px 2px rgba(0,0,0,.04) inset;
-    font-weight:600;
-    font-size:.85rem;
-    line-height:1.2;
-    color:#0f172a;
-    padding:8px 12px;
+    background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04) inset; font-weight:600; font-size:.85rem;
+    line-height:1.2; color:#0f172a; padding:8px 12px;
   }
 
-  .rt-btn-primary {
-    background: linear-gradient(90deg,#4f46e5,#7c3aed);
-    color:#fff;
-    border:none;
-    box-shadow: 0 10px 24px rgba(99,102,241,.18);
-  }
-  .rt-btn-primary:hover{
-    filter:brightness(1.05);
-  }
+  /* ====== CorrectModal (blanco + verde) ====== */
+.cm-overlay{
+  position:fixed; inset:0; z-index:10000;
+  display:grid; place-items:center; padding:16px;
+  background:rgba(0,0,0,.55); backdrop-filter:blur(6px);
+  animation: cxmFade .2s ease;
+}
+.cm-card{
+  width:min(92vw, 420px);
+  background:#ffffff; color:var(--rt-text-main);
+  border:1px solid var(--rt-green-border);
+  border-radius:18px; box-shadow:0 30px 80px rgba(0,0,0,.35);
+  padding:18px 16px 14px; text-align:center; animation: cxmPop .28s cubic-bezier(.16,1,.3,1);
+}
+.cm-icon{
+  width:48px; height:48px; border-radius:9999px; margin:0 auto 8px;
+  display:flex; align-items:center; justify-content:center;
+  background:var(--rt-green-bg); color:var(--rt-green-main); border:1px solid var(--rt-green-border);
+}
+.cm-title{ margin:0; font-size:1.05rem; font-weight:900; color:var(--rt-text-main); }
+.cm-sub{ margin:4px 0 10px; font-size:.9rem; color:var(--rt-text-dim); }
+.cm-actions{ display:flex; justify-content:center; gap:10px; }
+.cm-progress{
+  position:relative; height:3px; background:#e5e7eb; border-radius:999px; overflow:hidden; margin:8px 0 12px;
+}
+.cm-progress::before{
+  content:""; position:absolute; inset:0 auto 0 0; width:0;
+  background:var(--rt-green-main);
+  animation: cmFill var(--cm-ms, 1800ms) linear forwards;
+}
+@keyframes cmFill { to { width:100%; } }
 
-  .rt-btn-success {
-    background: var(--rt-green-main);
-    border:none;
-    color:#fff;
-  }
+/* ====== Tarea Completada (blanco + verde) ====== */
+.rt-done{
+  border:1px solid var(--rt-green-border);
+  background:#ffffff; border-radius:16px; padding:20px;
+  text-align:center; color:var(--rt-text-main);
+  box-shadow: var(--rt-shadow-card);
+}
+.rt-done-icon{
+  width:48px; height:48px; border-radius:9999px; margin:0 auto 6px;
+  display:flex; align-items:center; justify-content:center;
+  background:var(--rt-green-bg); color:var(--rt-green-main); border:1px solid var(--rt-green-border);
+}
+.rt-done-title{ margin:0; font-size:1.25rem; font-weight:900; color:var(--rt-text-main); }
+.rt-done-desc{ margin:2px 0 0; font-size:.9rem; color:var(--rt-text-dim); }
 
-  .rt-btn-light {
-    background:#f8fafc;
-    border:1px solid var(--rt-card-border);
-    color:var(--rt-text-main);
-  }
+/* ====== Pequeños fixes ====== */
+.rt-btn-light{ color: var(--rt-text-main); }          /* antes tenía un #var... */
+.rt-progress { background:#f1f5f9; }                  /* corregido hex inválido */
 
-  .rt-btn-ghost {
-    background:#fff;
-    border:1px solid var(--rt-card-border);
-    color:var(--rt-text-dim);
-  }
-
-  .rt-btn-inline {
-    display:inline-flex;
-    align-items:center;
-  }
-
-  /* COMPLETED STATE BOX (modo dark reward-like) */
-  .rt-done-dark {
-    border-radius: 16px;
-    padding: 20px;
-    text-align: center;
-    display: grid;
-    place-items: center;
-    gap: 8px;
-
-    background: linear-gradient(135deg, #0a1f0d 0%, #1a3a1f 100%);
-    border: 2px solid rgba(16, 185, 129, 0.3);
-    box-shadow:
-      0 25px 50px rgba(0, 0, 0, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.05),
-      0 0 60px rgba(16, 185, 129, 0.2);
-    color: #fff;
-  }
-
-  .rt-done-icon-dark {
-    color: #10b981;
-    display: flex;
-    filter: drop-shadow(0 0 8px rgba(16,185,129,.6));
-  }
-
-  .rt-done-title-dark {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 800;
-    background: linear-gradient(135deg, #10b981, #34d399);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    text-shadow: 0 0 20px rgba(16,185,129,.4);
-  }
-
-  .rt-done-desc-dark {
-    margin: 0;
-    font-size: .9rem;
-    line-height: 1.4;
-    color: #9ca3af;
-  }
-
-  .rt-done-dark .rt-btn-light{
-    background:rgba(255,255,255,0.08);
-    border:1px solid rgba(255,255,255,0.2);
-    color:#fff;
-  }
-  .rt-done-dark .rt-btn-primary{
-    background: linear-gradient(90deg,#10b981,#34d399);
-    color:#0f172a;
-    border:0;
-    box-shadow:0 10px 24px rgba(16,185,129,.4);
-  }
-  .rt-done-dark .rt-btn-ghost{
-    background:rgba(255,255,255,0.06);
-    border:1px solid rgba(255,255,255,0.12);
-    color:#9ca3af;
-  }
-
-  .rt-restart-zone {
-    margin-top:12px;
-  }
 
   /* FALLBACK / EMPTY */
-  .rt-fallback,
-  .rt-empty {
-    border:1px solid var(--rt-card-border);
-    background:var(--rt-card-bg);
-    border-radius:16px;
-    box-shadow:var(--rt-shadow-card);
-    padding:16px;
-    text-align:center;
-    color:var(--rt-text-dim);
-    font-size:.9rem;
+  .rt-fallback, .rt-empty {
+    border:1px solid var(--rt-card-border); background:var(--rt-card-bg); border-radius:16px;
+    box-shadow:var(--rt-shadow-card); padding:16px; text-align:center; color:var(--rt-text-dim); font-size:.9rem;
   }
 
   /* REVIEW LIST */
-  .rt-review {
-    display:grid;
-    gap:12px;
-  }
+  .rt-review { display:grid; gap:12px; }
   .rt-review-card {
-    background: var(--rt-card-bg);
-    border:1px solid var(--rt-card-border);
-    border-radius: var(--rt-card-radius);
-    box-shadow: var(--rt-shadow-card);
-    padding:14px 16px;
-    transition: box-shadow .15s ease, transform .15s ease;
+    background: var(--rt-card-bg); border:1px solid var(--rt-card-border); border-radius: var(--rt-card-radius);
+    box-shadow: var(--rt-shadow-card); padding:14px 16px; transition: box-shadow .15s ease, transform .15s ease;
   }
-  .rt-review-card:hover {
-    box-shadow: var(--rt-shadow-hover);
-    transform: translateY(-1px);
-  }
-  .rt-review-ok {
-    background: linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%);
-    border-color: var(--rt-green-border);
-    box-shadow:0 8px 24px rgba(0,0,0,.05);
-  }
-  .rt-review-strong {
-    font-weight:600;
-    color:var(--rt-text-main);
-    font-size:.9rem;
-    line-height:1.3;
-  }
-  .rt-review-grid {
-    display:grid;
-    gap:12px;
-    margin-top:12px;
-  }
-  .rt-review-col .rt-review-val{
-    font-size:.9rem;
-    color:var(--rt-text-main);
-    line-height:1.4;
-    word-break:break-word;
-  }
-  .rt-explain {
-    border-top:1px dashed var(--rt-card-border);
-    padding-top:8px;
-  }
-  .rt-explain-text {
-    color:var(--rt-text-dim);
-    font-size:.85rem;
-    line-height:1.4;
-    word-break:break-word;
-  }
+  .rt-review-card:hover { box-shadow: var(--rt-shadow-hover); transform: translateY(-1px); }
+  .rt-review-ok { background: linear-gradient(135deg,#ffffff 0%,#f1f8e9 100%); border-color: var(--rt-green-border); box-shadow:0 8px 24px rgba(0,0,0,.05); }
+  .rt-review-strong { font-weight:600; color:var(--rt-text-main); font-size:.9rem; line-height:1.3; }
+  .rt-review-grid { display:grid; gap:12px; margin-top:12px; }
+  .rt-review-col .rt-review-val{ font-size:.9rem; color:var(--rt-text-main); line-height:1.4; word-break:break-word; }
+  .rt-explain { border-top:1px dashed var(--rt-card-border); padding-top:8px; }
+  .rt-explain-text { color:var(--rt-text-dim); font-size:.85rem; line-height:1.4; word-break:break-word; }
 
-  /* =================== RESPONSIVE =================== */
+  /* ====== Toast correcto + barra ====== */
+  .rt-toast{
+    position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+    z-index:9999; display:flex; align-items:center; gap:8px;
+    padding:10px 14px 14px; border-radius:12px; font-size:.92rem; font-weight:700;
+    box-shadow:0 12px 30px rgba(0,0,0,.18); animation: toastIn .18s ease;
+  }
+  .rt-toast-correct{ background:linear-gradient(135deg,#16a34a,#22c55e); color:#fff; border:1px solid rgba(255,255,255,.2); }
+  .rt-toast-sub{ font-weight:600; opacity:.9; }
+  .rt-toast-dot{ width:10px; height:10px; border-radius:999px; background:#fff; box-shadow:0 0 0 6px rgba(255,255,255,.18); }
+  .rt-toast-progress{
+    position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.9);
+    transform-origin:left; animation: rtToastProgress linear forwards;
+  }
+  @keyframes rtToastProgress { from{ transform:scaleX(0); } to{ transform:scaleX(1); } }
+  @keyframes toastIn { from{ transform:translateX(-50%) translateY(10px); opacity:0 } to{ transform:translateX(-50%) translateY(0); opacity:1 } }
 
+  /* ================= Overlay recompensa ================= */
+  .reward-overlay {
+    position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
+    background: radial-gradient(circle at center, rgba(16, 185, 129, 0.15), transparent 70%), rgba(0, 0, 0, 0.85);
+    backdrop-filter: blur(8px); animation: rewardFadeIn 0.3s ease; padding:16px;
+  }
+  .reward-container {
+    position: relative; width: min(90vw, 420px); padding: 3rem 2rem;
+    background: linear-gradient(135deg, #0a1f0d 0%, #1a3a1f 100%);
+    border: 2px solid rgba(16, 185, 129, 0.3); border-radius: 24px;
+    box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 60px rgba(16, 185, 129, 0.3);
+    animation: rewardBounceIn 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55); color: #fff; text-align:center;
+  }
+  .reward-content { position: relative; z-index: 2; text-align: center; }
+  .reward-close-btn {
+    position:absolute; top:10px; right:10px; padding:4px 8px; font-size:1rem; line-height:1; border-radius:8px;
+    background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#fff; font-weight:600;
+  }
+  .reward-coin-wrapper { position: relative; display: inline-block; margin-bottom: 1.5rem; animation: rewardCoinFloat 1.5s ease-in-out infinite; }
+  .reward-coin { display: block; filter: drop-shadow(0 10px 30px rgba(255, 215, 0, 0.4)); animation: rewardCoinRotate 3s linear infinite; }
+  .reward-coin-shine {
+    position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.6) 50%, transparent 100%);
+    border-radius: 50%; animation: rewardShine 2s ease-in-out infinite; pointer-events: none;
+  }
+  .reward-title {
+    margin: 0 0 1rem; font-size: 2rem; font-weight: 900;
+    background: linear-gradient(135deg, #10b981, #34d399);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  }
+  .reward-amount { display: flex; align-items: center; justify-content: center; gap: 0.5rem; margin-bottom: 1rem; font-size: 3rem; font-weight: 900; color: #ffd700; text-shadow: 0 0 20px rgba(255, 215, 0, 0.6); line-height:1; }
+  .reward-plus { font-size: 2rem; opacity: 0.8; color:#ffd700; }
+  .reward-value { font-size: 4rem; letter-spacing: -0.02em; color:#ffd700; }
+  .reward-label { font-size: 1.2rem; color: #34d399; font-weight: 700; margin-left: 0.25rem; line-height:1.2; }
+  .reward-particles { position: absolute; inset: 0; overflow: hidden; border-radius: 24px; pointer-events: none; }
+  .reward-particle {
+    position: absolute; bottom: 0; left: 50%; width: 8px; height: 8px; background: radial-gradient(circle, #ffd700, #ffa500);
+    border-radius: 50%; box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
+    animation: rewardParticleRise forwards; transform: translateX(var(--x)) translateY(var(--y)); opacity: 0;
+  }
+  .reward-rings { position: absolute; inset: 0; pointer-events: none; }
+  .reward-ring {
+    position: absolute; top: 50%; left: 50%; width: 100px; height: 100px; margin: -50px 0 0 -50px;
+    border: 3px solid rgba(16, 185, 129, 0.6); border-radius: 50%; animation: rewardRingExpand 2s ease-out infinite;
+  }
+  @keyframes rewardFadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes rewardBounceIn { 0% { opacity: 0; transform: scale(0.3) rotate(-10deg); } 50% { transform: scale(1.05) rotate(2deg); } 70% { transform: scale(0.95) rotate(-1deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+  @keyframes rewardCoinFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-15px); } }
+  @keyframes rewardCoinRotate { 0% { transform: rotateY(0deg); } 100% { transform: rotateY(360deg); } }
+  @keyframes rewardShine { 0% { transform: translateX(-200%) rotate(45deg); opacity: 0; } 50% { opacity: 1; } 100% { transform: translateX(200%) rotate(45deg); opacity: 0; } }
+  @keyframes rewardParticleRise { 0% { opacity: 0; transform: translateX(var(--x)) translateY(0) scale(0); } 10% { opacity: 1; } 100% { opacity: 0; transform: translateX(var(--x)) translateY(var(--y)) scale(1.5); } }
+  @keyframes rewardRingExpand { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(3); opacity: 0; } }
+
+  /* ================= ConfirmExitModal ================= */
+  .cxm-overlay { position: fixed; inset: 0; z-index: 9998; display: grid; place-items: center; padding:16px; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); animation: cxmFade .2s ease; }
+  .cxm-card {
+    width: min(90vw, 360px); background: #ffffff; color: var(--rt-text-main); border-radius: 20px; border: 1px solid var(--rt-card-border);
+    box-shadow: 0 30px 80px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.15); padding:20px 16px 16px; text-align:center; position:relative; animation: cxmPop .28s cubic-bezier(0.16,1,0.3,1);
+  }
+  .cxm-ribbon {
+    position:absolute; top:0; left:0; right:0; background:linear-gradient(90deg,#dc2626,#ef4444);
+    border-radius:20px 20px 0 0; padding:6px 12px; display:flex; align-items:center; justify-content:center; gap:6px; color:#fff;
+    font-size:.7rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; box-shadow:0 8px 20px rgba(220,38,38,.4);
+  }
+  .cxm-title { margin:0; font-size:1rem; font-weight:700; color:var(--rt-text-main); line-height:1.3; }
+  .cxm-msg { margin:8px auto 16px; font-size:.9rem; line-height:1.4; color:var(--rt-text-dim); max-width:260px; white-space: pre-line; }
+  .cxm-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+  .cxm-btn-cancel { min-width:110px; justify-content:center; font-size:.85rem; }
+  .cxm-btn-confirm {
+    min-width:110px; justify-content:center; font-size:.85rem; background:linear-gradient(90deg,#dc2626,#ef4444);
+    color:#fff; border:none; box-shadow:0 10px 24px rgba(239,68,68,.3);
+  }
+  .cxm-btn-confirm:hover{ filter:brightness(1.05); }
+  @keyframes cxmFade { from { opacity:0; } to { opacity:1; } }
+  @keyframes cxmPop { 0%{ opacity:0; transform:scale(.8) translateY(10px); } 60%{ opacity:1; transform:scale(1.03) translateY(0); } 100%{ transform:scale(1); } }
+
+  /* ====== Buy Comodín Modal ====== */
+  .buy-overlay{ position:fixed; inset:0; z-index:9998; display:grid; place-items:center; padding:16px; background:rgba(0,0,0,.6); backdrop-filter:blur(6px); animation: cxmFade .2s ease; }
+  .buy-card{
+    width:min(92vw, 440px); background:linear-gradient(135deg,#0b1430,#0f1f4a 70%,#0a1430); color:#fff; border-radius:22px; border:1px solid rgba(59,130,246,.35);
+    box-shadow:0 30px 80px rgba(0,0,0,.45), 0 0 60px rgba(59,130,246,.25); padding:22px 16px 18px; position:relative; text-align:center; animation: cxmPop .28s cubic-bezier(.16,1,.3,1);
+  }
+  .buy-ribbon{ position:absolute; top:0; left:0; right:0; display:flex; gap:6px; align-items:center; justify-content:center; padding:6px 10px; border-radius:22px 22px 0 0; background:linear-gradient(90deg,#1d4ed8,#3b82f6); font-size:.7rem; font-weight:800; letter-spacing:.06em; box-shadow:0 8px 20px rgba(59,130,246,.35); }
+  .buy-coin{ font-weight:900; filter:drop-shadow(0 0 8px rgba(255,215,0,.8)); }
+  .buy-iconWrap{ position:relative; margin-top:28px; margin-bottom:10px; display:flex; justify-content:center; }
+  .buy-iconAura{ position:absolute; width:64px; height:64px; border-radius:9999px; background:radial-gradient(circle at 30% 30%, rgba(59,130,246,.5), transparent 70%); filter:blur(10px); }
+  .buy-icon{
+    width:46px; height:46px; border-radius:14px; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(135deg,#eff6ff,#dbeafe); color:#1d4ed8; border:2px solid #93c5fd; box-shadow:0 10px 22px rgba(59,130,246,.35);
+    font-weight:800;
+  }
+  .buy-title{ margin:2px 0 0; font-size:1.1rem; font-weight:900; }
+  .buy-sub{ margin:6px auto 12px; max-width:340px; color:#c7d2fe; font-size:.9rem; }
+  .buy-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:8px 0 12px; }
+  .buy-kpi{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:10px; }
+  .buy-kpi-strong{ background:rgba(16,185,129,.12); border-color:rgba(16,185,129,.3); }
+  .buy-kpi-label{ font-size:.7rem; letter-spacing:.06em; text-transform:uppercase; opacity:.8; }
+  .buy-kpi-value{ font-size:1.05rem; font-weight:900; }
+  .buy-actions{ display:flex; justify-content:center; gap:10px; margin-top:6px; }
+  .buy-banner{ margin-top:10px; font-size:.85rem; color:#fee2e2; background:rgba(239,68,68,.25); border:1px solid rgba(239,68,68,.45); border-radius:12px; padding:8px 10px; }
+  @media(max-width:480px){ .buy-grid{ grid-template-columns:1fr 1fr; } }
+
+  /* ====== Responsivo ====== */
   @media (min-width: 768px){
     .rt-header-mobile { display:none; }
-    .rt-mobileProgress{ display:none; }
   }
 
   @media (max-width: 767px){
     .rt-container {
       grid-template-columns: 1fr;
+      grid-template-areas:
+        "sidebar"
+        "main";
     }
-    .rt-main, .rt-sidebar {
-      grid-column: 1;
-      grid-row: auto;
-    }
-    .rt-sidebar {
-      position: static;
-      display:none;
-    }
-    .rt-topbar {
-      display:none;
-    }
-
-    .rt-mobileProgress{
-      display:grid;
-      gap:12px;
-      grid-column:1;
-      grid-row:auto;
-    }
-
-    .rt-card-grid {
-      grid-template-columns: repeat(2,minmax(0,1fr));
-    }
-
-    .rt-nexttask-btn {
-      grid-column:1 / -1;
-      width:100%;
-    }
+    .rt-sidebar { position: static; }
+    .rt-topbar { display:none; }
   }
 
   @media (min-width: 640px){
-    .rt-review-grid {
-      grid-template-columns: 1fr 1fr;
-    }
-    .rt-explain {
-      grid-column: 1 / -1;
-    }
+    .rt-review-grid { grid-template-columns: 1fr 1fr; }
+    .rt-explain { grid-column: 1 / -1; }
   }
 
   @media (max-width:480px){
-    .rt-done-dark{
-      padding:16px;
-      border-radius:14px;
-    }
-    .rt-done-title-dark{
-      font-size:1.1rem;
-    }
-    .rt-done-desc-dark{
-      font-size:.8rem;
-    }
-
-    .rt-buttons{
-      flex-direction:column;
-    }
-    .rt-buttons .rt-btn{
-      width:100%;
-      justify-content:center;
-    }
+    .rt-done-dark{ padding:16px; border-radius:14px; }
+    .rt-done-title-dark{ font-size:1.1rem; }
+    .rt-done-desc-dark{ font-size:.8rem; }
+    .rt-buttons{ flex-direction:column; }
+    .rt-buttons .rt-btn{ width:100%; justify-content:center; }
   }
 
   @keyframes rtGrow { from { width:0 } to { width: var(--rt-pct,100%) } }
   @keyframes rtMove { 0%{ background-position:0 0 } 100%{ background-position:40px 0 } }
-
-  /* ================= Overlay recompensa ================= */
-  .reward-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    display: grid;
-    place-items: center;
-    background: radial-gradient(circle at center, rgba(16, 185, 129, 0.15), transparent 70%),
-                rgba(0, 0, 0, 0.85);
-    backdrop-filter: blur(8px);
-    animation: rewardFadeIn 0.3s ease;
-    padding:16px;
-  }
-
-  .reward-container {
-    position: relative;
-    width: min(90vw, 420px);
-    padding: 3rem 2rem;
-    background: linear-gradient(135deg, #0a1f0d 0%, #1a3a1f 100%);
-    border: 2px solid rgba(16, 185, 129, 0.3);
-    border-radius: 24px;
-    box-shadow:
-      0 25px 50px rgba(0, 0, 0, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1),
-      0 0 60px rgba(16, 185, 129, 0.3);
-    animation: rewardBounceIn 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-    color: #fff;
-    text-align:center;
-  }
-
-  .reward-content {
-    position: relative;
-    z-index: 2;
-    text-align: center;
-  }
-
-  .reward-close-btn {
-    position:absolute;
-    top:10px;
-    right:10px;
-    padding:4px 8px;
-    font-size:1rem;
-    line-height:1;
-    border-radius:8px;
-    background:rgba(255,255,255,0.08);
-    border:1px solid rgba(255,255,255,0.2);
-    color:#fff;
-    font-weight:600;
-  }
-
-  .reward-coin-wrapper {
-    position: relative;
-    display: inline-block;
-    margin-bottom: 1.5rem;
-    animation: rewardCoinFloat 1.5s ease-in-out infinite;
-  }
-
-  .reward-coin {
-    display: block;
-    filter: drop-shadow(0 10px 30px rgba(255, 215, 0, 0.4));
-    animation: rewardCoinRotate 3s linear infinite;
-  }
-
-  .rt-banner{ padding:8px 10px; border-radius:10px; border:1px solid var(--rt-card-border); font-size:.85rem; }
-.rt-banner-ok{ background: var(--rt-green-bg); border-color: var(--rt-green-border); color: var(--rt-green-main); }
-.rt-banner-err{ background:#fef2f2; border-color:#fecaca; color:#991b1b; }
-
-  .reward-coin-shine {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg,
-      transparent 0%,
-      rgba(255, 255, 255, 0.6) 50%,
-      transparent 100%);
-    border-radius: 50%;
-    animation: rewardShine 2s ease-in-out infinite;
-    pointer-events: none;
-  }
-
-  .reward-title {
-    margin: 0 0 1rem 0;
-    font-size: 2rem;
-    font-weight: 900;
-    background: linear-gradient(135deg, #10b981, #34d399);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
-  .reward-amount {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-    font-size: 3rem;
-    font-weight: 900;
-    color: #ffd700;
-    text-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
-    line-height:1;
-  }
-
-  .reward-plus {
-    font-size: 2rem;
-    opacity: 0.8;
-    color:#ffd700;
-  }
-
-  .reward-value {
-    font-size: 4rem;
-    letter-spacing: -0.02em;
-    color:#ffd700;
-  }
-
-  .reward-label {
-    font-size: 1.2rem;
-    color: #34d399;
-    font-weight: 700;
-    margin-left: 0.25rem;
-    line-height:1.2;
-  }
-
-  .reward-message {
-    margin: 0;
-    color: #9ca3af;
-    font-size: 1rem;
-    line-height:1.4;
-  }
-
-  .reward-particles {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    border-radius: 24px;
-    pointer-events: none;
-  }
-
-  .reward-particle {
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    width: 8px;
-    height: 8px;
-    background: radial-gradient(circle, #ffd700, #ffa500);
-    border-radius: 50%;
-    box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
-    animation: rewardParticleRise forwards;
-    transform: translateX(var(--x)) translateY(var(--y));
-    opacity: 0;
-  }
-
-  .reward-rings {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-
-  .reward-ring {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 100px;
-    height: 100px;
-    margin: -50px 0 0 -50px;
-    border: 3px solid rgba(16, 185, 129, 0.6);
-    border-radius: 50%;
-    animation: rewardRingExpand 2s ease-out infinite;
-  }
-
-  @keyframes rewardFadeIn { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes rewardBounceIn {
-    0% { opacity: 0; transform: scale(0.3) rotate(-10deg); }
-    50% { transform: scale(1.05) rotate(2deg); }
-    70% { transform: scale(0.95) rotate(-1deg); }
-    100% { opacity: 1; transform: scale(1) rotate(0); }
-  }
-  @keyframes rewardCoinFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-15px); } }
-  @keyframes rewardCoinRotate { 0% { transform: rotateY(0deg); } 100% { transform: rotateY(360deg); } }
-  @keyframes rewardShine {
-    0% { transform: translateX(-200%) rotate(45deg); opacity: 0; }
-    50% { opacity: 1; }
-    100% { transform: translateX(200%) rotate(45deg); opacity: 0; }
-  }
-  @keyframes rewardParticleRise {
-    0% { opacity: 0; transform: translateX(var(--x)) translateY(0) scale(0); }
-    10% { opacity: 1; }
-    100% { opacity: 0; transform: translateX(var(--x)) translateY(var(--y)) scale(1.5); }
-  }
-  @keyframes rewardRingExpand {
-    0% { transform: scale(1); opacity: 1; }
-    100% { transform: scale(3); opacity: 0; }
-  }
-
-  /* ================= ConfirmExitModal ================= */
-
-  .cxm-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 9998;
-    display: grid;
-    place-items: center;
-    padding:16px;
-    background: rgba(0,0,0,0.6);
-    backdrop-filter: blur(4px);
-    animation: cxmFade .2s ease;
-  }
-
-  .cxm-card {
-    width: min(90vw, 360px);
-    background: #ffffff;
-    color: var(--rt-text-main);
-    border-radius: 20px;
-    border: 1px solid var(--rt-card-border);
-    box-shadow:
-      0 30px 80px rgba(0,0,0,.4),
-      0 4px 12px rgba(0,0,0,.15);
-    padding:20px 16px 16px;
-    text-align:center;
-    position:relative;
-    animation: cxmPop .28s cubic-bezier(0.16,1,0.3,1);
-  }
-
-  .cxm-ribbon {
-    position:absolute;
-    top:0;
-    left:0;
-    right:0;
-    background:linear-gradient(90deg,#dc2626,#ef4444);
-    border-radius:20px 20px 0 0;
-    padding:6px 12px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    gap:6px;
-    color:#fff;
-    font-size:.7rem;
-    font-weight:700;
-    letter-spacing:.05em;
-    text-transform:uppercase;
-    box-shadow:0 8px 20px rgba(220,38,38,.4);
-  }
-  .cxm-ribbon-icon{
-    display:flex;
-    line-height:0;
-  }
-  .cxm-ribbon-text{
-    line-height:1.2;
-  }
-
-  .cxm-iconWrap {
-    position:relative;
-    display:flex;
-    justify-content:center;
-    margin-top:28px;
-    margin-bottom:12px;
-  }
-
-  .cxm-iconAura {
-    position:absolute;
-    width:56px;
-    height:56px;
-    border-radius:9999px;
-    background: radial-gradient(
-      circle at 30% 30%,
-      rgba(251,191,36,0.4),
-      rgba(251,146,60,0) 70%
-    );
-    filter: blur(8px);
-  }
-
-  .cxm-icon {
-    position:relative;
-    width:40px;
-    height:40px;
-    border-radius:12px;
-    background:linear-gradient(135deg,#fff7ed,#ffedd5);
-    border:2px solid #fdba74;
-    box-shadow:0 10px 20px rgba(251,146,60,.4);
-    color:#c2410c;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-weight:700;
-  }
-
-  .cxm-title {
-    margin:0;
-    font-size:1rem;
-    font-weight:700;
-    color:var(--rt-text-main);
-    line-height:1.3;
-  }
-
-  .cxm-msg {
-    margin:8px auto 16px;
-    font-size:.9rem;
-    line-height:1.4;
-    color:var(--rt-text-dim);
-    max-width:260px;
-    white-space: pre-line;
-  }
-
-  .cxm-actions {
-    display:flex;
-    flex-wrap:wrap;
-    justify-content:center;
-    gap:10px;
-  }
-
-  .cxm-btn-cancel {
-    min-width:110px;
-    justify-content:center;
-    font-size:.85rem;
-  }
-
-  .cxm-btn-confirm {
-    min-width:110px;
-    justify-content:center;
-    font-size:.85rem;
-    background:linear-gradient(90deg,#dc2626,#ef4444);
-    color:#fff;
-    border:none;
-    box-shadow:0 10px 24px rgba(239,68,68,.3);
-  }
-  .cxm-btn-confirm:hover{
-    filter:brightness(1.05);
-  }
-
-  @media(max-width:480px){
-    .cxm-actions {
-      flex-direction:column;
-    }
-    .cxm-btn-cancel,
-    .cxm-btn-confirm {
-      width:100%;
-    }
-  }
-
-  @keyframes cxmFade {
-    from { opacity:0; }
-    to { opacity:1; }
-  }
-
-  @keyframes cxmPop {
-    0%   { opacity:0; transform:scale(.8) translateY(10px); }
-    60%  { opacity:1; transform:scale(1.03) translateY(0); }
-    100% { transform:scale(1); }
-  }
-
-   /* ================= Modal "Correcto" por pregunta ================= */
-  .ok-overlay{
-    position:fixed; inset:0; z-index:9999;
-    display:grid; place-items:center;
-    background: radial-gradient(circle at center, rgba(34,197,94,.18), transparent 65%),
-                rgba(0,0,0,.72);
-    backdrop-filter: blur(6px);
-    padding:16px;
-    animation: okFade .2s ease;
-  }
-  .ok-card{
-    position:relative;
-    width:min(92vw, 380px);
-    border-radius:22px;
-    padding:22px 16px 16px;
-    text-align:center;
-    color:#fff;
-    background: linear-gradient(135deg, #072112, #0f3a20 70%, #0b2d13);
-    border:2px solid rgba(34,197,94,.35);
-    box-shadow:
-      0 25px 50px rgba(0,0,0,.45),
-      inset 0 1px 0 rgba(255,255,255,.08),
-      0 0 60px rgba(34,197,94,.25);
-    animation: okPop .28s cubic-bezier(.16,1,.3,1);
-    overflow:hidden;
-  }
-  .ok-confetti{
-    position:absolute; inset:0; overflow:hidden; pointer-events:none;
-  }
-  .ok-piece{
-    position:absolute; left:50%; bottom:18%;
-    border-radius:3px;
-    background: linear-gradient(135deg, #22c55e, #86efac);
-    box-shadow: 0 0 12px rgba(134,239,172,.6);
-    animation: okConfetti ease-out forwards;
-    opacity:.95;
-  }
-  .ok-icon{
-    display:flex; justify-content:center; margin-top:6px; margin-bottom:6px;
-    color:#22c55e; filter: drop-shadow(0 0 10px rgba(34,197,94,.7));
-  }
-  .ok-title{
-    margin:0;
-    font-size:1.25rem; font-weight:900;
-    background: linear-gradient(135deg, #22c55e, #86efac);
-    -webkit-background-clip: text; background-clip:text; -webkit-text-fill-color: transparent;
-  }
-  .ok-sub{
-    margin:4px 0 10px; color:#a3e3b9; font-size:.9rem; line-height:1.35;
-  }
-  .ok-autobar{
-    position:relative; height:8px; border-radius:9999px;
-    background: rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15);
-    overflow:hidden;
-  }
-  .ok-autobar span{
-    position:absolute; inset:0; width:100%;
-    background: linear-gradient(90deg,#22c55e,#16a34a);
-    animation: okShrink .9s linear forwards;
-  }
-
-  @keyframes okFade { from{opacity:0} to{opacity:1} }
-  @keyframes okPop {
-    0%{ opacity:0; transform: scale(.85) translateY(6px); }
-    60%{ opacity:1; transform: scale(1.03) translateY(0); }
-    100%{ transform: scale(1); }
-  }
-  @keyframes okConfetti {
-    0%{ transform: translate(0,0) rotate(0deg); opacity:0 }
-    10%{ opacity:1 }
-    100%{ transform: translate(var(--ok-x, 0), var(--ok-y, -120px)) rotate(280deg); opacity:0 }
-  }
-  @keyframes okShrink {
-    from{ width:100% } to{ width:0% }
-  }
-
-  /* ====== Buy Comodín Modal ====== */
-.buy-overlay{
-  position:fixed; inset:0; z-index:9998; display:grid; place-items:center;
-  padding:16px; background:rgba(0,0,0,.6); backdrop-filter:blur(6px);
-  animation: cxmFade .2s ease;
-}
-.buy-card{
-  width:min(92vw, 440px);
-  background:linear-gradient(135deg,#0b1430,#0f1f4a 70%,#0a1430);
-  color:#fff; border-radius:22px; border:1px solid rgba(59,130,246,.35);
-  box-shadow:0 30px 80px rgba(0,0,0,.45), 0 0 60px rgba(59,130,246,.25);
-  padding:22px 16px 18px; position:relative; text-align:center;
-  animation: cxmPop .28s cubic-bezier(.16,1,.3,1);
-}
-.buy-ribbon{
-  position:absolute; top:0; left:0; right:0;
-  display:flex; gap:6px; align-items:center; justify-content:center;
-  padding:6px 10px; border-radius:22px 22px 0 0;
-  background:linear-gradient(90deg,#1d4ed8,#3b82f6);
-  font-size:.7rem; font-weight:800; letter-spacing:.06em;
-  box-shadow:0 8px 20px rgba(59,130,246,.35);
-}
-.buy-coin{ font-weight:900; filter:drop-shadow(0 0 8px rgba(255,215,0,.8)); }
-.buy-iconWrap{ position:relative; margin-top:28px; margin-bottom:10px; display:flex; justify-content:center; }
-.buy-iconAura{
-  position:absolute; width:64px; height:64px; border-radius:9999px;
-  background:radial-gradient(circle at 30% 30%, rgba(59,130,246,.5), transparent 70%);
-  filter:blur(10px);
-}
-.buy-icon{
-  width:46px; height:46px; border-radius:14px;
-  display:flex; align-items:center; justify-content:center;
-  background:linear-gradient(135deg,#eff6ff,#dbeafe); color:#1d4ed8;
-  border:2px solid #93c5fd; box-shadow:0 10px 22px rgba(59,130,246,.35);
-  font-weight:800;
-}
-.buy-title{ margin:2px 0 0; font-size:1.1rem; font-weight:900; }
-.buy-sub{ margin:6px auto 12px; max-width:340px; color:#c7d2fe; font-size:.9rem; }
-.buy-grid{
-  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:8px 0 12px;
-}
-.buy-kpi{
-  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);
-  border-radius:12px; padding:10px;
-}
-.buy-kpi-strong{ background:rgba(16,185,129,.12); border-color:rgba(16,185,129,.3); }
-.buy-kpi-label{ font-size:.7rem; letter-spacing:.06em; text-transform:uppercase; opacity:.8; }
-.buy-kpi-value{ font-size:1.05rem; font-weight:900; }
-.buy-actions{ display:flex; justify-content:center; gap:10px; margin-top:6px; }
-.buy-banner{
-  margin-top:10px; font-size:.85rem; color:#fee2e2; background:rgba(239,68,68,.25);
-  border:1px solid rgba(239,68,68,.45); border-radius:12px; padding:8px 10px;
-}
-@media(max-width:480px){
-  .buy-grid{ grid-template-columns:1fr 1fr; }
-}
-
-/* ====== Toast correcto ====== */
-.rt-toast{
-  position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
-  z-index:9999; display:flex; align-items:center; gap:8px;
-  padding:10px 14px; border-radius:12px; font-size:.92rem; font-weight:700;
-  box-shadow:0 12px 30px rgba(0,0,0,.18); animation: toastIn .18s ease;
-}
-.rt-toast-correct{
-  background:linear-gradient(135deg,#16a34a,#22c55e);
-  color:#fff; border:1px solid rgba(255,255,255,.2);
-}
-.rt-toast-sub{ font-weight:600; opacity:.9; }
-.rt-toast-dot{ width:10px; height:10px; border-radius:999px; background:#fff; box-shadow:0 0 0 6px rgba(255,255,255,.18); }
-@keyframes toastIn { from{ transform:translateX(-50%) translateY(10px); opacity:0 } to{ transform:translateX(-50%) translateY(0); opacity:1 } }
-
-
-/* ====== Toast correcto ====== */
-.rt-toast{
-  position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
-  z-index:9999; display:flex; align-items:center; gap:8px;
-  padding:10px 14px; border-radius:12px; font-size:.92rem; font-weight:700;
-  box-shadow:0 12px 30px rgba(0,0,0,.18); animation: toastIn .18s ease;
-}
-.rt-toast-correct{
-  background:linear-gradient(135deg,#16a34a,#22c55e);
-  color:#fff; border:1px solid rgba(255,255,255,.2);
-}
-.rt-toast-sub{ font-weight:600; opacity:.9; }
-.rt-toast-dot{ width:10px; height:10px; border-radius:999px; background:#fff; box-shadow:0 0 0 6px rgba(255,255,255,.18); }
-@keyframes toastIn { from{ transform:translateX(-50%) translateY(10px); opacity:0 } to{ transform:translateX(-50%) translateY(0); opacity:1 } }
-
   `}</style>
 );

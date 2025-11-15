@@ -1076,21 +1076,44 @@ export const FuncionProvider = ({ children }) => {
   }, [refreshUTMCoins]);
 
 
-  const getComodinesState = useCallback(async (tareaId) => {
-    const data = await funcionService.getComodinesState(tareaId);
-    console.log(data)
-    return {
-      comodines_restantes: Number.isFinite(data?.comodines_restantes) ? data.comodines_restantes : 3,
-      sin_ganancias: !!data?.sin_ganancias || (Number(data?.comodines_restantes) <= 0),
-      bloqueado_global: !!data?.bloqueado_global
-    };
+  // En tu useFuncion (o donde definiste estos hooks)
+  const getComodinesState = useCallback(async (target) => {
+    try {
+      const data = await funcionService.getComodinesState(target);
+
+      const comodines = Number.isFinite(data?.comodines_restantes)
+        ? Number(data.comodines_restantes)
+        : 3;
+
+      const vidas = (data?.vidas_restantes == null)
+        ? null
+        : Number(data.vidas_restantes);
+
+      return {
+        componente_id: Number(data?.componente_id ?? 0) || null,
+        comodines_restantes: comodines,
+        vidas_restantes: vidas,
+        max: Number(data?.max ?? 3),
+        sin_ganancias: !!data?.sin_ganancias || comodines <= 0,
+        bloqueado_global: !!data?.bloqueado_global,
+        _raw: data,
+      };
+    } catch (e) {
+      console.error('getComodinesState failed:', e);
+      // Opcional: mostrar toast acorde al code 400/401/500
+      throw e;
+    }
   }, []);
 
-  const useComodin = useCallback(async (tareaId, opts) => {
-    const res = await funcionService.useComodin(tareaId, opts);
-    await refreshUTMCoins?.(); // si los comodines afectarán coins después
-    return res;
+
+  const useComodin = useCallback(async (tareaOrNull, opts = {}) => {
+    // opts puede traer { kind, componenteId, tareaId }
+    const res = await funcionService.useComodin(tareaOrNull, opts);
+    // Si más adelante los comodines implican compras/ventas de coins, refrescamos:
+    await refreshUTMCoins?.();
+    return res; // backend devuelve { componente_id, comodines_restantes, vidas_restantes, ... }
   }, [refreshUTMCoins]);
+
 
   // ===========================================================
   // ===============  ADMIN TIENDA (wrappers)  =================

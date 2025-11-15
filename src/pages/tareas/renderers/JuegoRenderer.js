@@ -1,37 +1,21 @@
 // src/pages/tareas/renderers/JuegoRenderer.js
-import React, {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useCallback,
-} from "react";
-import {
-  RotateCcw,
-  Clock,
-  Check,
-  X,
-  Image as ImageIcon,
-  Lightbulb,
-  SkipForward,
-  Coins,
-} from "lucide-react";
-import { useFuncion } from "../../../context/FuncionContext";
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { RotateCcw, Check, X, SkipForward, Coins } from "lucide-react";
 
-// Soporta CRA (REACT_APP_*) y Vite (VITE_*)
+/* =========================
+   Config base (CRA / Vite)
+   ========================= */
 const API_BASE =
   (typeof process !== "undefined" &&
     (process.env.REACT_APP_API_URL || process.env.VITE_API_URL)) || "";
 
-
-
-
-/* =====================================================================
-   ESTILOS UNIFICADOS (tema claro, mismos tokens que PreguntaRenderer)
-   ===================================================================== */
+/* =========================
+   Estilos unificados y layout fijo (light)
+   ========================= */
 const GAMI_STYLES = (
   <style>{`
   :root{
+    --gami-bg:#ffffff;
     --gami-bg-card:#ffffff;
     --gami-border:#e5e7eb;
     --gami-shadow:0 6px 24px rgba(0,0,0,.06);
@@ -40,101 +24,180 @@ const GAMI_STYLES = (
     --gami-dim:#64748b;
     --gami-primary:#4f46e5;
     --gami-primary-2:#7c3aed;
-    --gami-accent:#16a34a;
     --gami-warn:#0ea5e9;
     --gami-danger:#dc2626;
-    --gami-radius:14px;
+    --gami-radius:16px;
+    --gami-measure:70ch;
+    --gami-maxw:900px;
+
+    /* alturas y tamaños consistentes */
+    --cta-minh:44px;
+    --chip-minh:32px;
+    --gap:10px;
   }
 
   .gami-enter{ animation:gami-enter .25s ease both; }
   @keyframes gami-enter{ from{opacity:0; transform: translateY(6px)} to{opacity:1; transform:none} }
 
+  /* Card centrado y responsivo */
+  .gami-shell{ margin:0 auto; max-width:min(var(--gami-maxw), 96vw); }
+
+  /* Panel con layout fijo: header (auto) / body scroll (1fr) */
   .gami-panel{
-    position:relative; display:flex; flex-direction:column;
-    border:1px solid var(--gami-border); border-radius: var(--gami-radius);
+    position:relative;
+    display:grid;
+    grid-template-rows:auto 1fr;
+    border:1px solid var(--gami-border);
+    border-radius: var(--gami-radius);
     box-shadow: var(--gami-shadow);
-    background: radial-gradient(500px 200px at -10% -20%, rgba(15,95,184,0.07), transparent 70%), var(--gami-bg-card);
-    color:var(--gami-text); padding:16px; min-width:0; min-height:0;
-    overflow:visible; max-height:70vh;
+    background:
+      radial-gradient(500px 200px at -10% -20%, rgba(15,95,184,0.07), transparent 70%),
+      var(--gami-bg-card);
+    color:var(--gami-text);
+    min-height: clamp(520px, 72vh, 920px); /* tamaño fijo cómodo y grande */
+    overflow:hidden;
   }
 
-  .gami-body{ flex:1; min-height:0; overflow:auto; padding-right:4px; }
-
-  .game-headRow{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:12px; }
+  /* Head */
+  .game-head{
+    padding:14px 14px 10px;
+    border-bottom:1px solid var(--gami-border);
+    background:
+      radial-gradient(520px 220px at -20% -30%, rgba(79,70,229,.06), transparent 70%),
+      var(--gami-bg);
+  }
+  .game-headRow{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px; }
   .game-headLeft{ flex:1; min-width:0; }
-  .gami-qTitle{ margin:0; font-weight:700; font-size:1rem; line-height:1.3; color:var(--gami-text); word-break:break-word; }
-  .game-sub{ font-size:.8rem; line-height:1.3; font-weight:500; color:var(--gami-dim); margin-top:4px; }
-  .game-headRight{ display:flex; flex-direction:column; align-items:flex-end; gap:4px; font-size:.75rem; line-height:1.2; text-align:right; }
-  .game-chip{ display:inline-flex; align-items:center; gap:4px; border-radius:8px; background:#f8fafc; border:1px solid var(--gami-border); color:var(--gami-text); font-size:.7rem; font-weight:600; padding:4px 8px; line-height:1.2; box-shadow:0 1px 2px rgba(0,0,0,.04) inset; }
+  .gami-qTitle{ margin:0; font-weight:800; letter-spacing:.2px; font-size: clamp(1.02rem, 0.96rem + 0.6vw, 1.22rem); line-height:1.32; word-break:break-word; }
+  .game-sub{ font-size:.8rem; line-height:1.3; font-weight:700; color:var(--gami-dim); margin-top:6px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .game-headRight{ display:flex; flex-direction:column; align-items:flex-end; gap:6px; font-size:.75rem; line-height:1.2; text-align:right; }
 
-  .gami-header-row{ margin-bottom:12px; }
-  .gami-actions-row{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  .gami-chip{ display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:10px; font-size:.8rem; font-weight:600; border:1px solid var(--gami-border); background:#f8fafc; color:var(--gami-text); }
+  .gami-noCoinsBadge{ display:inline-flex; align-items:center; gap:6px; border-radius:9999px; background:#fff1f2; border:1px solid #fecaca; color:#dc2626; font-size:.72rem; font-weight:800; padding:6px 10px; line-height:1.2; min-height: var(--chip-minh); }
+
+  /* Body scroll, mantiene el footer visible con sticky */
+  .gami-body{ min-height:0; overflow:auto; padding:12px 14px 0; }
+  .gami-inner{
+    margin:0 auto; max-width:var(--gami-measure);
+    display:flex; flex-direction:column; gap:12px;
+  }
+  /* área de juego con altura mínima amplia */
+  .gami-contentMin{ min-height: clamp(360px, 48vh, 640px); display:flex; flex-direction:column; gap:12px; }
+
+  /* Acciones superiores (comodines / reintentar) */
+  .gami-actions{ display:flex; flex-wrap:wrap; gap:var(--gap); align-items:center; }
+  .gami-chip{
+    display:inline-flex; align-items:center; gap:8px;
+    padding:8px 12px; border-radius:12px; font-size:.86rem; font-weight:800;
+    border:1px solid var(--gami-border); background:#fff; color:var(--gami-text);
+    min-height:var(--chip-minh);
+  }
   .gami-chip.warn{ background:#fef3c7; color:#92400e; border-color:#fde68a; }
   .gami-chip.danger{ background:#fee2e2; color:#dc2626; border-color:#fecaca; }
 
   .gami-btn{
-    display:inline-flex; align-items:center; gap:6px; padding:8px 12px; font-size:.8rem; font-weight:600;
-    border-radius:10px; border:1px solid var(--gami-border); background:#fff; color:var(--gami-text);
-    cursor:pointer; line-height:1.2; box-shadow:0 1px 2px rgba(0,0,0,.04) inset; transition:transform .12s ease, box-shadow .15s ease, background .15s ease;
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    padding:10px 16px; font-size:.9rem; font-weight:900;
+    border-radius:12px; border:1px solid var(--gami-border);
+    background:#fff; color:#0f172a; cursor:pointer; line-height:1.2;
+    transition:transform .12s, box-shadow .15s, background .15s;
+    min-height: var(--cta-minh); min-width: 120px;
   }
   .gami-btn:hover{ transform: translateY(-1px); box-shadow: var(--gami-shadow-hover); background:#f8fafc; }
-  .gami-btn[disabled], .gami-btn.disabled{ opacity:.5; cursor:not-allowed; transform:none; box-shadow:0 1px 2px rgba(0,0,0,.04) inset; }
-  .gami-btn.solid-warn{ background:var(--gami-warn); color:#fff; border:1px solid var(--gami-warn); box-shadow:0 10px 24px rgba(14,165,233,.18); }
+  .gami-btn[disabled]{ opacity:.5; cursor:not-allowed; transform:none; }
+  .gami-btn.solid-warn{ background:var(--gami-warn); color:#fff; border-color:var(--gami-warn); box-shadow:0 10px 24px rgba(14,165,233,.18); }
+  .gami-btn.solid-danger{ background:var(--gami-danger); color:#fff; border-color:var(--gami-danger); box-shadow:0 10px 24px rgba(220,38,38,.18); }
 
-  .gami-alert{ display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px; padding:12px 14px; border-radius:12px; border:1px solid var(--gami-border); background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.04) inset; font-size:.85rem; line-height:1.4; margin-bottom:12px; }
+  /* Alertas */
+  .gami-alert{ display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px; padding:12px 14px; border-radius:12px; border:1px solid var(--gami-border); background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.04) inset; font-size:.9rem; line-height:1.45; }
   .gami-alert.success{ background:#ecfdf5; border-color:#bbf7d0; color:#065f46; }
   .gami-alert.error{ background:#fff1f2; border-color:#fecaca; color:#991b1b; }
-  .gami-alert.warn{ background:#fff7ed; border-color:#fed7aa; color:#9a3412; }
+  .gami-locked-block{ border:1px solid #fecaca; background:#fff1f2; border-radius:12px; padding:12px; color:#991b1b; font-size:.9rem; font-weight:600; line-height:1.45; display:flex; gap:10px; }
+  .gami-locked-global{ border:1px solid #fecaca; background:#fff1f2; border-radius:12px; padding:12px; color:#991b1b; font-size:.9rem; font-weight:600; line-height:1.45; }
+  .gami-locked-global-title{ font-weight:800; margin-bottom:4px; display:flex; align-items:center; gap:6px; color:#991b1b; }
+  .gami-locked-global-sub{ font-size:.85rem; color:#991b1b; }
 
-  /* Badge "Sin UTM Coins" */
-  .gami-noCoinsBadge{
-    display:inline-flex; align-items:center; gap:4px; border-radius:9999px;
-    background:#fff1f2; border:1px solid #fecaca; color:#dc2626; font-size:.7rem; font-weight:600;
-    padding:4px 8px; line-height:1.2; box-shadow:0 1px 2px rgba(0,0,0,.04) inset;
+  /* Footer sticky con acciones a la DERECHA */
+  .game-footer{
+    position: sticky;
+    bottom: -1px;
+    z-index: 3;
+    margin-top: 14px;
+    background: linear-gradient(180deg, rgba(255,255,255,.86), rgba(255,255,255,.98) 40%, rgba(255,255,255,1) 100%);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--gami-border);
+    padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
   }
+  .game-actions{ display:flex; flex-wrap:wrap; gap:var(--gap); justify-content:flex-end; }
+  .game-pad-bottom{ padding-bottom: 8px; }
 
-  /* Bloqueos */
-  .gami-locked-block{ border:1px solid #fecaca; background:#fff1f2; border-radius:12px; padding:12px; color:#991b1b; font-size:.85rem; font-weight:500; line-height:1.4; display:flex; gap:8px; }
-  .gami-locked-global{ border:1px solid #fecaca; background:#fff1f2; border-radius:12px; padding:12px; color:#991b1b; font-size:.85rem; font-weight:500; line-height:1.4; }
-  .gami-locked-global-title{ font-weight:700; margin-bottom:4px; display:flex; align-items:center; gap:6px; color:#991b1b; }
-  .gami-locked-global-sub{ font-size:.8rem; color:#991b1b; }
-
-  /* GRID SOPA (igual) */
+  /* Layout Sopa */
   .sopa-layout{ display:flex; flex-direction:column; gap:16px; }
-  .sopa-left{ width:100%; } .sopa-right{ width:100%; }
+  .sopa-left, .sopa-right{ width:100%; }
   @media(min-width:768px){ .sopa-layout{ flex-direction:row; align-items:flex-start; } .sopa-left{ flex:0 0 60%; } .sopa-right{ flex:1; } }
-
-  .sopa-pregItem{ border:1px solid #e5e7eb; border-radius:12px; background:#fff; padding:12px; font-size:.85rem; line-height:1.4; margin-bottom:12px; }
+  .sopa-pregItem{ border:1px solid #e5e7eb; border-radius:12px; background:#fff; padding:12px; font-size:.9rem; line-height:1.45; }
   .sopa-pregItem.ok{ background:#ecfdf5; border-color:#bbf7d0; }
-  .sopa-pregItem-title{ font-weight:600; color:#111827; margin-bottom:4px; }
-  .sopa-pregItem-ans{ font-size:.7rem; line-height:1.3; letter-spacing:1px; text-transform:uppercase; color:#9ca3af; }
+  .sopa-pregItem-title{ font-weight:800; color:#111827; margin-bottom:4px; }
+  .sopa-pregItem-ans{ font-size:.78rem; line-height:1.3; letter-spacing:1px; text-transform:uppercase; color:#9ca3af; font-weight:800; }
   .sopa-pregItem-ans.ok{ color:#166534; }
 
-  @media (max-width:480px){
-    .gami-panel{ max-height:none; border-radius:12px; padding:14px; }
-    .gami-body{ max-height:60vh; }
-  }
-  `}</style>
+  /* Modal base */
+  .gami-modalWrap{ position:fixed; inset:0; background:rgba(0,0,0,.42); display:flex; align-items:center; justify-content:center; z-index:1000; padding:16px; }
+  .gami-modal{ background:#fff; border-radius:16px; padding:22px; width:min(520px,100%); box-shadow:var(--gami-shadow); text-align:center; }
+`}</style>
 );
 
-/* ===== Efecto flip para el memorama ===== */
+/* Flip para memorama */
 const FLIP_STYLES = (
   <style>{`
     .memo-card { perspective: 900px; }
     .memo-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .35s ease; border-radius: 10px; }
     .memo-card.flipped .memo-inner { transform: rotateY(180deg); }
-    .memo-face { position: absolute; inset: 0; display:flex; align-items:center; justify-content:center; backface-visibility:hidden; border-radius:10px; padding:8px; text-align:center; font-size:.8rem; line-height:1.3; font-weight:600; color:#1f2937; }
-    .memo-front { background:#f8fafc; border:1px solid #e5e7eb; color:#6b7280; font-size:1.25rem; }
+    .memo-face { position: absolute; inset: 0; display:flex; align-items:center; justify-content:center; backface-visibility:hidden; border-radius:10px; padding:8px; text-align:center; font-size:.85rem; line-height:1.35; font-weight:700; color:#1f2937; }
+    .memo-front { background:#f8fafc; border:1px solid #e5e7eb; color:#6b7280; font-size:1.2rem; }
     .memo-back { background:#fff; border:1px solid #c7d2fe; box-shadow:0 4px 16px rgba(0,0,0,.06); transform: rotateY(180deg); word-break:break-word; }
-  `}</style>
+`}</style>
 );
 
-// Pequeño helper opcional por si te sirve en otras partes:
+/* =========================
+   Helpers lógicos / visuales
+   ========================= */
+function normalize(s = "") {
+  return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+
+const BTN_GHOST = {
+  padding: "10px 16px",
+  borderRadius: 12,
+  border: "1px solid var(--gami-border)",
+  background: "#fff",
+  fontSize: ".9rem",
+  fontWeight: 900,
+  cursor: "pointer",
+  color: "var(--gami-text)",
+  minHeight: "var(--cta-minh)"
+};
+
+/* Modal base */
+const BaseModal = ({ open, children }) => !open ? null : (
+  <div className="gami-modalWrap"><div className="gami-modal">{children}</div></div>
+);
+
+/* =========================
+   Subcomponentes auxiliares
+   ========================= */
+function Info({ ok }) {
+  if (ok == null) return null;
+  const good = ok === true;
+  return (
+    <div className={`gami-alert ${good ? "success" : "error"}`} style={{ marginTop: 12 }}>
+      {good ? <Check size={18} /> : <X size={18} />}
+      <div style={{ fontWeight: 800 }}>{good ? "¡Completado!" : "No superado"}</div>
+    </div>
+  );
+}
 const resolveUploadUrl = (raw = "") => {
   let url = String(raw || "").trim();
   if (!url) return "";
-  // normaliza "uploads/..." -> "/uploads/..."
   if (/^uploads\//i.test(url)) url = `/${url}`;
   if (url.startsWith("/uploads")) {
     return API_BASE ? `${API_BASE}${url}` : `${window.location.origin}${url}`;
@@ -142,530 +205,230 @@ const resolveUploadUrl = (raw = "") => {
   return url;
 };
 
-
-/* ============================================================
-   Helpers visuales
-   ============================================================ */
-const BTN_GHOST = {
-  padding: "10px 16px",
-  borderRadius: 10,
-  border: "1px solid var(--gami-border)",
-  background: "#fff",
-  fontSize: ".85rem",
-  lineHeight: 1.2,
-  fontWeight: 600,
-  cursor: "pointer",
-  color: "var(--gami-text)",
-  boxShadow: "0 1px 2px rgba(0,0,0,.04) inset",
-};
-const BTN_PRIMARY = {
-  padding: "10px 16px",
-  borderRadius: 10,
-  border: 0,
-  fontSize: ".85rem",
-  lineHeight: 1.2,
-  fontWeight: 600,
-  cursor: "pointer",
-  background: "linear-gradient(90deg,var(--gami-primary),var(--gami-primary-2))",
-  color: "#fff",
-  boxShadow: "0 10px 24px rgba(99,102,241,.18)",
-};
-const BTN_DANGER = {
-  padding: "10px 16px",
-  borderRadius: 10,
-  border: 0,
-  fontSize: ".85rem",
-  lineHeight: 1.2,
-  fontWeight: 600,
-  cursor: "pointer",
-  background: "var(--gami-danger)",
-  color: "#fff",
-  boxShadow: "0 10px 24px rgba(220,38,38,.18)",
-};
-
-/* ============================================================
-   Utilidades lógicas
-   ============================================================ */
-function normalize(s = "") {
-  return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-}
-function useCountdown(seconds, active) {
-  const [left, setLeft] = useState(seconds || 0);
-  useEffect(() => { setLeft(seconds || 0); }, [seconds, active]);
-  useEffect(() => {
-    if (!active || !left) return;
-    const id = setInterval(() => { setLeft((prev) => (prev > 0 ? prev - 1 : 0)); }, 1000);
-    return () => clearInterval(id);
-  }, [active, left]);
-  return left;
-}
-
-/* ============================================================
-   Modales (copiados/armonizados con PreguntaRenderer)
-   ============================================================ */
-function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
-  if (!open) return null;
+function GameFooter({ onSkip, tip }) {
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
-      <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(480px,100%)", boxShadow: "0 20px 50px rgba(0,0,0,0.3)", textAlign: "center", maxWidth: "480px" }}>
-        <div style={{ fontSize: 44, marginBottom: 16 }}>⚠️</div>
-        <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 8, color: "#dc2626", textAlign: "center" }}>
-          ¿Saltar juego bloqueado?
-        </div>
-        <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 20 }}>
-          Si saltas este juego mientras está bloqueado, <b>todas las preguntas de la tarea quedarán bloqueadas</b> hasta que uses un comodín.
-        </p>
-        <div style={{ background: "#dbeafe", padding: "12px", borderRadius: 8, marginBottom: 20, border: "1px solid #3b82f6", fontSize: 13, lineHeight: 1.5, color: "#1e40af", fontWeight: 500, textAlign: "left" }}>
-          💡 <b>Recomendación:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear sin afectar las demás actividades.
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
-          <button onClick={onClose} style={{ ...BTN_GHOST, padding: "10px 20px" }}>Cancelar</button>
-          <button onClick={onConfirm} style={{ padding: "10px 20px", borderRadius: 10, background: "#dc2626", color: "#fff", fontWeight: 600, border: "0", cursor: "pointer", fontSize: 14, lineHeight: 1.2 }}>Saltar y bloquear todo</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-function NoComodinesModal({ open, onClose }) {
-  if (!open) return null;
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
-      <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(420px,100%)", boxShadow: "0 12px 36px rgba(0,0,0,0.2)", textAlign: "center", maxWidth: "420px" }}>
-        <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 12, color: "#dc2626", textAlign: "center" }}>⚠️ Comodines agotados</div>
-        <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 16 }}>
-          Has consumido tus 3 comodines para esta tarea. <b>Pista</b> y <b>Reintentar</b> quedan bloqueados.
-        </p>
-        <div style={{ background: "#fef3c7", padding: "12px", borderRadius: 8, marginBottom: 16, border: "1px solid #f59e0b", color: "#92400e", fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}>
-          <Coins size={18} />
-          <span>Sin posibilidad de ganar UTM Coins</span>
-        </div>
-        <button onClick={onClose} style={{ ...BTN_GHOST, background: "#111827", color: "#fff", border: "1px solid #111827", fontWeight: 600 }}>Continuar</button>
-      </div>
-    </div>
-  );
-}
-function SinGananciasModal({ open, onClose }) {
-  if (!open) return null;
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
-      <div style={{ background: "white", borderRadius: 16, padding: 24, width: "min(480px,100%)", boxShadow: "0 20px 50px rgba(0,0,0,0.3)", textAlign: "center", maxWidth: "480px" }}>
-        <div style={{ fontSize: 48, marginBottom: 16 }}>🪙</div>
-        <div style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 8, color: "#dc2626", textAlign: "center" }}>Sin UTM Coins para esta tarea</div>
-        <p style={{ fontSize: ".9rem", lineHeight: 1.5, color: "#4b5563", textAlign: "center", marginBottom: 20 }}>
-          Has agotado tus 3 comodines. Puedes continuar, pero <b>no ganarás UTM Coins</b> por las respuestas correctas.
-        </p>
-        <div style={{ background: "#fef3c7", padding: "16px", borderRadius: 12, marginBottom: 24, border: "1px solid #f59e0b", color: "#92400e", fontSize: 14, textAlign: "left", lineHeight: 1.5 }}>
-          💡 <b>Consejo:</b> En tu próxima tarea tendrás 3 comodines nuevos.
-        </div>
-        <button onClick={onClose} style={{ padding: "12px 24px", borderRadius: 12, background: "#dc2626", color: "#fff", cursor: "pointer", fontSize: 16, fontWeight: 600, border: "0", lineHeight: 1.2 }}>
-          Entendido, continuar
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/* ============================================================
-   Subcomponente: barra de info / resultado final
-   ============================================================ */
-function Info({ ok, children }) {
-  if (ok == null) return null;
-  const good = ok === true;
-  return (
-    <div className={`gami-alert ${good ? "success" : "error"}`} style={{ marginTop: 12 }}>
-      {good ? <Check size={18} /> : <X size={18} />}
-      <div style={{ fontWeight: 600 }}>{good ? "¡Completado!" : "No superado"}</div>
-      {children}
-    </div>
-  );
-}
-
-/* ============================================================
-   Controles superiores del juego
-   ============================================================ */
-function ControlesJuego({ comodines, onPista, onReintentar, onSaltar, busy }) {
-  const sinComodines = comodines <= 0 || !!busy;
-  return (
-    <div className="gami-header-row">
-      <div className="gami-actions-row">
-        <span className={"gami-chip " + (sinComodines ? "danger" : comodines === 1 ? "warn" : "")}>
-          Comodines: <b>{comodines}</b>
-        </span>
+    <div className="game-footer">
+      <div className="game-actions">
         <button
-          onClick={onPista}
-          className={`gami-btn ${sinComodines ? "disabled" : ""}`}
-          disabled={sinComodines}
-          title={sinComodines ? "No hay comodines disponibles" : "Mostrar pista"}
+          type="button"
+          className="gami-btn"
+          onClick={onSkip}
+          title="Saltar este juego"
         >
-          <Lightbulb size={16} /> Pista
-        </button>
-        <button
-          onClick={onReintentar}
-          className={`gami-btn ${sinComodines ? "disabled" : ""}`}
-          disabled={sinComodines}
-          title={sinComodines ? "No hay comodines disponibles" : "Reiniciar el juego"}
-        >
-          <RotateCcw size={16} /> Reiniciar
-        </button>
-        <button onClick={onSaltar} className="gami-btn solid-warn" title="Saltar este juego">
           <SkipForward size={16} /> Saltar
         </button>
       </div>
+      {tip ? (
+        <div style={{ marginTop: 6, fontSize: '.82rem', color: '#6b7280' }}>{tip}</div>
+      ) : null}
     </div>
   );
 }
 
-/* ============================================================
-   Panel contenedor
-   ============================================================ */
+/* =========================
+   Panel contenedor fijo
+   ========================= */
 function Panel({ title, subtitle, right, sinGanancias, children }) {
   return (
     <>
       {GAMI_STYLES}
-      <div className="gami-panel gami-enter" style={{ "--panel-h": "68vh" }}>
-        <div className="game-headRow">
-          <div className="game-headLeft">
-            <h3 className="gami-qTitle">{title}</h3>
-            <div className="game-sub">
-              {subtitle}{" "}
-              {sinGanancias && (
-                <span className="gami-noCoinsBadge" style={{ marginLeft: 8 }}>
-                  <Coins size={14} />
-                  <span>Sin UTM Coins</span>
-                </span>
-              )}
+      <div className="gami-shell">
+        <div className="gami-panel gami-enter">
+          {/* header */}
+          <div className="game-head">
+            <div className="game-headRow">
+              <div className="game-headLeft">
+                <h3 className="gami-qTitle">{title}</h3>
+                <div className="game-sub">
+                  <span>{subtitle}</span>
+                  {sinGanancias && (
+                    <span className="gami-noCoinsBadge">
+                      <Coins size={14} />
+                      <span>Sin UTM Coins</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+              {right ? <div className="game-headRight">{right}</div> : null}
             </div>
           </div>
-          <div className="game-headRight">{right}</div>
+          {/* body scroll + sticky footer adentro */}
+          <div className="gami-body">
+            <div className="gami-inner">
+              <div className="gami-contentMin">
+                {children}
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="gami-body">{children}</div>
       </div>
     </>
   );
 }
 
-/* ============================================================
-   RENDERER PRINCIPAL (con comodines de backend)
-   ============================================================ */
-export default function JuegoRenderer({ game, onResult, onSkip }) {
-  const { getComodinesState, useComodin: callComodin, utmCoins } = useFuncion();
-
+/* =========================
+   Renderer principal (refactor)
+   ========================= */
+export default function JuegoRenderer({ game, onResult, controls }) {
   const tipo = String(game?.tipo_juego || "memorama").toLowerCase().trim();
   const instrucciones = game?.instrucciones || game?.descripcion;
-  const tiempoLimite = game?.tiempo_limite_segundos ?? null;
-  const puntos = game?.puntuacion_maxima ?? 100;
   const title = game?.nombre || (tipo.charAt(0).toUpperCase() + tipo.slice(1).replace("_", " "));
-  const hintText = game?.pista || game?.configuracion?.pista || "";
 
-  // Tarea/estructura id para asociar comodines a la tarea
-  const tareaIdNum = useMemo(() => {
-    const n = Number(
-      game?.parent_id ??
-      game?.tarea_id ??
-      game?.estructura_id ??
-      game?.grupo_id ??
-      game?.curso_id
-    );
-    return Number.isFinite(n) ? n : null;
-  }, [game?.parent_id, game?.tarea_id, game?.estructura_id, game?.grupo_id, game?.curso_id]);
-
-  // Header derecha (puntos/tiempo)
-  const headerRight = (
-    <div className="game-headRight">
-      <div className="game-chip">{puntos} pt</div>
-      {tiempoLimite ? (
-        <div className="game-chip">
-          <Clock size={14} />
-          <span>Límite: {tiempoLimite}s</span>
-        </div>
-      ) : null}
-    </div>
-  );
-
-  // Estado comodines (backend)
-  const COMODINES_MAX = 3;
-  const [comodines, setComodines] = useState(COMODINES_MAX);
-  const [sinGanancias, setSinGanancias] = useState(false);
-  const [bloqueadoGlobal, setBloqueadoGlobal] = useState(false);
+  // Estado local propio del juego (bloqueo por fallo del propio juego)
   const [locked, setLocked] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  // Modales
-  const [showNoComodines, setShowNoComodines] = useState(false);
-  const [showSinGananciasModal, setShowSinGananciasModal] = useState(false);
-  const [showSaltarBloqueadoModal, setShowSaltarBloqueadoModal] = useState(false);
-
-  // Pista visual
-  const [mostrarPista, setMostrarPista] = useState(false);
-
-  // Forzar remount del juego al reintentar
   const [resetKey, setResetKey] = useState("init");
+  const [lastOk, setLastOk] = useState(null); // null | true | false
+  const [showFailModal, setShowFailModal] = useState(false);
 
-  // Cargar estado inicial
-  useEffect(() => {
-    const ctrl = new AbortController();
-    async function load() {
-      if (tareaIdNum == null) {
-        setComodines(COMODINES_MAX);
-        setSinGanancias(false);
-        setBloqueadoGlobal(false);
-        return;
-      }
-      try {
-        const data = await getComodinesState(String(tareaIdNum), { signal: ctrl.signal });
-        setComodines(Number.isFinite(data?.comodines_restantes) ? data.comodines_restantes : COMODINES_MAX);
-        setSinGanancias(!!data?.sin_ganancias);
-        setBloqueadoGlobal(!!data?.bloqueado_global);
-      } catch (e) {
-        if (e?.name !== "AbortError") {
-          console.error("Error cargando estado de comodines:", e);
-        }
-        setComodines(COMODINES_MAX);
-        setSinGanancias(false);
-        setBloqueadoGlobal(false);
-      }
-    }
-    load();
-    return () => ctrl.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tareaIdNum, getComodinesState, utmCoins]);
-
+  // Estado/acciones unificadas desde el padre
+  const { estado, retry, skip } = controls;
+  const { comodines, sinGanancias, bloqueadoGlobal } = estado;
   const sinComodines = comodines <= 0;
 
-  // Consumir comodín en backend
-  const consumirComodinServidor = async (kind) => {
-    if (!tareaIdNum || !callComodin) {
-      setComodines((prev) => Math.max(0, prev - 1));
-      return;
-    }
-    try {
-      setBusy(true);
-      const data = await callComodin(String(tareaIdNum), { kind });
-      if (Number.isFinite(data?.comodines_restantes)) {
-        setComodines(data.comodines_restantes);
-      } else {
-        setComodines((prev) => Math.max(0, prev - 1));
-      }
-      const nextSin =
-        Boolean(data?.sin_ganancias) ||
-        (Number.isFinite(data?.comodines_restantes) && data.comodines_restantes <= 0);
-      setSinGanancias(nextSin);
-      if (nextSin) setShowSinGananciasModal(true);
-
-      // desbloqueos
-      setLocked(false);
-      setBloqueadoGlobal(Boolean(data?.bloqueado_global) && !nextSin ? data.bloqueado_global : false);
-    } catch (e) {
-      console.error("Fallo al consumir comodín:", e);
-      setComodines((prev) => Math.max(0, prev - 1));
-      setLocked(false);
-      setBloqueadoGlobal(false);
-    } finally {
-      setBusy(false);
-    }
+  // Mapeo de renders de juego
+  const GameMap = {
+    memorama: (p) => <Memorama {...p} />,
+    ahorcado: (p) => <Ahorcado {...p} />,
+    rompecabezas: (p) => <Rompecabezas {...p} />,
+    crucigrama: (p) => <CrucigramaGrid {...p} />,
+    sopa_letras: (p) => <SopaLetrasGrid {...p} />,
   };
+  const GameComponent = GameMap[tipo];
 
-  // Acciones controles
-  async function pedirPista() {
-    if (sinComodines || busy) {
-      setShowNoComodines(true);
-      return;
-    }
-    await consumirComodinServidor("pista");
-    setMostrarPista(true);
-    setLocked(false);
-    setBloqueadoGlobal(false);
-  }
-
-  async function reintentar() {
-    if (sinComodines || busy) {
-      setShowNoComodines(true);
-      return;
-    }
-    await consumirComodinServidor("reintentar");
-    setMostrarPista(false);
-    setLocked(false);
-    setBloqueadoGlobal(false);
-    setResetKey(String(Date.now())); // remount del juego
-  }
-
-  function handleSaltar() {
-    if ((locked || bloqueadoGlobal) && !sinComodines) {
-      setShowSaltarBloqueadoModal(true);
-      return;
-    }
-    onSkip?.();
-  }
-  function confirmarSaltar() {
-    setShowSaltarBloqueadoModal(false);
-    setBloqueadoGlobal(true);
-    onSkip?.();
-  }
-
-  // Interceptar resultado de subcomponentes para aplicar bloqueo en fallo
+  // Cuando el juego reporta resultado
   function handleChildResult(ok) {
-    if (!ok && !sinComodines) {
-      setLocked(true);
+    setLastOk(ok);
+    if (!ok) {
+      if (!sinComodines) setLocked(true);
+      setShowFailModal(true); // ← abrir modal de fallo
     }
-    // Propagar resultado hacia arriba tal cual
     onResult?.(ok);
   }
 
-  // Header del panel recibe sinGanancias para mostrar badge
-  const panelProps = { title, subtitle: `Juego: ${tipo === "sopa_letras" ? "Sopa de Letras" : tipo.charAt(0).toUpperCase() + tipo.slice(1).replace("_", " ")}`, right: headerRight, sinGanancias };
+  const showReintentar = locked || lastOk === false || bloqueadoGlobal;
+  const subtitle = `Juego: ${tipo === "sopa_letras" ? "Sopa de Letras" : tipo.charAt(0).toUpperCase() + tipo.slice(1).replace("_", " ")}`;
 
-  /* ---------- Enrutamiento por tipo de juego (pasando locked y onResult interceptado) ---------- */
-  if (tipo === "memorama") {
-    return (
-      <Panel {...panelProps}>
-        <ControlesJuego comodines={comodines} onPista={pedirPista} onReintentar={reintentar} onSaltar={handleSaltar} busy={busy} />
-
-        {locked && !bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-block"><X size={16} /><div><b>Fallo en el intento.</b> Usa <b>Pista</b> o <b>Reiniciar</b> para continuar.</div></div>
-        )}
-        {bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-global">
-            <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
-            <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
-          </div>
-        )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
-        )}
-
-        <Memorama key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
-        <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
-        <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
-      </Panel>
-    );
-  }
-
-  if (tipo === "ahorcado") {
-    return (
-      <Panel {...panelProps}>
-        <ControlesJuego comodines={comodines} onPista={pedirPista} onReintentar={reintentar} onSaltar={handleSaltar} busy={busy} />
-
-        {locked && !bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-block"><X size={16} /><div><b>Fallo en el intento.</b> Usa <b>Pista</b> o <b>Reiniciar</b> para continuar.</div></div>
-        )}
-        {bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-global">
-            <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
-            <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
-          </div>
-        )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
-        )}
-
-        <Ahorcado key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
-        <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
-        <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
-      </Panel>
-    );
-  }
-
-  if (tipo === "rompecabezas") {
-    return (
-      <Panel {...panelProps}>
-        <ControlesJuego comodines={comodines} onPista={pedirPista} onReintentar={reintentar} onSaltar={handleSaltar} busy={busy} />
-
-        {locked && !bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-block"><X size={16} /><div><b>Movimiento incorrecto.</b> Usa <b>Pista</b> o <b>Reiniciar</b> para continuar.</div></div>
-        )}
-        {bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-global">
-            <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
-            <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
-          </div>
-        )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
-        )}
-
-        <Rompecabezas key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
-        <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
-        <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
-      </Panel>
-    );
-  }
-
-  if (tipo === "crucigrama") {
-    return (
-      <Panel {...panelProps}>
-        <ControlesJuego comodines={comodines} onPista={pedirPista} onReintentar={reintentar} onSaltar={handleSaltar} busy={busy} />
-
-        {locked && !bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-block"><X size={16} /><div><b>Respuesta incorrecta.</b> Usa <b>Pista</b> o <b>Reiniciar</b> para continuar.</div></div>
-        )}
-        {bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-global">
-            <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
-            <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
-          </div>
-        )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
-        )}
-
-        <CrucigramaGrid key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
-        <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
-        <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
-      </Panel>
-    );
-  }
-
-  if (tipo === "sopa_letras") {
-    return (
-      <Panel {...panelProps}>
-        <ControlesJuego comodines={comodines} onPista={pedirPista} onReintentar={reintentar} onSaltar={handleSaltar} busy={busy} />
-
-        {locked && !bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-block"><X size={16} /><div><b>Selección incorrecta.</b> Usa <b>Pista</b> o <b>Reiniciar</b> para continuar.</div></div>
-        )}
-        {bloqueadoGlobal && !sinComodines && (
-          <div className="gami-locked-global">
-            <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
-            <div className="gami-locked-global-sub">Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.</div>
-          </div>
-        )}
-        {mostrarPista && hintText && (
-          <div className="gami-alert success"><Lightbulb size={16} /><div><b>Pista:</b> {hintText}</div></div>
-        )}
-
-        <SopaLetrasGrid key={resetKey} configuracion={game?.configuracion} tiempoGlobal={tiempoLimite} instrucciones={instrucciones} onResult={handleChildResult} locked={locked} />
-        <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
-        <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
-        <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
-      </Panel>
-    );
-  }
-
-  // Fallback
   return (
-    <Panel {...panelProps}>
-      <p style={{ color: "#6b7280", fontSize: ".9rem", lineHeight: 1.4 }}>Tipo de juego no soportado aún.</p>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-        <button onClick={() => handleChildResult(true)} style={BTN_PRIMARY}>Marcar Correcto</button>
-        <button onClick={() => handleChildResult(false)} style={BTN_DANGER}>Marcar Incorrecto</button>
-      </div>
-      <SaltarBloqueadoModal open={showSaltarBloqueadoModal} onClose={() => setShowSaltarBloqueadoModal(false)} onConfirm={confirmarSaltar} />
-      <NoComodinesModal open={showNoComodines} onClose={() => setShowNoComodines(false)} />
-      <SinGananciasModal open={showSinGananciasModal} onClose={() => setShowSinGananciasModal(false)} />
-    </Panel>
+    <>
+      <Panel title={title} subtitle={subtitle} sinGanancias={sinGanancias}>
+        {/* Acciones superiores (comunes) */}
+        <div className="gami-actions">
+          <span className={"gami-chip " + (sinComodines ? "danger" : comodines === 1 ? "warn" : "")}>
+            Comodines: <b style={{ marginLeft: 6 }}>{comodines}</b>
+          </span>
+
+          {showReintentar && (
+            <button
+              className="gami-btn"
+              onClick={async () => {
+                const r = await retry(); // consume comodín en servidor
+                if (r?.ok) {
+                  setLocked(false);
+                  setLastOk(null);
+                  setShowFailModal(false);
+                  setResetKey(String(Date.now())); // reset visual del juego
+                }
+              }}
+              disabled={sinComodines}
+              title={sinComodines ? "Sin comodines disponibles" : "Reintentar"}
+            >
+              <RotateCcw size={16} /> Reintentar
+            </button>
+          )}
+        </div>
+
+        {/* Bloqueos / avisos */}
+        {locked && !bloqueadoGlobal && !sinComodines && (
+          <div className="gami-locked-block">
+            <X size={16} />
+            <div>
+              <b>Intento fallido.</b> Usa <b>Reintentar</b> para continuar.
+            </div>
+          </div>
+        )}
+        {bloqueadoGlobal && !sinComodines && (
+          <div className="gami-locked-global">
+            <div className="gami-locked-global-title">🔒 <span>Todas las preguntas están bloqueadas</span></div>
+            <div className="gami-locked-global-sub">Usa <b>Reintentar</b> para desbloquear toda la tarea.</div>
+          </div>
+        )}
+
+        {/* Contenido del juego */}
+        {instrucciones ? <p style={{ color: "#374151", fontSize: ".95rem", lineHeight: 1.5 }}>{instrucciones}</p> : null}
+
+        {GameComponent ? (
+          <GameComponent
+            key={resetKey}
+            configuracion={game?.configuracion}
+            instrucciones={instrucciones}
+            onResult={handleChildResult}
+            locked={locked}
+          />
+        ) : (
+          <p style={{ color: "#6b7280", fontSize: ".95rem" }}>Tipo de juego no soportado aún.</p>
+        )}
+
+        {/* Footer sticky con Saltar (a la derecha) */}
+        <GameFooter onSkip={() => skip({ locked: locked || bloqueadoGlobal })} />
+        <div className="game-pad-bottom" />
+      </Panel>
+
+      {/* ===================== MODAL DE FALLO ===================== */}
+      <BaseModal open={showFailModal}>
+        <div style={{ fontSize: 44, marginBottom: 8, lineHeight: 1 }}>❌</div>
+        <div style={{ fontSize: "1.05rem", fontWeight: 900, marginBottom: 6, color: "#b91c1c" }}>
+          Intento no superado
+        </div>
+        <p style={{ marginBottom: 14, color: "#374151" }}>
+          Puedes <b>Reintentar</b> este juego usando un comodín o <b>Saltar</b> para continuar con la siguiente actividad.
+        </p>
+
+        <div style={{ background: "#fef3c7", padding: 12, borderRadius: 10, border: "1px solid #f59e0b", color: "#92400e", fontSize: 14, textAlign: "left", marginBottom: 16 }}>
+          💡 <b>Tip:</b> Si no tienes comodines, aún puedes <b>Saltar</b>. Recibirás nuevos comodines en la siguiente tarea.
+        </div>
+
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
+          <button
+            className="gami-btn"
+            onClick={() => setShowFailModal(false)}
+          >
+            Cerrar
+          </button>
+          <button
+            className="gami-btn"
+            onClick={() => { setShowFailModal(false); skip({ locked: locked || bloqueadoGlobal }); }}
+            title="Saltar este juego"
+          >
+            <SkipForward size={16} /> Saltar
+          </button>
+          <button
+            className="gami-btn solid-warn"
+            disabled={sinComodines}
+            title={sinComodines ? "Sin comodines disponibles" : "Reintentar ahora"}
+            onClick={async () => {
+              const r = await retry();
+              if (r?.ok) {
+                setLocked(false);
+                setLastOk(null);
+                setShowFailModal(false);
+                setResetKey(String(Date.now()));
+              }
+            }}
+          >
+            <RotateCcw size={16} /> Reintentar
+          </button>
+        </div>
+      </BaseModal>
+    </>
   );
 }
 
 /* ============================================================
    MEMORAMA
    ============================================================ */
-function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
+function Memorama({ configuracion, instrucciones, onResult, locked }) {
   const pares = configuracion?.pares || [];
   const intentosMax = configuracion?.intentos_maximos ?? 20;
-  const mostrarTiempo = configuracion?.mostrar_tiempo !== false;
 
   const makeDeck = useCallback((pairs) => {
     const cards = [];
@@ -674,25 +437,24 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked
       cards.push({ id: `${pid}-q`, pairId: pid, text: p.pregunta, kind: "Q" });
       cards.push({ id: `${pid}-r`, pairId: pid, text: p.respuesta, kind: "R" });
     });
-    for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[cards[i], cards[j]] = [cards[j], cards[i]]; }
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cards[i], cards[j]] = [cards[j], cards[i]];
+    }
     return cards;
   }, []);
 
-  const [deck, setDeck] = useState(() => makeDeck(pares));
+  const [deck] = useState(() => makeDeck(pares));
   const [flipped, setFlipped] = useState([]);
   const [matched, setMatched] = useState(new Set());
   const [tries, setTries] = useState(0);
   const [finished, setFinished] = useState(null);
 
-  const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
-
-  useEffect(() => { if (tiempoGlobal && timeLeft === 0 && finished == null) { setFinished(false); onResult(false); } }, [tiempoGlobal, timeLeft, finished, onResult]);
   const allSolved = matched.size === (pares?.length || 0);
   useEffect(() => { if (allSolved && finished == null) { setFinished(true); onResult(true); } }, [allSolved, finished, onResult]);
 
   const clickCard = (idx) => {
-    if (locked) return;
-    if (finished != null) return;
+    if (locked || finished != null) return;
     if (flipped.includes(idx)) return;
     if (matched.has(deck[idx].pairId)) return;
 
@@ -713,17 +475,13 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked
 
   useEffect(() => { if (tries > intentosMax && finished == null) { setFinished(false); onResult(false); } }, [tries, intentosMax, finished, onResult]);
 
-  const restart = () => { setDeck(makeDeck(pares)); setFlipped([]); setMatched(new Set()); setTries(0); setFinished(null); };
-
   return (
     <>
       {FLIP_STYLES}
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".9rem", color: "#374151", fontWeight: 700 }}>
         <span>Pares: {matched.size}/{pares.length}</span>
         <span>Intentos: {tries}/{intentosMax}</span>
-        {mostrarTiempo && tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(120px,45%), 1fr))", gap: 10 }}>
@@ -736,10 +494,10 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked
               disabled={finished != null}
               className={`memo-card ${isFlipped ? "flipped" : ""}`}
               style={{
-                height: 100, borderRadius: 10, border: "1px solid #e5e7eb",
+                height: 100, borderRadius: 12, border: "1px solid #e5e7eb",
                 cursor: finished != null || locked ? "not-allowed" : "pointer",
                 boxShadow: isFlipped ? "0 0 0 2px rgba(79,70,229,.25) inset" : "0 4px 16px rgba(0,0,0,.06)",
-                padding: 0, background: "transparent", opacity: locked ? .5 : 1
+                padding: 0, background: "transparent", opacity: locked ? .55 : 1
               }}
               title={isFlipped ? c.text : "Carta"}
             >
@@ -752,11 +510,8 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked
         })}
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
         <button type="button" onClick={() => { setFinished(false); onResult(false); }} style={BTN_GHOST}>Rendirse</button>
-        <button type="button" onClick={restart} style={{ ...BTN_PRIMARY, display: "inline-flex", alignItems: "center", gap: 6 }} disabled={locked}>
-          <RotateCcw size={16} /> Reiniciar
-        </button>
       </div>
 
       <Info ok={finished} />
@@ -764,25 +519,19 @@ function Memorama({ configuracion, tiempoGlobal, instrucciones, onResult, locked
   );
 }
 
-
-
 /* ============================================================
    AHORCADO
    ============================================================ */
-function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
+function Ahorcado({ configuracion, instrucciones, onResult, locked }) {
   const items = configuracion?.palabras_con_pistas || [];
   const intentosMax = configuracion?.intentos_maximos ?? 6;
 
-  const [index, setIndex] = useState(() => (items.length ? Math.floor(Math.random() * items.length) : 0));
+  const [index] = useState(() => (items.length ? Math.floor(Math.random() * items.length) : 0));
   const current = items[index] || { palabra: "", pista: "" };
 
   const [guessed, setGuessed] = useState(new Set());
   const [fails, setFails] = useState(0);
   const [finished, setFinished] = useState(null);
-
-  const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
-
-  useEffect(() => { if (tiempoGlobal && timeLeft === 0 && finished == null) { setFinished(false); onResult(false); } }, [tiempoGlobal, timeLeft, finished, onResult]);
 
   const letters = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ".split("");
   const secret = normalize(current.palabra || "").replace(/[^a-zñ]/g, "");
@@ -798,33 +547,22 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
   useEffect(() => { if (won && finished == null) { setFinished(true); onResult(true); } else if (lost && finished == null) { setFinished(false); onResult(false); } }, [won, lost, finished, onResult]);
 
   const pick = (l) => {
-    if (locked) return;
-    if (finished != null) return;
+    if (locked || finished != null) return;
     const n = normalize(l);
     if (guessed.has(n)) return;
     setGuessed((prev) => new Set(prev).add(n));
     if (!secret.includes(n)) setFails((f) => f + 1);
   };
 
-  const restart = () => { setGuessed(new Set()); setFails(0); setFinished(null); };
-  const changeWord = () => { const next = items.length ? Math.floor(Math.random() * items.length) : 0; setIndex(next); setGuessed(new Set()); setFails(0); setFinished(null); };
-
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".95rem", lineHeight: 1.5, marginBottom: 12 }}>{instrucciones}</p> : null}
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 12, fontSize: ".9rem", color: "#374151", fontWeight: 700 }}>
         <span>Errores: {fails}/{intentosMax}</span>
-        {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
 
-      {current.pista ? (
-        <div style={{ fontStyle: "italic", color: "#6b7280", fontSize: ".8rem", lineHeight: 1.4, marginBottom: 12 }}>
-          Pista: {current.pista}
-        </div>
-      ) : null}
-
-      <div style={{ letterSpacing: 4, fontSize: 28, fontWeight: 700, marginBottom: 16, wordBreak: "break-word", color: "#0f172a" }}>
+      <div style={{ letterSpacing: 4, fontSize: 28, fontWeight: 800, marginBottom: 16, wordBreak: "break-word", color: "#0f172a" }}>
         {display.join(" ")}
       </div>
 
@@ -835,10 +573,10 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
             onClick={() => pick(l)}
             disabled={finished != null || guessed.has(normalize(l)) || locked}
             style={{
-              padding: "8px 10px", borderRadius: 8, border: "1px solid #e5e7eb",
+              padding: "9px 12px", borderRadius: 12, border: "1px solid #e5e7eb",
               background: guessed.has(normalize(l)) ? "#f3f4f6" : "#fff",
               cursor: finished != null || locked ? "not-allowed" : "pointer",
-              minWidth: 36, color: "#1f2937", fontWeight: 600, fontSize: ".9rem", lineHeight: 1.2,
+              minWidth: 40, color: "#1f2937", fontWeight: 800, fontSize: ".95rem", lineHeight: 1.2,
               boxShadow: "0 1px 2px rgba(0,0,0,.04) inset", opacity: locked ? .6 : 1
             }}
           >
@@ -847,12 +585,8 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
         ))}
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
         <button type="button" onClick={() => { setFinished(false); onResult(false); }} style={BTN_GHOST}>Rendirse</button>
-        <button type="button" onClick={restart} style={BTN_PRIMARY} disabled={locked}>Reiniciar</button>
-        <button type="button" onClick={changeWord} style={{ ...BTN_PRIMARY, background: "var(--gami-warn)", boxShadow: "0 10px 24px rgba(14,165,233,.18)", display: "inline-flex", alignItems: "center", gap: 6 }} disabled={locked}>
-          Cambiar palabra
-        </button>
       </div>
 
       <Info ok={finished} />
@@ -860,13 +594,11 @@ function Ahorcado({ configuracion, tiempoGlobal, instrucciones, onResult, locked
   );
 }
 
-// ===========================================================
-// ================   ROMPECABEZAS (JIGSAW)  =================
-// ===========================================================
-function Rompecabezas({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
-  // 1) URL de imagen (acepta varias variantes)
-const rawUrl =
-  [
+/* ============================================================
+   ROMPECABEZAS (jigsaw)
+   ============================================================ */
+function Rompecabezas({ configuracion, instrucciones, onResult, locked }) {
+  const rawUrl = [
     configuracion?.media?.url,
     configuracion?.imagen_url,
     configuracion?.image_url,
@@ -874,28 +606,24 @@ const rawUrl =
     configuracion?.img_url,
     configuracion?.url,
   ].find((u) => typeof u === "string" && u.trim()) || "";
-const imageUrl = resolveUploadUrl(rawUrl);
+  const imageUrl = resolveUploadUrl(rawUrl);
 
-  // 2) Parámetros (piezas cuadradas: 9, 16, 25, 36…)
   const piezas = Number(configuracion?.piezas) > 0 ? Number(configuracion.piezas) : 16;
   const cols = Math.max(2, Math.round(Math.sqrt(piezas)));
   const rows = cols;
 
-  // 3) Estados base
   const containerRef = React.useRef(null);
   const [img, setImg] = React.useState(null);
   const [containerSize, setContainerSize] = React.useState({ w: 0, h: 0 });
   const [boardSize, setBoardSize] = React.useState({ w: 0, h: 0 });
-  const [pieces, setPieces] = React.useState([]); // {id, canvas, x, y, tx, ty, w, h, snapped}
+  const [pieces, setPieces] = React.useState([]);
   const [started, setStarted] = React.useState(false);
   const [solved, setSolved] = React.useState(false);
-  const [drag, setDrag] = React.useState(null); // {id, offsetX, offsetY}
+  const [drag, setDrag] = React.useState(null);
 
-  // 4) Helpers
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
   const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 
-  // Mapa de pestañas/huecos para que encajen
   const generateEdgeMap = React.useCallback(() => {
     const edges = [];
     for (let r = 0; r < rows; r++) {
@@ -916,40 +644,20 @@ const imageUrl = resolveUploadUrl(rawUrl);
     const p = new Path2D();
     const K = 0.3;
     const sidePath = (x0, y0, x1, y1, dir) => {
-      if (y0 === y1) { // horizontal
-        const y = y0;
-        const xmid = (x0 + x1) / 2;
-        const dx = x1 - x0;
-        const sign = Math.sign(dx);
-        const tabDir = dir;
-        const ctrl = tab * K;
-        if (dir === 0) {
-          p.lineTo(x1, y1);
-        } else {
+      if (y0 === y1) {
+        const y = y0; const xmid = (x0 + x1) / 2; const dx = x1 - x0; const sign = Math.sign(dx); const ctrl = tab * K;
+        if (dir === 0) { p.lineTo(x1, y1); }
+        else {
           p.lineTo(xmid - (tab * 0.6) * sign, y);
-          p.bezierCurveTo(
-            xmid - ctrl * sign, y - tabDir * tab,
-            xmid + ctrl * sign, y - tabDir * tab,
-            xmid + (tab * 0.6) * sign, y
-          );
+          p.bezierCurveTo(xmid - ctrl * sign, y - dir * tab, xmid + ctrl * sign, y - dir * tab, xmid + (tab * 0.6) * sign, y);
           p.lineTo(x1, y1);
         }
-      } else { // vertical
-        const x = x0;
-        const ymid = (y0 + y1) / 2;
-        const dy = y1 - y0;
-        const sign = Math.sign(dy);
-        const tabDir = dir;
-        const ctrl = tab * K;
-        if (dir === 0) {
-          p.lineTo(x1, y1);
-        } else {
+      } else {
+        const x = x0; const ymid = (y0 + y1) / 2; const dy = y1 - y0; const sign = Math.sign(dy); const ctrl = tab * K;
+        if (dir === 0) { p.lineTo(x1, y1); }
+        else {
           p.lineTo(x, ymid - (tab * 0.6) * sign);
-          p.bezierCurveTo(
-            x - tabDir * tab, ymid - ctrl * sign,
-            x - tabDir * tab, ymid + ctrl * sign,
-            x, ymid + (tab * 0.6) * sign
-          );
+          p.bezierCurveTo(x - dir * tab, ymid - ctrl * sign, x - dir * tab, ymid + ctrl * sign, x, ymid + (tab * 0.6) * sign);
           p.lineTo(x1, y1);
         }
       }
@@ -961,39 +669,26 @@ const imageUrl = resolveUploadUrl(rawUrl);
   const drawPiece = (canvas, img, sx, sy, sw, sh, shape, scale = 1) => {
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.scale(scale, scale);
-    ctx.clip(shape);
+    ctx.save(); ctx.scale(scale, scale); ctx.clip(shape);
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
     ctx.restore();
-    ctx.save();
-    ctx.scale(scale, scale);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(0,0,0,0.25)";
-    ctx.stroke(shape);
-    ctx.restore();
+    ctx.save(); ctx.scale(scale, scale); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(0,0,0,0.25)"; ctx.stroke(shape); ctx.restore();
   };
 
-  // Cargar imagen
   React.useEffect(() => {
-  if (!imageUrl) return;
+    if (!imageUrl) return;
+    const img1 = new Image();
+    img1.crossOrigin = "anonymous";
+    img1.onload = () => setImg(img1);
+    img1.onerror = () => {
+      const img2 = new Image();
+      img2.onload = () => setImg(img2);
+      img2.onerror = () => console.error("No se pudo cargar la imagen del rompecabezas:", imageUrl);
+      img2.src = imageUrl;
+    };
+    img1.src = imageUrl;
+  }, [imageUrl]);
 
-  // 1er intento: con CORS (para no “manchar” el canvas)
-  const img1 = new Image();
-  img1.crossOrigin = "anonymous";
-  img1.onload = () => setImg(img1);
-  img1.onerror = () => {
-    // Reintento sin CORS (seguirá funcionando porque no usamos getImageData/toDataURL)
-    const img2 = new Image();
-    img2.onload = () => setImg(img2);
-    img2.onerror = () => console.error("No se pudo cargar la imagen del rompecabezas:", imageUrl);
-    img2.src = imageUrl;
-  };
-  img1.src = imageUrl;
-}, [imageUrl]);
-
-
-  // Medir container
   React.useEffect(() => {
     const measure = () => {
       if (!containerRef.current) return;
@@ -1006,7 +701,6 @@ const imageUrl = resolveUploadUrl(rawUrl);
     return () => ro.disconnect();
   }, []);
 
-  // Construir piezas cuando hay imagen
   React.useEffect(() => {
     if (!img || !containerSize.w) return;
 
@@ -1023,79 +717,45 @@ const imageUrl = resolveUploadUrl(rawUrl);
     const edges = generateEdgeMap();
 
     const created = [];
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const { p, sidePath } = buildPiecePath(pw, ph, tab);
-        sidePath(0, 0, pw, 0, edges[r][c].top);
-        sidePath(pw, 0, pw, ph, edges[r][c].right);
-        sidePath(pw, ph, 0, ph, edges[r][c].bottom);
-        sidePath(0, ph, 0, 0, edges[r][c].left);
-        p.closePath();
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const { p, sidePath } = buildPiecePath(pw, ph, tab);
+      sidePath(0, 0, pw, 0, edges[r][c].top);
+      sidePath(pw, 0, pw, ph, edges[r][c].right);
+      sidePath(pw, ph, 0, ph, edges[r][c].bottom);
+      sidePath(0, ph, 0, 0, edges[r][c].left);
+      p.closePath();
 
-        const pad = Math.round(tab * 1.1);
-        const cw = pw + pad * 2;
-        const ch = ph + pad * 2;
+      const pad = Math.round(tab * 1.1);
+      const cw = pw + pad * 2;
+      const ch = ph + pad * 2;
 
-        const canvas = document.createElement("canvas");
-        canvas.width = cw;
-        canvas.height = ch;
+      const canvas = document.createElement("canvas");
+      canvas.width = cw; canvas.height = ch;
 
-        const ctx = canvas.getContext("2d");
-        ctx.translate(pad, pad);
+      const ctx = canvas.getContext("2d");
+      ctx.translate(pad, pad);
 
-        const sx = Math.round((c * pw) / scale);
-        const sy = Math.round((r * ph) / scale);
-        const sw = Math.round(pw / scale);
-        const sh = Math.round(ph / scale);
+      const sx = Math.round((c * pw) / scale);
+      const sy = Math.round((r * ph) / scale);
+      const sw = Math.round(pw / scale);
+      const sh = Math.round(ph / scale);
 
-        drawPiece(canvas, img, sx, sy, sw, sh, p, 1);
+      drawPiece(canvas, img, sx, sy, sw, sh, p, 1);
 
-        const tx = c * pw - pad;
-        const ty = r * ph - pad;
+      const tx = c * pw - pad;
+      const ty = r * ph - pad;
 
-        const margin = 24;
-        const rx = Math.floor(Math.random() * Math.max(1, containerSize.w - cw - margin));
-        const ry = Math.floor(Math.random() * Math.max(1, Math.max(H + margin, containerSize.h - ch - margin)));
+      const margin = 24;
+      const rx = Math.floor(Math.random() * Math.max(1, containerSize.w - cw - margin));
+      const ry = Math.floor(Math.random() * Math.max(1, Math.max(H + margin, containerSize.h - ch - margin)));
 
-        created.push({
-          id: `${r}-${c}`,
-          r, c,
-          canvas,
-          w: cw, h: ch,
-          tx, ty, // target
-          x: rx, y: ry, // actual
-          snapped: false,
-          pad
-        });
-      }
+      created.push({ id: `${r}-${c}`, r, c, canvas, w: cw, h: ch, tx, ty, x: rx, y: ry, snapped: false, pad });
     }
-
     setPieces(created);
     setStarted(false);
     setSolved(false);
   }, [img, containerSize.w, containerSize.h, cols, rows, generateEdgeMap]);
 
-  // Timer global (si aplica)
-  React.useEffect(() => {
-    if (!started || solved) return;
-    if (!tiempoGlobal) return;
-    let remaining = Number(tiempoGlobal) * 1000;
-    let raf;
-    const tick = (t0) => (t) => {
-      const dt = t - t0;
-      remaining -= dt;
-      if (remaining <= 0) {
-        setSolved(true);
-        onResult?.(false); // <- ADAPTADO: boolean para tu renderer nuevo
-      } else {
-        raf = requestAnimationFrame(tick(t));
-      }
-    };
-    raf = requestAnimationFrame(tick(performance.now()));
-    return () => cancelAnimationFrame(raf);
-  }, [started, solved, tiempoGlobal, onResult]);
-
-  // Montar los canvas de piezas
   React.useEffect(() => {
     const host = containerRef.current?.querySelector(".rpz-pieces");
     if (!host) return;
@@ -1112,12 +772,9 @@ const imageUrl = resolveUploadUrl(rawUrl);
       host.appendChild(el);
       els.push(el);
     }
-    return () => {
-      for (const el of els) if (el.parentNode === host) host.removeChild(el);
-    };
+    return () => { for (const el of els) if (el.parentNode === host) host.removeChild(el); };
   }, [pieces, locked]);
 
-  // Drag & drop (respeta "locked")
   React.useEffect(() => {
     const host = containerRef.current?.querySelector(".rpz-pieces");
     if (!host) return;
@@ -1180,9 +837,7 @@ const imageUrl = resolveUploadUrl(rawUrl);
       const targetY = piece.ty + piece.h / 2;
 
       if (dist(centerX, centerY, targetX, targetY) <= SNAP) {
-        piece.x = piece.tx;
-        piece.y = piece.ty;
-        piece.snapped = true;
+        piece.x = piece.tx; piece.y = piece.ty; piece.snapped = true;
         piece.canvas.style.left = `${piece.tx}px`;
         piece.canvas.style.top = `${piece.ty}px`;
         piece.canvas.style.cursor = "default";
@@ -1194,10 +849,7 @@ const imageUrl = resolveUploadUrl(rawUrl);
       setDrag(null);
 
       const allSnapped = pieces.every(p => p.snapped);
-      if (allSnapped && !solved) {
-        setSolved(true);
-        onResult?.(true); // <- ADAPTADO: boolean
-      }
+      if (allSnapped && !solved) { setSolved(true); onResult?.(true); }
     };
 
     // mouse
@@ -1208,16 +860,14 @@ const imageUrl = resolveUploadUrl(rawUrl);
     host.addEventListener("touchstart", (e) => {
       if (locked || solved) return;
       if (e.target instanceof HTMLCanvasElement) {
-        const t = e.touches[0];
-        if (!t) return;
+        const t = e.touches[0]; if (!t) return;
         const fake = { target: e.target, clientX: t.clientX, clientY: t.clientY, preventDefault() { } };
         onPointerDown(fake);
       }
     }, { passive: false });
     window.addEventListener("touchmove", (e) => {
       if (!drag) return;
-      const t = e.touches[0];
-      if (!t) return;
+      const t = e.touches[0]; if (!t) return;
       const fake = { clientX: t.clientX, clientY: t.clientY };
       onPointerMove(fake);
     }, { passive: false });
@@ -1234,62 +884,46 @@ const imageUrl = resolveUploadUrl(rawUrl);
 
   return (
     <div className="rpz-wrap">
-      {instrucciones ? (
-        <div className="rpz-instrucciones">{instrucciones}</div>
-      ) : null}
       <div
         ref={containerRef}
         className="rpz-container"
         style={{
-          position: "relative",
-          width: "100%",
-          minHeight: Math.max(420, boardSize.h + 120),
-          borderRadius: 12,
-          border: "1px solid #e5e7eb",
-          background: "linear-gradient(180deg, #f8fafc, #eef2f7)",
-          opacity: locked ? 0.6 : 1
+          position: "relative", width: "100%", minHeight: Math.max(420, boardSize.h + 120),
+          borderRadius: 12, border: "1px solid #e5e7eb",
+          background: "linear-gradient(180deg, #f8fafc, #eef2f7)", opacity: locked ? 0.6 : 1
         }}
       >
-        {/* Tablero fantasma de referencia */}
         <div
           className="rpz-board"
           style={{
-            position: "absolute",
-            left: 12,
-            right: 12,
-            top: 12,
+            position: "absolute", left: 12, right: 12, top: 12,
             width: boardSize.w ? `${boardSize.w}px` : "auto",
             height: boardSize.h ? `${boardSize.h}px` : "auto",
-            margin: "0 auto",
-            borderRadius: 10,
-            border: "2px dashed rgba(0,0,0,0.1)",
+            margin: "0 auto", borderRadius: 10, border: "2px dashed rgba(0,0,0,0.1)",
             background: img ? `url("${imageUrl}") center/contain no-repeat` : "rgba(0,0,0,0.03)"
           }}
         />
-        {/* Piezas en posicionamiento absoluto */}
         <div className="rpz-pieces" style={{ position: "absolute", inset: 0 }} />
       </div>
       <style>{`
         .rpz-wrap { display: grid; gap: 10px; }
-        .rpz-instrucciones { padding: 10px 12px; background:#fff; border:1px solid #edf0f3; border-radius:10px; font-size:.95rem; color:#374151; }
         .rpz-container canvas { user-select: none; }
         @media (max-width: 768px){
-          .rpz-instrucciones { font-size:.9rem; }
+          .rpz-wrap { gap: 8px; }
         }
       `}</style>
     </div>
   );
 }
 
-
-/** ========== CRUCIGRAMA (tablero + foco, adaptado a locked) ========== */
-function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
-  // --- Normalizadores ---
+/* ============================================================
+   CRUCIGRAMA
+   ============================================================ */
+function CrucigramaGrid({ configuracion, instrucciones, onResult, locked }) {
   const toLetters = (s = "") =>
     String(s).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-ZÑ]/g, "");
   const canonical = (s = "") => toLetters(s).replace(/\s+/g, "");
 
-  // --- Entradas (nuevo y legacy) ---
   const words = useMemo(() => {
     if (Array.isArray(configuracion?.entradas) && configuracion.entradas.length) {
       return configuracion.entradas.map((e, i) => ({
@@ -1310,26 +944,17 @@ function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
     return [];
   }, [configuracion]);
 
-  // --- Generación greedy de crucigrama ---
   const buildCrossword = useCallback((inp) => {
     if (!inp.length) return { cells: new Map(), placed: [], minR: 0, maxR: -1, minC: 0, maxC: -1 };
-
     const pool = [...inp].sort((a, b) => b.answer.length - a.answer.length);
-    const cells = new Map();
-    const placed = [];
+    const cells = new Map(); const placed = [];
     const K = (r, c) => `${r},${c}`;
     const get = (r, c) => cells.get(K(r, c));
     const set = (r, c, ch) => cells.set(K(r, c), ch);
     const has = (r, c) => cells.has(K(r, c));
 
-    const aroundFreeFor = (r, c, dir) => {
-      if (dir === "A") return get(r - 1, c) == null && get(r + 1, c) == null;
-      return get(r, c - 1) == null && get(r, c + 1) == null;
-    };
-    const endsFree = (r, c, dir, len) => {
-      if (dir === "A") return get(r, c - 1) == null && get(r, c + len) == null;
-      return get(r - 1, c) == null && get(r + len, c) == null;
-    };
+    const aroundFreeFor = (r, c, dir) => dir === "A" ? get(r - 1, c) == null && get(r + 1, c) == null : get(r, c - 1) == null && get(r, c + 1) == null;
+    const endsFree = (r, c, dir, len) => dir === "A" ? get(r, c - 1) == null && get(r, c + len) == null : get(r - 1, c) == null && get(r + len, c) == null;
     const canPlace = (r0, c0, dir, text) => {
       const len = text.length;
       for (let i = 0; i < len; i++) {
@@ -1400,7 +1025,6 @@ function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
       minC = Math.min(minC, c); maxC = Math.max(maxC, c);
     }
     if (!isFinite(minR)) { minR = 0; maxR = -1; minC = 0; maxC = -1; }
-
     return { cells, placed, minR, maxR, minC, maxC };
   }, []);
 
@@ -1413,16 +1037,13 @@ function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
 
   const numbers = new Map();
   let counter = 1;
-  for (let r = minR; r <= maxR; r++) {
-    for (let c = minC; c <= maxC; c++) {
-      if (!has(r, c)) continue;
-      const startAcross = !has(r, c - 1) && has(r, c + 1);
-      const startDown = !has(r - 1, c) && has(r + 1, c);
-      if (startAcross || startDown) numbers.set(K(r, c), counter++);
-    }
+  for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) {
+    if (!has(r, c)) continue;
+    const startAcross = !has(r, c - 1) && has(r, c + 1);
+    const startDown = !has(r - 1, c) && has(r + 1, c);
+    if (startAcross || startDown) numbers.set(K(r, c), counter++);
   }
 
-  // Entradas por celda
   const [inputs, setInputs] = useState(() => {
     const m = new Map();
     for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) if (has(r, c)) m.set(K(r, c), "");
@@ -1432,11 +1053,10 @@ function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
     const m = new Map();
     for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) if (has(r, c)) m.set(K(r, c), "");
     setInputs(m);
-  }, [minR, maxR, minC, maxC]); // reset si re-genera
+  }, [minR, maxR, minC, maxC]); // reset
 
-  // Foco fluido
   const inputRefs = useRef(new Map());
-  const [sel, setSel] = useState(null); // {r,c,dir:'A'|'D'}
+  const [sel, setSel] = useState(null); // {r,c,dir}
   const focusCell = (r, c) => { const el = inputRefs.current.get(K(r, c)); if (el) { el.focus(); el.select(); } };
   useEffect(() => { if (sel) focusCell(sel.r, sel.c); }, [sel]);
 
@@ -1483,7 +1103,6 @@ function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
     setInputs(prev => { const m = new Map(prev); m.set(K(r, c), val || ""); return m; });
   };
 
-  // Comprobación
   const allFilledCorrect = useMemo(() => {
     if (rows === 0 || cols === 0) return false;
     for (let r = minR; r <= maxR; r++) for (let c = minC; c <= maxC; c++) {
@@ -1495,169 +1114,125 @@ function CrucigramaGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
     return true;
   }, [inputs, cells, minR, maxR, minC, maxC, rows, cols]);
 
-  const startedAt = useRef(Date.now());
-  const secondsSpent = () => Math.floor((Date.now() - startedAt.current) / 1000);
-
-  const buildAnswerSummary = (passed) => {
-    const answers = placed.map((w) => {
-      const typed = w.cells.map(({ r, c }) => (inputs.get(K(r, c)) || "").toUpperCase()).join("");
-      const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
-      return {
-        number,
-        clue: w.clue,
-        expected: w.answerRaw || w.answer,
-        given: typed,
-        correct: typed === w.answer,
-        direction: w.dir === "A" ? "across" : "down",
-        length: w.answer.length,
-      };
-    });
-    const correctCount = answers.filter(a => a.correct).length;
-    return {
-      tipo: "crucigrama",
-      answers,
-      correctCount,
-      total: answers.length,
-      time_spent_seconds: secondsSpent(),
-      passed: !!passed,
-    };
-  };
-
   const [finished, setFinished] = useState(null);
 
   useEffect(() => {
     if (allFilledCorrect && finished == null) {
-      const details = buildAnswerSummary(true);
       setFinished(true);
-      onResult?.(true, details); // el renderer nuevo usará solo el boolean
+      onResult?.(true);
     }
-  }, [allFilledCorrect, finished, onResult]); // eslint-disable-line
+  }, [allFilledCorrect, finished, onResult]);
 
-  // Tiempo global
-  const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
-  useEffect(() => {
-    if (tiempoGlobal && timeLeft === 0 && finished == null) {
-      const details = buildAnswerSummary(false);
-      setFinished(false);
-      onResult?.(false, details);
-    }
-  }, [tiempoGlobal, timeLeft, finished, onResult]); // eslint-disable-line
-
-  // Estilos
   const cellStyle = { width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" };
-  const inputStyle = { width: "100%", height: "100%", border: "none", textAlign: "center", fontWeight: 700, fontSize: 16, outline: "none", textTransform: "uppercase", background: "transparent", color: "#111827" };
+  const inputStyle = { width: "100%", height: "100%", border: "none", textAlign: "center", fontWeight: 800, fontSize: 16, outline: "none", textTransform: "uppercase", background: "transparent", color: "#111827" };
+
+  const Board = (
+    <div style={{ display: "inline-block", padding: 12, borderRadius: 12, border: "3px solid #067e08ff", background: "#cce2d9ff", boxShadow: "0 1px 2px rgba(0,0,0,.04)", opacity: locked ? .6 : 1 }}>
+      {rows > 0 ? (
+        <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 36px)`, border: "3px solid #067e08ff", borderRadius: 8, overflow: "hidden", userSelect: "none" }}>
+          {Array.from({ length: rows * cols }, (_, i) => {
+            const r = minR + Math.floor(i / cols);
+            const c = minC + (i % cols);
+            const key = `${r},${c}`;
+            if (!has(r, c)) return <div key={key} style={{ width: 36, height: 36 }} />;
+            const num = numbers.get(key);
+            const isSel = sel && sel.r === r && sel.c === c;
+            const path = sel ? wordPath(sel.r, sel.c, sel.dir) : [];
+            const inActiveWord = path.some((p) => p.r === r && p.c === c);
+            const expected = cells.get(key);
+            const given = (inputs.get(key) || "").toUpperCase();
+            const correct = given && given === expected;
+            return (
+              <div
+                key={key}
+                style={{
+                  ...cellStyle,
+                  background: correct ? "#dcfce7" : inActiveWord ? "#e0f2fe" : "white",
+                  outline: isSel ? "2px solid #0ea5e9" : "none",
+                  outlineOffset: -2,
+                  borderRight: "1px solid #e5e7eb",
+                  borderBottom: "1px solid #e5e7eb"
+                }}
+                onClick={() => selectDefault(r, c)}
+              >
+                {num ? <div style={{ position: "absolute", top: 2, left: 4, fontSize: 10, color: "#6b7280", fontWeight: 700 }}>{num}</div> : null}
+                <input
+                  ref={(el) => { if (el) inputRefs.current.set(key, el); else inputRefs.current.delete(key); }}
+                  value={inputs.get(key) || ""}
+                  readOnly={locked}
+                  disabled={locked}
+                  onChange={(e) => setChar(r, c, e.target.value)}
+                  onFocus={() => selectDefault(r, c)}
+                  onKeyDown={(e) => {
+                    if (locked) return;
+                    const here = sel && sel.r === r && sel.c === c ? sel : { r, c, dir: indexByCell.get(key)?.across ? "A" : "D" };
+                    const dir = here.dir;
+                    if (/^[a-zA-ZñÑ]$/.test(e.key)) { setChar(r, c, e.key); setTimeout(() => move(r, c, dir, 1), 0); }
+                    else if (e.key === "Backspace") { if ((inputs.get(key) || "") === "") setTimeout(() => move(r, c, dir, -1), 0); else setChar(r, c, ""); }
+                    else if (e.key === " " || e.key === "Tab") { e.preventDefault(); toggleDirAt(r, c); }
+                    else if (e.key === "ArrowRight") { e.preventDefault(); move(r, c, "A", 1); }
+                    else if (e.key === "ArrowLeft") { e.preventDefault(); move(r, c, "A", -1); }
+                    else if (e.key === "ArrowDown") { e.preventDefault(); move(r, c, "D", 1); }
+                    else if (e.key === "ArrowUp") { e.preventDefault(); move(r, c, "D", -1); }
+                  }}
+                  style={inputStyle}
+                  maxLength={1}
+                />
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="gami-alert error">No se pudo generar el crucigrama con las entradas dadas.</div>
+      )}
+    </div>
+  );
 
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8, flexWrap: "wrap", fontSize: ".85rem", color: "#374151" }}>
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".95rem", lineHeight: 1.5, marginBottom: 12 }}>{instrucciones}</p> : null}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8, flexWrap: "wrap", fontSize: ".9rem", color: "#374151", fontWeight: 700 }}>
         <span>Palabras: {placed.length}</span>
-        {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
 
-      <div className="grid grid-cols-12 gap-4">
-        {/* Tablero */}
-        <div className="col-span-12 lg:col-span-7" style={{ overflowX: "auto" }}>
-          <div style={{ display: "inline-block", padding: 12, borderRadius: 12, border: "3px solid #067e08ff", background: "#cce2d9ff", boxShadow: "0 1px 2px rgba(0,0,0,.04)", opacity: locked ? .6 : 1 }}>
-            {rows > 0 ? (
-              <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 36px)`, border: "3px solid #067e08ff", borderRadius: 8, overflow: "hidden", userSelect: "none" }}>
-                {Array.from({ length: rows * cols }, (_, i) => {
-                  const r = minR + Math.floor(i / cols);
-                  const c = minC + (i % cols);
-                  const hasLetter = has(r, c);
-                  if (!hasLetter) return <div key={`${r},${c}`} style={{ width: 36, height: 36, background: "transparent", border: "none", pointerEvents: "none" }} />;
-
-                  const num = numbers.get(K(r, c));
-                  const isSel = sel && sel.r === r && sel.c === c;
-                  const path = sel ? ((d) => { let rr = sel.r, cc = sel.c, stepR = d === "A" ? 0 : -1, stepC = d === "A" ? -1 : 0; while (has(rr + stepR, cc + stepC)) { rr += stepR; cc += stepC; } const fwR = d === "A" ? 0 : 1, fwC = d === "A" ? 1 : 0; const arr = []; while (has(rr, cc)) { arr.push({ r: rr, c: cc }); rr += fwR; cc += fwC; } return arr; })(sel.dir) : [];
-                  const inActiveWord = path.some((p) => p.r === r && p.c === c);
-                  const keyCell = K(r, c);
-                  const expected = cells.get(keyCell);
-                  const given = (inputs.get(keyCell) || "").toUpperCase();
-                  const correct = given && given === expected;
-
-                  return (
-                    <div
-                      key={`${r},${c}`}
-                      style={{
-                        ...cellStyle,
-                        background: correct ? "#dcfce7" : inActiveWord ? "#e0f2fe" : "white",
-                        outline: isSel ? "2px solid #0ea5e9" : "none",
-                        outlineOffset: -2,
-                        borderRight: "1px solid #e5e7eb",
-                        borderBottom: "1px solid #e5e7eb"
-                      }}
-                      onClick={() => selectDefault(r, c)}
-                    >
-                      {num ? <div style={{ position: "absolute", top: 2, left: 4, fontSize: 10, color: "#6b7280" }}>{num}</div> : null}
-                      <input
-                        ref={(el) => { if (el) inputRefs.current.set(K(r, c), el); else inputRefs.current.delete(K(r, c)); }}
-                        value={inputs.get(keyCell) || ""}
-                        readOnly={locked}
-                        disabled={locked}
-                        onChange={(e) => setChar(r, c, e.target.value)}
-                        onFocus={() => selectDefault(r, c)}
-                        onKeyDown={(e) => {
-                          if (locked) return;
-                          const here = sel && sel.r === r && sel.c === c ? sel : { r, c, dir: indexByCell.get(K(r, c))?.across ? "A" : "D" };
-                          const dir = here.dir;
-                          if (/^[a-zA-ZñÑ]$/.test(e.key)) { setChar(r, c, e.key); setTimeout(() => move(r, c, dir, 1), 0); }
-                          else if (e.key === "Backspace") { if ((inputs.get(keyCell) || "") === "") setTimeout(() => move(r, c, dir, -1), 0); else setChar(r, c, ""); }
-                          else if (e.key === " " || e.key === "Tab") { e.preventDefault(); toggleDirAt(r, c); }
-                          else if (e.key === "ArrowRight") { e.preventDefault(); move(r, c, "A", 1); }
-                          else if (e.key === "ArrowLeft") { e.preventDefault(); move(r, c, "A", -1); }
-                          else if (e.key === "ArrowDown") { e.preventDefault(); move(r, c, "D", 1); }
-                          else if (e.key === "ArrowUp") { e.preventDefault(); move(r, c, "D", -1); }
-                        }}
-                        style={inputStyle}
-                        maxLength={1}
-                      />
-                    </div>
-                  );
-                })}
+      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div style={{ display: "flex", gap: 16, flexDirection: "column" }}>
+          <div style={{ overflowX: "auto" }}>{Board}</div>
+          <div>
+            <h3 style={{ fontWeight: 800, marginBottom: 6 }}>Pistas</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
+              <div>
+                <div style={{ fontWeight: 800, marginBottom: 6 }}>Horizontales</div>
+                <ul style={{ display: "grid", gap: 6 }}>
+                  {placed.filter(w => w.dir === "A").map((w) => {
+                    const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
+                    return <li key={w.id}><b>{number}.</b> {w.clue}</li>;
+                  })}
+                </ul>
               </div>
-            ) : (
-              <div className="gami-alert warn">No se pudo generar el crucigrama con las entradas dadas.</div>
-            )}
-          </div>
-        </div>
-
-        {/* Pistas */}
-        <div className="col-span-12 lg:col-span-5">
-          <h3 style={{ fontWeight: 700, marginBottom: 6 }}>Pistas</h3>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
-            {/* Horizontales */}
-            <div>
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>Horizontales</div>
-              <ul style={{ display: "grid", gap: 6 }}>
-                {placed.filter(w => w.dir === "A").map((w) => {
-                  const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
-                  return <li key={w.id}><b>{number}.</b> {w.clue}</li>;
-                })}
-              </ul>
-            </div>
-            {/* Verticales */}
-            <div>
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>Verticales</div>
-              <ul style={{ display: "grid", gap: 6 }}>
-                {placed.filter(w => w.dir === "D").map((w) => {
-                  const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
-                  return <li key={w.id}><b>{number}.</b> {w.clue}</li>;
-                })}
-              </ul>
+              <div>
+                <div style={{ fontWeight: 800, marginBottom: 6 }}>Verticales</div>
+                <ul style={{ display: "grid", gap: 6 }}>
+                  {placed.filter(w => w.dir === "D").map((w) => {
+                    const number = numbers.get(K(w.cells[0].r, w.cells[0].c));
+                    return <li key={w.id}><b>{number}.</b> {w.clue}</li>;
+                  })}
+                </ul>
+              </div>
             </div>
           </div>
         </div>
       </div>
+
+      <Info ok={finished} />
     </>
   );
 }
 
-
 /* ============================================================
    SOPA DE LETRAS
    ============================================================ */
-function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, locked }) {
+function SopaLetrasGrid({ configuracion, instrucciones, onResult, locked }) {
   const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZÑ";
   const normClean = (s = "") => String(s).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-ZÑ]/g, "");
 
@@ -1689,7 +1264,6 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
   const genBoard = useCallback(() => {
     const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ""));
     const placements = [];
-
     const dirList = [];
     if (allowed.H) { dirList.push([0, 1]); dirList.push([0, -1]); }
     if (allowed.V) { dirList.push([1, 0]); dirList.push([-1, 0]); }
@@ -1743,9 +1317,6 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
   const [dragPath, setDragPath] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
 
-  const timeLeft = useCountdown(tiempoGlobal || 0, !!tiempoGlobal);
-  useEffect(() => { if (tiempoGlobal && timeLeft === 0 && finished == null) { setFinished(false); onResult(false); } }, [tiempoGlobal, timeLeft, finished, onResult]);
-
   const allFound = foundFlags.every(Boolean);
   useEffect(() => { if (allFound && finished == null) { setFinished(true); onResult(true); } }, [allFound, finished, onResult]);
 
@@ -1771,30 +1342,27 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
     if (Math.abs(dr) === Math.abs(dc)) { const len = Math.abs(dr); const path = []; for (let i = 0; i <= len; i++) path.push({ r: r0 + i * sr, c: c0 + i * sc }); return path; }
     return [];
   };
-  const pathToText = (path) => path.map(({ r, c }) => grid[r][c]).join("");
 
   const tryMatch = (path) => {
     if (!path.length) return false;
-    const text = pathToText(path);
-    const clean = normClean(text);
+    const clean = path.map(({ r, c }) => grid[r][c]).join("");
     const reversed = clean.split("").reverse().join("");
     for (const pl of placements) {
       if (foundFlags[pl.index]) continue;
       const forwardEqual = pl.cells.length === path.length && pl.cells.every((cell, i) => cell.r === path[i].r && cell.c === path[i].c);
       const backwardEqual = pl.cells.length === path.length && pl.cells.every((cell, i) => { const j = path.length - 1 - i; return cell.r === path[j].r && cell.c === path[j].c; });
-      if (
-        (forwardEqual && clean === pl.text) ||
-        (backwardEqual && reversed === pl.text)
-      ) {
-        setFoundFlags((prev) => prev.map((v, idx) => (idx === pl.index ? true : v)));
-        return true;
+      if (forwardEqual || backwardEqual) {
+        if (clean === pl.text || reversed === pl.text) {
+          setFoundFlags((prev) => prev.map((v, idx) => (idx === pl.index ? true : v)));
+          return true;
+        }
       }
     }
     return false;
   };
 
   const onCellDown = (r, c) => { if (locked) return; setIsDragging(true); setDragStart({ r, c }); setDragPath([{ r, c }]); };
-  const onCellEnter = (r, c) => { if (!isDragging || !dragStart) return; if (locked) return; setDragPath(linePath(dragStart.r, dragStart.c, r, c)); };
+  const onCellEnter = (r, c) => { if (!isDragging || !dragStart || locked) return; setDragPath(linePath(dragStart.r, dragStart.c, r, c)); };
   const finishDrag = () => { if (!isDragging) return; if (dragPath.length > 1) tryMatch(dragPath); setIsDragging(false); setDragStart(null); setDragPath([]); };
 
   const gridRef = useRef(null);
@@ -1814,8 +1382,7 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
 
   const onTouchStart = (e) => {
     if (locked) return;
-    const t = e.touches[0];
-    const el = gridRef.current; if (!el) return;
+    const t = e.touches[0]; const el = gridRef.current; if (!el) return;
     const rect = el.getBoundingClientRect();
     const c = Math.floor((t.clientX - rect.left) / (rect.width / cols));
     const r = Math.floor((t.clientY - rect.top) / (rect.height / rows));
@@ -1823,8 +1390,7 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
   };
   const onTouchMove = (e) => {
     if (!isDragging || locked) return;
-    const t = e.touches[0];
-    const el = gridRef.current; if (!el) return;
+    const t = e.touches[0]; const el = gridRef.current; if (!el) return;
     const rect = el.getBoundingClientRect();
     const c = Math.floor((t.clientX - rect.left) / (rect.width / cols));
     const r = Math.floor((t.clientY - rect.top) / (rect.height / rows));
@@ -1832,15 +1398,12 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
   };
   const onTouchEnd = () => { finishDrag(); };
 
-  const restart = () => { setBoard(genBoard()); setFoundFlags(rawItems.map(() => false)); setFinished(null); setIsDragging(false); setDragStart(null); setDragPath([]); };
-
   return (
     <>
-      {instrucciones ? <p style={{ color: "#374151", fontSize: ".9rem", lineHeight: 1.4, marginBottom: 12 }}>{instrucciones}</p> : null}
+      {instrucciones ? <p style={{ color: "#374151", fontSize: ".95rem", lineHeight: 1.5, marginBottom: 12 }}>{instrucciones}</p> : null}
 
-      <div style={{ fontSize: ".8rem", lineHeight: 1.3, color: "#374151", fontWeight: 500, marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 12 }}>
+      <div style={{ fontSize: ".9rem", lineHeight: 1.35, color: "#374151", fontWeight: 700, marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 12 }}>
         <span>Resueltas: {foundFlags.filter(Boolean).length}/{rawItems.length}</span>
-        {tiempoGlobal ? <span>⏱️ {timeLeft}s</span> : null}
       </div>
 
       <div className="sopa-layout">
@@ -1874,10 +1437,10 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
                     onMouseEnter={() => onCellEnter(r, c)}
                     style={{
                       width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center",
-                      fontWeight: 700, letterSpacing: 1, cursor: locked ? "not-allowed" : "pointer",
+                      fontWeight: 800, letterSpacing: 1, cursor: locked ? "not-allowed" : "pointer",
                       borderRight: "1px solid #e5e7eb", borderBottom: "1px solid #e5e7eb",
                       background: selected ? "#bfdbfe" : isPermanent ? "#bbf7d0" : "#fff",
-                      color: "#111827", fontSize: ".9rem", lineHeight: 1.2, boxSizing: "border-box",
+                      color: "#111827", fontSize: ".95rem", lineHeight: 1.2, boxSizing: "border-box",
                       opacity: locked ? .6 : 1
                     }}
                     title={`${r + 1}, ${c + 1}`}
@@ -1891,7 +1454,7 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
         </div>
 
         <div className="sopa-right" style={{ width: "100%" }}>
-          <h3 style={{ fontWeight: 600, marginBottom: 8, color: "#0f172a", fontSize: ".9rem", lineHeight: 1.4 }}>Preguntas</h3>
+          <h3 style={{ fontWeight: 800, marginBottom: 8, color: "#0f172a", fontSize: ".98rem", lineHeight: 1.45 }}>Preguntas</h3>
           {rawItems.map((it, i) => {
             const ok = !!foundFlags[i];
             return (
@@ -1904,11 +1467,8 @@ function SopaLetrasGrid({ configuracion, tiempoGlobal, instrucciones, onResult, 
         </div>
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
-        <button type="button" onClick={() => { setFinished(false); onResult(false); }} style={BTN_DANGER}>Rendirse</button>
-        <button type="button" onClick={restart} style={{ ...BTN_PRIMARY, display: "inline-flex", alignItems: "center", gap: 6 }} disabled={locked}>
-          <RotateCcw size={16} /> Reiniciar
-        </button>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
+        <button type="button" onClick={() => { setFinished(false); onResult(false); }} style={BTN_GHOST}>Rendirse</button>
       </div>
 
       <Info ok={finished} />

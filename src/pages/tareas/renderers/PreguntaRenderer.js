@@ -1,1763 +1,727 @@
 // src/pages/tareas/renderers/PreguntaRenderer.js
-import React, { useMemo, useState, useEffect } from "react";
-import { Check, X, RotateCcw, Lightbulb, SkipForward, Coins } from "lucide-react";
+import React, { useEffect, useReducer, useMemo } from "react";
+import { X, RotateCcw, Lightbulb, SkipForward, Coins } from "lucide-react";
 import { useCourseStructure } from "../../../context/CourseStructureContext";
-import { useFuncion } from "../../../context/FuncionContext";
 
-/* === Estilos gamificados adaptados al tema claro del aula ===
-   Cambios clave:
-   - Cabecera nueva con badge "Sin UTM Coins" (pill roja, más bonito)
-   - .gami-panel ya no hace overflow:hidden para no recortar modales
-   - Los modales se renderizan FUERA del panel para que en móvil sean fullscreen
-*/
-const GAMI_STYLES = (
+/* ======================= ESTILOS (layout sin scroll innecesario) ======================= */
+const Q_STYLES = (
   <style>{`
   :root{
-    --gami-bg-card:#ffffff;
-    --gami-border:#e5e7eb;
-    --gami-shadow:0 6px 24px rgba(0,0,0,.06);
-    --gami-shadow-hover:0 10px 30px rgba(0,0,0,.08);
-    --gami-text:#0f172a;
-    --gami-dim:#64748b;
-    --gami-primary:#4f46e5;
-    --gami-primary-2:#7c3aed;
-    --gami-accent:#16a34a;
-    --gami-warn:#0ea5e9;
-    --gami-danger:#dc2626;
-    --gami-blue-main:#0f5fb8;
-    --gami-radius:14px;
+    --q-bg:#ffffff; --q-ink:#0f172a; --q-dim:#64748b; --q-border:#e5e7eb;
+    --q-primary:#4f46e5; --q-primary-2:#7c3aed; --q-danger:#dc2626; --q-warn:#f59e0b;
+    --q-shadow:0 6px 22px rgba(0,0,0,.06); --q-shadow-lg:0 12px 40px rgba(0,0,0,.10);
+    --q-radius:16px; --q-maxw:900px; --q-measure:70ch;
+    --q-head-h: clamp(60px, 12vh, 120px);
+    --q-footer-h: clamp(64px, 14vh, 96px);
   }
+  .q-enter{ animation:q-enter .18s ease both; }
+  @keyframes q-enter{ from{opacity:.0; transform: translateY(6px)} to{opacity:1; transform:none} }
 
-  .gami-enter{
-    animation:gami-enter .25s ease both;
-  }
-  @keyframes gami-enter{
-    from{opacity:0; transform: translateY(6px)}
-    to{opacity:1; transform:none}
-  }
-
-  /* Panel contenedor de la pregunta */
-  .gami-panel{
-    position:relative;
+  /* Shell en columna para que el footer se pegue al fondo sin meter scroll fantasma */
+  .q-shell{
+    margin:0 auto;
+    max-width:min(var(--q-maxw),96vw);
+    background:var(--q-bg);
+    border:1px solid var(--q-border);
+    border-radius:var(--q-radius);
+    box-shadow:var(--q-shadow);
+    color:var(--q-ink);
+    overflow:clip;
     display:flex;
     flex-direction:column;
-    border:1px solid var(--gami-border);
-    border-radius: var(--gami-radius);
-    box-shadow: var(--gami-shadow);
-    background:
-      radial-gradient(500px 200px at -10% -20%, rgba(15,95,184,0.07), transparent 70%),
-      var(--gami-bg-card);
-    color:var(--gami-text);
-    padding:16px;
-    min-width:0;
-    min-height:0;
+    min-height:70dvh; /* evita scroll superfluo cuando hay poco contenido */
+  }
 
-    /* Antes: overflow:hidden -> cortaba modales en móvil.
-       Ahora visible para que no se "meta" el modal dentro del panel */
+  .q-head{
+    padding:14px 14px 10px;
+    border-bottom:1px solid var(--q-border);
+    background: radial-gradient(520px 220px at -20% -30%, rgba(79,70,229,.06), transparent 70%), var(--q-bg);
+  }
+  .q-head-inner{ margin:0 auto; max-width:var(--q-measure); display:flex; flex-direction:column; gap:8px; }
+  .q-title{ margin:0; font-weight:800; letter-spacing:.2px; font-size: clamp(1.02rem, 0.96rem + 0.6vw, 1.24rem); line-height:1.32; word-break:break-word; }
+  .q-sub{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; color:var(--q-dim); font-size:.82rem; font-weight:700; }
+
+  .q-body{ padding:12px 14px 0; flex:1 0 auto; }
+  .q-inner{ margin:0 auto; max-width:var(--q-measure); display:flex; flex-direction:column; gap:12px; min-height:0; }
+
+  /* Stage por defecto SIN scroll. Solo scroll cuando lleva la clase .scrollable */
+  .q-stage{
+    display:flex; flex-direction:column; gap:12px;
+    min-height:auto; max-height:none;
     overflow:visible;
-
-    max-height:70vh;
+    padding-bottom:10px;
+    flex:1 0 auto;
   }
-
-  /* HEADER PREGUNTA NUEVO */
-  .gami-headlineWrap{
-    display:flex;
-    flex-direction:column;
-    gap:4px;
-    margin-bottom:8px;
-  }
-  @media(min-width:480px){
-    .gami-headlineWrap{
-      flex-direction:row;
-      justify-content:space-between;
-      align-items:flex-start;
-      flex-wrap:wrap;
-    }
-  }
-
-  .gami-qTitle{
-    margin:0;
-    font-weight:700;
-    font-size:1rem;
-    line-height:1.3;
-    color:var(--gami-text);
-    word-break:break-word;
-  }
-
-  .gami-subRow{
-    display:flex;
-    flex-wrap:wrap;
-    align-items:center;
-    gap:8px;
-    font-size:.8rem;
-    font-weight:500;
-    line-height:1.3;
-    color:var(--gami-dim);
-  }
-
-  .gami-noCoinsBadge{
-    display:inline-flex;
-    align-items:center;
-    gap:4px;
-    border-radius:9999px;
-    background:#fff1f2;
-    border:1px solid #fecaca;
-    color:#dc2626;
-    font-size:.7rem;
-    font-weight:600;
-    padding:4px 8px;
-    line-height:1.2;
-    box-shadow:0 1px 2px rgba(0,0,0,.04) inset;
-  }
-
-  /* cuerpo scrolleable dentro del panel para preguntas largas */
-  .gami-body{
-    flex:1;
-    min-height:0;
+  .q-stage.scrollable{
     overflow:auto;
-    padding-right:4px;
+    /* Altura disponible visible sin tapar el footer ni el head */
+    max-height: calc(100dvh - var(--q-head-h) - var(--q-footer-h) - 40px);
+    /* Evita mostrar la barra si no hace falta (en navegadores que la reservan) */
+    scrollbar-gutter: stable both-edges;
   }
 
-  /* Controles arriba (comodines / pista / reintentar / saltar) */
-  .gami-header-row{
-    margin-bottom:12px;
-  }
-  .gami-chip{
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    padding:6px 10px;
-    border-radius:10px;
-    font-size:.8rem;
-    font-weight:600;
-    border:1px solid var(--gami-border);
-    background:#f8fafc;
-    color:var(--gami-text);
-  }
-  .gami-chip.warn{
-    background:#fef3c7;
-    color:#92400e;
-    border-color:#fde68a;
-  }
-  .gami-chip.danger{
-    background:#fee2e2;
-    color:#dc2626;
-    border-color:#fecaca;
-  }
+  .q-badge-danger{ display:inline-flex; align-items:center; gap:6px; border:1px solid; padding:4px 10px; border-radius:999px; font-weight:800; background:#fff1f2; color:#b91c1c; border-color:#fecaca; }
 
-  .gami-actions-row{
-    display:flex;
-    flex-wrap:wrap;
-    gap:8px;
-    align-items:center;
-  }
+  .q-toolbar{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px; border:1px solid var(--q-border); border-radius:12px; background:#f8fafc; }
+  .q-chip{ display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:10px; border:1px solid var(--q-border); background:#fff; font-size:.86rem; font-weight:800; color:#0b1220; }
+  .q-chip.warn{ background:#fef3c7; color:#92400e; border-color:#fde68a; }
+  .q-chip.danger{ background:#fee2e2; color:#dc2626; border-color:#fecaca; }
 
-  .gami-btn{
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    padding:8px 12px;
-    font-size:.8rem;
-    font-weight:600;
-    border-radius:10px;
-    border:1px solid var(--gami-border);
-    background:#fff;
-    color:var(--gami-text);
-    cursor:pointer;
-    line-height:1.2;
-    box-shadow:0 1px 2px rgba(0,0,0,.04) inset;
-    transition:transform .12s ease, box-shadow .15s ease, background .15s ease;
-  }
-  .gami-btn:hover{
-    transform: translateY(-1px);
-    box-shadow: var(--gami-shadow-hover);
-    background:#f8fafc;
-  }
-  .gami-btn[disabled],
-  .gami-btn.disabled{
-    opacity:.5;
-    cursor:not-allowed;
-    transform:none;
-    box-shadow:0 1px 2px rgba(0,0,0,.04) inset;
-  }
+  .q-btn{ display:inline-flex; align-items:center; gap:8px; padding:8px 12px; font-size:.9rem; font-weight:800; border-radius:10px; border:1px solid var(--q-border); background:#fff; color:#0f172a; cursor:pointer; line-height:1.2; transition:transform .12s, box-shadow .15s, background .15s; }
+  .q-btn:hover{ transform: translateY(-1px); box-shadow: var(--q-shadow); background:#f8fafc; }
+  .q-btn[disabled]{ opacity:.5; cursor:not-allowed; transform:none; }
 
-  .gami-btn.solid-warn{
-    background:var(--gami-warn);
-    color:#fff;
-    border:1px solid var(--gami-warn);
-    box-shadow:0 10px 24px rgba(14,165,233,.18);
-  }
+  .q-media{ margin:4px 0 6px; }
+  .q-media figure{ margin:0; }
+  .q-media img{ width:100%; max-height:320px; object-fit:contain; border-radius:10px; border:1px solid var(--q-border); box-shadow:0 6px 18px rgba(0,0,0,.06); background:#fff; }
+  .q-media figcaption{ font-size:12px; color:#6b7280; margin-top:4px; }
 
-  /* Alertas internas (pista, error, bloqueo) */
-  .gami-alert{
-    display:flex;
-    flex-wrap:wrap;
-    align-items:flex-start;
-    gap:8px;
-    padding:12px 14px;
-    border-radius:12px;
-    border:1px solid var(--gami-border);
-    background:#fff;
-    box-shadow:0 1px 2px rgba(0,0,0,.04) inset;
-    margin-bottom:12px;
-    font-size:.85rem;
-    line-height:1.4;
+  /* Inputs inteligentes */
+  .q-input{ 
+    border:1px solid var(--q-border); border-radius:12px; background:#fff; color:var(--q-ink);
+    box-shadow:0 1px 2px rgba(0,0,0,.04) inset; transition: box-shadow .15s, border-color .15s, background .15s;
+    font-size:1rem; line-height:1.5; padding:10px 12px;
   }
-  .gami-alert.success{
-    background:#ecfdf5;
-    border-color:#bbf7d0;
-    color:#065f46;
-  }
-  .gami-alert.error{
-    background:#fff1f2;
-    border-color:#fecaca;
-    color:#991b1b;
-  }
-  .gami-alert.warn{
-    background:#fff7ed;
-    border-color:#fed7aa;
-    color:#9a3412;
-  }
+  /* Texto corto: ancho por contenido, sin ocupar toda la fila */
+  .q-input--short{ width:auto; min-width: clamp(12ch, 35vw, 40ch); max-width: min(100%, 56ch); }
+  /* Inline (completar): aún más compacto por carácter */
+  .q-inline-input{ width:auto; min-width:8ch; max-width:28ch; display:inline-block; vertical-align:baseline; }
 
-  /* Inputs base */
-  .gami-input,
-  .gami-optionRow{
-    width:100%;
-    border:1px solid var(--gami-border);
-    border-radius:10px;
-    background:#fff;
-    color:var(--gami-text);
-    box-shadow:0 1px 2px rgba(0,0,0,.04) inset;
-    transition: box-shadow .15s ease,border-color .15s ease,background .15s ease;
-    font-size:.9rem;
-    line-height:1.4;
-  }
-  .gami-input:focus{
-    outline:none;
-    border-color:#4f46e5;
-    box-shadow:0 0 0 3px rgba(79,70,229,.2);
-    background:#fff;
-  }
+  .q-optStack{ display:flex; flex-direction:column; gap:10px; }
+  .q-optRow{ width:100%; min-height:40px; display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:12px; border:1px solid var(--q-border); background:#fff; transition: background .15s, border-color .15s, transform .05s; }
+  .q-optRow:hover{ background:#f8fafc; }
+  .q-optRow.selected{ background:#eef2ff; border-color:#c7d2fe; }
+  .q-optRow input{ accent-color: var(--q-primary); }
+  .q-optLabel{ display:block; flex:1; font-size:.95rem; line-height:1.45; word-break:break-word; }
 
-  .gami-optionRow{
-    display:flex;
-    align-items:flex-start;
-    gap:8px;
-    padding:10px 12px;
-  }
+  .q-optGrid{ display:grid; grid-template-columns: repeat(auto-fit, minmax(144px, 1fr)); gap:10px; }
+  .q-pill{ min-height:40px; display:flex; align-items:center; justify-content:center; text-align:center; padding:8px 10px; border-radius:12px; border:1px solid var(--q-border); background:#fff; font-weight:800; font-size:.94rem; transition: background .15s, border-color .15s, transform .05s; cursor:pointer; }
+  .q-pill.selected{ background:#eef2ff; border-color:#c7d2fe; }
 
-  .gami-optionRow.selected{
-    background:#eef2ff;
-    border-color:#c7d2fe;
-    color:#1e1e2f;
-  }
+  .q-alert{ display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; padding:12px 14px; border:1px solid var(--q-border); border-radius:12px; background:#fff; font-size:.95rem; }
+  .q-alert.success{ background:#ecfdf5; border-color:#bbf7d0; color:#065f46; }
 
-  .gami-radioWrap{
-    display:flex;
-    align-items:center;
-    gap:8px;
-  }
+  .q-ordList{ list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:10px; }
+  .q-ordRow{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+  .q-ordIndex{ background:#eef2ff; color:#3730a3; padding:4px 8px; border-radius:8px; font-size:.8rem; font-weight:800; min-width:28px; text-align:center; }
+  .q-ordBox{ flex:1; min-width:0; border:1px solid var(--q-border); border-radius:10px; background:#fff; padding:12px; font-size:1rem; }
+  .q-ordCtl{ display:flex; gap:8px; }
+  .q-ordBtn{ padding:8px 12px; border-radius:10px; border:1px solid var(--q-border); background:#fff; font-size:.9rem; cursor:pointer; min-width:36px; }
 
-  .vf-wrap{
-    display:flex;
-    flex-wrap:wrap;
-    gap:12px;
-  }
+  .q-pairGrid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
+  .q-pairHead{ font-size:.9rem; font-weight:800; color:#1f2937; }
+  .q-pairLeft{ padding:12px; border:1px solid var(--q-border); border-radius:10px; background:#f8fafc; font-size:1rem; color:#1f2937; }
+  .q-pairSelect select{ width:100%; padding:8px 10px; border-radius:10px; border:1px solid var(--q-border); background:#fff; font-size:1rem; color:#1f2937; }
+  @media(max-width:560px){ .q-pairGrid{ grid-template-columns:1fr; } }
 
-  /* Pequeños headers */
-  .gami-block-label{
-    font-weight:600;
-    color:var(--gami-text);
-    font-size:.8rem;
-    margin-bottom:4px;
+  /* Footer fijo, sin generar scroll extra */
+  .q-footer{
+    position: sticky; bottom:-1px; z-index:3; margin-top:14px;
+    background: linear-gradient(180deg, rgba(255,255,255,.86), rgba(255,255,255,.98) 40%, rgba(255,255,255,1) 100%);
+    backdrop-filter: blur(8px); border-top:1px solid var(--q-border);
+    padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
   }
+  .q-actions{ display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; }
+  .q-primary{ padding:11px 18px; border-radius:12px; border:0; font-size:.95rem; font-weight:900; cursor:pointer; background: linear-gradient(90deg,var(--q-primary),var(--q-primary-2)); color:#fff; box-shadow:0 10px 24px rgba(99,102,241,.18); }
+  .q-pad-bottom{ padding-bottom:8px; }
 
-  /* Feedback correcto / incorrecto */
-  .gami-feedbackBox{
-    margin-top:12px;
-    padding:10px 12px;
-    border-radius:10px;
-    border:1px solid;
-    display:flex;
-    flex-wrap:wrap;
-    align-items:center;
-    gap:8px;
-    font-size:.85rem;
-    line-height:1.4;
-    font-weight:500;
-  }
-  .gami-feedback-ok{
-    background:#ecfdf5;
-    border-color:#86efac;
-    color:#166534;
-  }
-  .gami-feedback-bad{
-    background:#fff1f2;
-    border-color:#fecaca;
-    color:#991b1b;
-  }
-  .gami-feedback-hint{
-    color:#374151;
-    font-weight:400;
-  }
-
-  /* Ordenamiento y emparejamiento */
-  .ord-list{
-    list-style:none;
-    padding:0;
-    margin:0;
-    display:flex;
-    flex-direction:column;
-    gap:8px;
-  }
-  .ord-itemRow{
-    display:flex;
-    flex-wrap:wrap;
-    align-items:center;
-    gap:8px;
-  }
-  .ord-indexPill{
-    background:#eef2ff;
-    color:#3730a3;
-    padding:4px 8px;
-    border-radius:6px;
-    font-size:.7rem;
-    font-weight:600;
-    min-width:28px;
-    text-align:center;
-  }
-  .ord-box{
-    flex:1;
-    min-width:0;
-    border:1px solid var(--gami-border);
-    border-radius:8px;
-    background:#fff;
-    padding:10px;
-    font-size:.9rem;
-    line-height:1.4;
-    color:var(--gami-text);
-  }
-  .ord-moveGroup{
-    display:flex;
-    gap:6px;
-  }
-  .ord-btnMove{
-    padding:6px 10px;
-    border-radius:8px;
-    border:1px solid var(--gami-border);
-    background:#fff;
-    font-size:.8rem;
-    line-height:1;
-    cursor:pointer;
-    min-width:34px;
-    text-align:center;
-  }
-  .ord-btnMove:disabled{
-    opacity:.4;
-    cursor:not-allowed;
-  }
-
-  .emp-grid{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:12px;
-    align-items:start;
-  }
-  .emp-colA,
-  .emp-colB{
-    font-size:.8rem;
-    font-weight:600;
-    color:#1f2937;
-  }
-  .emp-boxA{
-    padding:10px;
-    border:1px solid var(--gami-border);
-    border-radius:8px;
-    background:#f8fafc;
-    font-size:.9rem;
-    line-height:1.4;
-    color:#1f2937;
-  }
-  .emp-selectWrap select{
-    width:100%;
-    padding:10px;
-    border-radius:8px;
-    border:1px solid var(--gami-border);
-    background:#fff;
-    font-size:.9rem;
-    line-height:1.4;
-    color:#1f2937;
-  }
-
-  /* Botones de "Comprobar" */
-  .gami-submitRow{
-    margin-top:12px;
-    display:flex;
-    flex-wrap:wrap;
-    gap:8px;
-  }
-  .gami-submitBtn{
-    padding:10px 16px;
-    border-radius:10px;
-    border:0;
-    font-size:.85rem;
-    line-height:1.2;
-    font-weight:600;
-    cursor:pointer;
-    background: linear-gradient(90deg,var(--gami-primary),var(--gami-primary-2));
-    color:#fff;
-    box-shadow:0 10px 24px rgba(99,102,241,.18);
-  }
-  .gami-submitBtn[disabled]{
-    background:#93c5fd;
-    cursor:not-allowed;
-    filter:grayscale(.4);
-    opacity:.6;
-  }
-
-  /* Bloqueos / mensajes especiales */
-  .gami-locked-block{
-    border:1px solid #fecaca;
-    background:#fff1f2;
-    border-radius:12px;
-    padding:12px;
-    color:#991b1b;
-    font-size:.85rem;
-    font-weight:500;
-    line-height:1.4;
-    display:flex;
-    gap:8px;
-    margin-bottom:12px;
-  }
-  .gami-locked-global{
-    border:1px solid #fecaca;
-    background:#fff1f2;
-    border-radius:12px;
-    padding:12px;
-    color:#991b1b;
-    font-size:.85rem;
-    font-weight:500;
-    line-height:1.4;
-    margin-bottom:12px;
-  }
-  .gami-locked-global-title{
-    font-weight:700;
-    margin-bottom:4px;
-    display:flex;
-    align-items:center;
-    gap:6px;
-    color:#991b1b;
-  }
-  .gami-locked-global-sub{
-    font-size:.8rem;
-    color:#991b1b;
-  }
-
-  /* MODALES (re-uso tu estilo inline pero armonizamos fuentes) */
-  .comodin-modal-title{
-    font-size:1rem;
-    font-weight:700;
-    margin-bottom:8px;
-    color:#dc2626;
-    text-align:center;
-  }
-  .comodin-modal-desc{
-    font-size:.9rem;
-    line-height:1.5;
-    color:#4b5563;
-    text-align:center;
-  }
-
-  /* RESPONSIVE */
-  @media (max-width: 480px){
-    .gami-panel{
-      max-height:none;
-      border-radius:12px;
-      padding:14px;
-    }
-    .gami-body{
-      max-height:60vh;
-    }
-    .emp-grid{
-      grid-template-columns:1fr;
-    }
-  }
+  .q-modalWrap{ position:fixed; inset:0; background:rgba(0,0,0,.42); display:flex; align-items:center; justify-content:center; z-index:1000; padding:16px; }
+  .q-modal{ background:#fff; border-radius:16px; padding:22px; width:min(480px,100%); box-shadow:var(--q-shadow-lg); text-align:center; }
   `}</style>
 );
 
-/* ===== helpers ===== */
-function normalize(s = "") {
-  return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-}
-function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+/* ======================= HELPERS ======================= */
+const normalize = (s = "") => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+const arraysEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+
 function calcularPuntaje(intentosEfectivos, pistas, puntosBase) {
   const factorIntento = intentosEfectivos <= 1 ? 1 : intentosEfectivos === 2 ? 0.7 : 0.5;
   const penalizacionPistas = pistas * 0.2;
   const factor = clamp(factorIntento - penalizacionPistas, 0, 1);
   return Math.round((puntosBase * factor) * 100) / 100;
 }
-function getQuestionMedia(q) { return q?.media || q?.opciones?.media || null; }
-function chip() { return { background: "#f8fafc", padding: "6px 10px", borderRadius: 10, fontSize: 13, border: "1px solid #e5e7eb", fontWeight: 600, color: "#0f172a" }; }
-function btn(bg = "#fff", color = "#0f172a") {
-  return {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    background: bg,
-    color,
-    padding: "8px 12px",
-    borderRadius: 10,
-    border: "1px solid #e5e7eb",
-    cursor: "pointer",
-    fontSize: 13,
-    fontWeight: 600,
-    lineHeight: 1.2
-  };
+
+/* ======================= Evaluación ======================= */
+function evaluateAnswer(tipo, question, answer) {
+  switch (tipo) {
+    case "respuesta_corta": {
+      const correct = question?.respuesta_correcta?.respuesta ?? "";
+      return normalize(answer) === normalize(correct);
+    }
+    case "seleccion_multiple": {
+      const correctIds = (question?.respuesta_correcta?.correctas || []).map(String).sort();
+      const chosen = (answer || []).map(String).sort();
+      return arraysEqual(correctIds, chosen);
+    }
+    case "verdadero_falso": {
+      const correct = String(question?.respuesta_correcta?.respuesta || "").toLowerCase();
+      const chosen = String((answer && answer[0]) || "").toLowerCase();
+      return chosen === correct;
+    }
+    case "completar": {
+      const correct = question?.respuesta_correcta?.respuestas || [];
+      const user = answer || [];
+      if (user.length !== correct.length) return false;
+      return user.every((v, i) => normalize(v) === normalize(correct[i] ?? ""));
+    }
+    case "ordenamiento": {
+      const correctOrder = (question?.respuesta_correcta?.orden_correcto || []).map(String);
+      const userOrder = (answer || []).map(String);
+      return arraysEqual(correctOrder, userOrder);
+    }
+    case "emparejamiento": {
+      const correctPairs = (question?.respuesta_correcta?.pares_correctos || [])
+        .map(p => ({ a: String(p.a), b: String(p.b) }));
+      const userPairs = Array.isArray(answer)
+        ? answer.map(p => ({ a: String(p.a), b: String(p.b) }))
+        : Object.entries(answer || {}).map(([a, b]) => ({ a: String(a), b: String(b) }));
+      if (userPairs.length !== correctPairs.length) return false;
+      const key = (p) => `${p.a}->${p.b}`;
+      const setA = new Set(userPairs.map(key));
+      const setB = new Set(correctPairs.map(key));
+      if (setA.size !== setB.size) return false;
+      for (const k of setA) if (!setB.has(k)) return false;
+      return true;
+    }
+    default:
+      return false;
+  }
 }
 
-/* ===== media ===== */
-function RenderMedia({ media, toAbsoluteUrl }) {
+/* ======================= Respuestas iniciales ======================= */
+function blanksCountFor(question) {
+  const texto = question?.opciones?.texto_con_espacios || "";
+  const blocks = texto.split("_____");
+  const provided = question?.opciones?.numero_espacios || 0;
+  const desdeTexto = Math.max(0, blocks.length - 1);
+  const desdeRespuesta = (question?.respuesta_correcta?.respuestas || []).length;
+  return Math.max(provided, desdeTexto, desdeRespuesta);
+}
+function initialAnswerFor(tipo, question) {
+  switch (tipo) {
+    case "respuesta_corta": return "";
+    case "seleccion_multiple": return [];
+    case "verdadero_falso": return [];
+    case "completar": return Array.from({ length: blanksCountFor(question) }, () => "");
+    case "ordenamiento": {
+      const opciones = (question?.opciones?.opciones || []).map(o => String(o.id));
+      return opciones;
+    }
+    case "emparejamiento": {
+      const colA = question?.opciones?.columna_a || [];
+      return Object.fromEntries(colA.map(a => [String(a.id), ""]));
+    }
+    default: return null;
+  }
+}
+function isComplete(tipo, question, answer) {
+  switch (tipo) {
+    case "respuesta_corta": return Boolean(String(answer || "").trim());
+    case "seleccion_multiple": return Array.isArray(answer) && answer.length > 0;
+    case "verdadero_falso": return Array.isArray(answer) && answer.length === 1;
+    case "completar": return Array.isArray(answer) && answer.length === blanksCountFor(question) && answer.every(a => String(a).trim());
+    case "ordenamiento": return Array.isArray(answer) && answer.length >= 1;
+    case "emparejamiento": {
+      const values = Array.isArray(answer) ? answer.map(p => p.b) : Object.values(answer || {});
+      return values.length > 0 && values.every(v => v !== "" && v != null);
+    }
+    default: return false;
+  }
+}
+
+/* ======================= REDUCER ======================= */
+const INIT="INIT", ANSWER_CHANGE="ANSWER_CHANGE", SHOW_HINT="SHOW_HINT", LOCK="LOCK", MODAL="MODAL", ATTEMPT="ATTEMPT";
+function reducer(state, action) {
+  switch(action.type){
+    case INIT:
+      return {
+        ...state,
+        questionKey: action.questionKey,
+        tipo: action.tipo,
+        puntos: action.puntos,
+        hintText: action.hintText,
+        hasExplicacion: action.hasExplicacion,
+        media: action.media,
+        intentos: 0,
+        pistas: 0,
+        mostrarPista: false,
+        locked: false,
+        showRetry: false,
+        answer: action.initialAnswer,
+        complete: isComplete(action.tipo, action.question, action.initialAnswer),
+        modals: { saltarBloqueado:false, incorrect:false },
+      };
+    case ANSWER_CHANGE: {
+      const newComplete = isComplete(state.tipo, action.question, action.value);
+      const changed = JSON.stringify(action.value) !== JSON.stringify(state.answer);
+      return {
+        ...state,
+        answer: action.value,
+        complete: newComplete,
+        locked: changed ? false : state.locked,
+        showRetry: changed ? false : state.showRetry,
+        modals: changed ? { ...state.modals, incorrect:false } : state.modals,
+      };
+    }
+    case SHOW_HINT: return { ...state, mostrarPista:true, pistas: state.pistas + 1, locked:false, showRetry:false };
+    case LOCK: return { ...state, locked:true, showRetry:true };
+    case MODAL: return { ...state, modals: { ...state.modals, [action.name]: action.open } };
+    case ATTEMPT: return { ...state, intentos: (state.intentos||0)+1 };
+    default: return state;
+  }
+}
+function usePreguntaReducer(seed){ return useReducer(reducer, { ...seed, modals:{ saltarBloqueado:false, incorrect:false } }); }
+
+/* ======================= UI ======================= */
+const FooterActions = ({ onPrimary, primaryDisabled, onSkip, primaryLabel="Comprobar", tip }) => (
+  <div className="q-footer">
+    <div className="q-actions">
+      <button type="button" className="q-btn" onClick={onSkip} title="Saltar esta actividad">
+        <SkipForward size={16} /> Saltar
+      </button>
+      <button type="button" className="q-primary" disabled={primaryDisabled} onClick={onPrimary}>
+        {primaryLabel}
+      </button>
+    </div>
+    {tip ? <div style={{ marginTop:6, fontSize:'.82rem', color:'#6b7280' }}>{tip}</div> : null}
+  </div>
+);
+
+function Media({ media, toAbsoluteUrl }) {
   if (!media?.type || !media?.url) return null;
   const abs = toAbsoluteUrl(media.url);
   if (!abs) return null;
   if (media.type === "image") {
     return (
-      <figure style={{ margin: "6px 0 12px 0" }}>
-        <img
-          src={abs}
-          alt={media.alt || "Imagen"}
-          style={{
-            maxWidth: "100%",
-            borderRadius: 8,
-            border: "1px solid #e5e7eb",
-            boxShadow: "0 4px 16px rgba(0,0,0,.06)",
-          }}
-        />
-        {media.caption ? (
-          <figcaption style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-            {media.caption}
-          </figcaption>
-        ) : null}
-      </figure>
+      <div className="q-media">
+        <figure>
+          <img src={abs} alt={media.alt || "Imagen"} />
+          {media.caption ? <figcaption>{media.caption}</figcaption> : null}
+        </figure>
+      </div>
     );
   }
   if (media.type === "audio") {
     return (
-      <figure style={{ margin: "6px 0 12px 0" }}>
-        <audio controls src={abs} style={{ width: "100%" }} />
-        {media.caption ? (
-          <figcaption style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-            {media.caption}
-          </figcaption>
-        ) : null}
-      </figure>
+      <div className="q-media">
+        <figure>
+          <audio controls src={abs} style={{ width:"100%" }} />
+          {media.caption ? <figcaption>{media.caption}</figcaption> : null}
+        </figure>
+      </div>
     );
   }
   return null;
 }
+const BaseModal = ({ open, children }) => !open ? null : (
+  <div className="q-modalWrap"><div className="q-modal">{children}</div></div>
+);
 
-/* ===== Modales ===== */
-function SaltarBloqueadoModal({ open, onClose, onConfirm }) {
-  if (!open) return null;
+function Toolbar({ comodines, allowHint, showRetry, onPista, onReintentar }) {
+  const sinComodines = comodines <= 0;
   return (
-    <div style={{
-      position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)",
-      display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px"
-    }}>
-      <div style={{
-        background: "white", borderRadius: 16, padding: 24,
-        width: "min(480px,100%)",
-        boxShadow: "0 20px 50px rgba(0,0,0,0.3)", textAlign: "center",
-        maxWidth: "480px"
-      }}>
-        <div style={{ fontSize: 44, marginBottom: 16 }}>⚠️</div>
-        <div className="comodin-modal-title">
-          ¿Saltar pregunta bloqueada?
-        </div>
-        <p className="comodin-modal-desc" style={{ marginBottom: 20 }}>
-          Si saltas esta pregunta mientras está bloqueada,
-          <b> todas las preguntas de la tarea quedarán bloqueadas </b>
-          hasta que uses un comodín.
-        </p>
-        <div style={{
-          background: "#dbeafe",
-          padding: "12px",
-          borderRadius: 8,
-          marginBottom: 20,
-          border: "1px solid #3b82f6",
-          fontSize: 13,
-          lineHeight: 1.5,
-          color: "#1e40af",
-          fontWeight: 500,
-          textAlign: "left"
-        }}>
-          💡 <b>Recomendación:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear
-          esta pregunta sin afectar las demás.
-        </div>
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
-          <button
-            onClick={onClose}
-            style={{
-              ...btn("#fff", "#374151"),
-              padding: "10px 20px",
-            }}
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={onConfirm}
-            style={{
-              padding: "10px 20px",
-              borderRadius: 10,
-              background: "#dc2626",
-              color: "#fff",
-              fontWeight: 600,
-              border: "0",
-              cursor: "pointer",
-              fontSize: 14,
-              lineHeight: 1.2
-            }}
-          >
-            Saltar y bloquear todo
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function NoComodinesModal({ open, onClose }) {
-  if (!open) return null;
-  return (
-    <div style={{
-      position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)",
-      display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px"
-    }}>
-      <div style={{
-        background: "white", borderRadius: 16, padding: 24,
-        width: "min(420px,100%)",
-        boxShadow: "0 12px 36px rgba(0,0,0,0.2)", textAlign: "center",
-        maxWidth: "420px"
-      }}>
-        <div className="comodin-modal-title" style={{ color: "#dc2626", marginBottom: 12 }}>
-          ⚠️ Comodines agotados
-        </div>
-        <p className="comodin-modal-desc" style={{ marginBottom: 16 }}>
-          Has consumido tus 3 comodines para esta tarea.
-          <b> Pista </b> y <b> Reintentar </b> quedan bloqueados.
-        </p>
-
-        <div style={{
-          background: "#fef3c7",
-          padding: "12px",
-          borderRadius: 8,
-          marginBottom: 16,
-          border: "1px solid #f59e0b",
-          color: "#92400e",
-          fontSize: 14,
-          fontWeight: 500,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          justifyContent: "center"
-        }}>
-          <Coins size={18} />
-          <span>Sin posibilidad de ganar UTM Coins</span>
-        </div>
-
-        <button
-          onClick={onClose}
-          style={{
-            ...btn("#111827", "#fff"),
-            background: "#111827",
-            border: "1px solid #111827",
-            fontWeight: 600
-          }}
-        >
-          Continuar tarea
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function SinGananciasModal({ open, onClose }) {
-  if (!open) return null;
-  return (
-    <div style={{
-      position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)",
-      display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px"
-    }}>
-      <div style={{
-        background: "white", borderRadius: 16, padding: 24,
-        width: "min(480px,100%)",
-        boxShadow: "0 20px 50px rgba(0,0,0,0.3)",
-        textAlign: "center",
-        maxWidth: "480px"
-      }}>
-        <div style={{ fontSize: 48, marginBottom: 16 }}>🪙</div>
-        <div className="comodin-modal-title" style={{ color: "#dc2626" }}>
-          Sin UTM Coins para esta tarea
-        </div>
-        <p className="comodin-modal-desc" style={{ marginBottom: 20 }}>
-          Has agotado tus 3 comodines.
-          Puedes continuar completando la tarea normalmente,
-          pero <b>no ganarás UTM Coins</b> por las respuestas correctas.
-        </p>
-        <div style={{
-          background: "#fef3c7",
-          padding: "16px",
-          borderRadius: 12,
-          marginBottom: 24,
-          border: "1px solid #f59e0b",
-          color: "#92400e",
-          fontSize: 14,
-          textAlign: "left",
-          lineHeight: 1.5
-        }}>
-          💡 <b>Consejo:</b> En tu próxima tarea tendrás 3 comodines nuevos.
-        </div>
-        <button
-          onClick={onClose}
-          style={{
-            padding: "12px 24px",
-            borderRadius: 12,
-            background: "#dc2626",
-            color: "#fff",
-            cursor: "pointer",
-            fontSize: 16,
-            fontWeight: 600,
-            border: "0",
-            lineHeight: 1.2
-          }}
-        >
-          Entendido, continuar
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/* ===== cabecera controles ===== */
-function CabeceraControles({ comodines, onPista, onReintentar, busy, allowHint = true }) {
-  const sinComodines = comodines <= 0 || !!busy;
-  const pistaDisabled = sinComodines || !allowHint;
-
-  return (
-    <div className="gami-header-row">
-      <div className="gami-actions-row">
-        <span
-          className={
-            "gami-chip " +
-            (sinComodines
-              ? "danger"
-              : comodines === 1
-                ? "warn"
-                : "")
-          }
-        >
-          Comodines: <b>{comodines}</b>
-        </span>
-
-        {/* Pista: aparece pero se deshabilita si no hay explicación */}
-        <button
-          onClick={onPista}
-          className={`gami-btn ${pistaDisabled ? "disabled" : ""}`}
-          disabled={pistaDisabled}
-          title={
-            pistaDisabled
-              ? (!allowHint ? "Sin explicación para esta pregunta" : "No hay comodines disponibles")
-              : "Mostrar pista"
-          }
-        >
+    <div className="q-toolbar">
+      <span className={`q-chip ${sinComodines ? "danger" : comodines === 1 ? "warn" : ""}`}>
+        Comodines: <b>{comodines}</b>
+      </span>
+      {allowHint && (
+        <button onClick={onPista} className="q-btn" disabled={sinComodines} title={sinComodines ? "No hay comodines" : "Mostrar pista"}>
           <Lightbulb size={16} /> Pista
         </button>
-
-        <button
-          onClick={onReintentar}
-          className={`gami-btn ${sinComodines ? "disabled" : ""}`}
-          disabled={sinComodines}
-          title={sinComodines ? "No hay comodines disponibles" : "Limpiar respuesta para reintentar"}
-        >
+      )}
+      {showRetry && (
+        <button onClick={onReintentar} className="q-btn" disabled={sinComodines} title={sinComodines ? "No hay comodines" : "Reintentar"}>
           <RotateCcw size={16} /> Reintentar
         </button>
-      </div>
+      )}
     </div>
   );
 }
 
-
-/* ========================= PRINCIPAL ========================= */
-export default function PreguntaRenderer({ question, onResult, onSkip = () => { } }) {
+/* ======================= COMPONENTE ======================= */
+export default function PreguntaRenderer({ question, onResult, controls }) {
   const { toAbsoluteUrl } = useCourseStructure();
-  const { getComodinesState, useComodin: callComodin, utmCoins } = useFuncion();
 
-  const tipo = question?.tipo_pregunta || "respuesta_corta";
-  const titulo = question?.pregunta || question?.nombre || "Pregunta";
-  const puntos = Number(question?.puntos ?? 1) || 1;
+  const tipo       = question?.tipo_pregunta || "respuesta_corta";
+  const titulo     = question?.pregunta || question?.nombre || "Pregunta";
+  const puntos     = Number(question?.puntos ?? 1) || 1;
+  const hintText   = question?.pista || question?.opciones?.pista || question?.explicacion || question?.respuesta_correcta?.explicacion || "";
+  const hasExplicacion = Boolean(String(hintText || "").trim());
+  const media      = question?.media || question?.opciones?.media || null;
+  const questionKey= `${question?.id || "q"}::${tipo}`;
 
-  const hintText =
-    question?.pista ||
-    question?.opciones?.pista ||
-    question?.explicacion ||
-    question?.respuesta_correcta?.explicacion ||
-    "";
+  const { estado, consume } = controls;
+  const comodines = estado.comodines;
+  const sinGanancias = estado.sinGanancias;
+  const bloqueadoGlobal = estado.bloqueadoGlobal;
 
-  const rawExplicacion =
-    question?.explicacion ??
-    question?.respuesta_correcta?.explicacion ??
-    question?.opciones?.explicacion ??
-    "";
-  const hasExplicacion = typeof rawExplicacion === "string" && rawExplicacion.trim().length > 0;
-
-  const media = getQuestionMedia(question);
-
-  const [intentos, setIntentos] = useState(0);
-  const [pistas, setPistas] = useState(0);
-
-  const [mostrarPista, setMostrarPista] = useState(false);
-  const [resetKey, setResetKey] = useState("init");
-  const [showSinGananciasModal, setShowSinGananciasModal] = useState(false);
-  const [showSaltarBloqueadoModal, setShowSaltarBloqueadoModal] = useState(false);
-
-  const COMODINES_MAX = 5;
-
-  const tareaIdNum = useMemo(() => {
-    const n = Number(
-      question?.parent_id ??
-      question?.tarea_id ??
-      question?.estructura_id ??
-      question?.componente_id ??   // <---- agregado
-      question?.grupo_id ??
-      question?.curso_id
-    );
-    return Number.isFinite(n) ? n : null;
-  }, [
-    question?.parent_id,
-    question?.tarea_id,
-    question?.estructura_id,
-    question?.componente_id,        // <---- agregado
-    question?.grupo_id,
-    question?.curso_id,
-  ]);
-
-  const [comodines, setComodines] = useState(COMODINES_MAX);
-  const [showNoComodines, setShowNoComodines] = useState(false);
-  const [locked, setLocked] = useState(false);
-  const [sinGanancias, setSinGanancias] = useState(false);
-  const [bloqueadoGlobal, setBloqueadoGlobal] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  // consumir comodín en backend
-  const consumirComodinServidor = async (kind) => {
-    if (!tareaIdNum || !callComodin) {
-      // fallback si no hay API válida
-      setComodines((prev) => Math.max(0, prev - 1));
-      return;
-    }
-    try {
-      setBusy(true);
-      const data = await callComodin(String(tareaIdNum), { kind });
-
-      if (Number.isFinite(data?.comodines_restantes)) {
-        setComodines(data.comodines_restantes);
-      } else {
-        setComodines((prev) => Math.max(0, prev - 1));
-      }
-
-      const nextSin =
-        Boolean(data?.sin_ganancias) ||
-        (Number.isFinite(data?.comodines_restantes) &&
-          data.comodines_restantes <= 0);
-
-      setSinGanancias(nextSin);
-      if (nextSin) setShowSinGananciasModal(true);
-
-      // desbloquea
-      setLocked(false);
-      setBloqueadoGlobal(
-        Boolean(data?.bloqueado_global) && !nextSin ? data.bloqueado_global : false
-      );
-    } catch (e) {
-      console.error("Fallo al consumir comodín en servidor:", e);
-      // fallback
-      setComodines((prev) => Math.max(0, prev - 1));
-      setLocked(false);
-      setBloqueadoGlobal(false);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // estado inicial comodines
+  const [state, dispatch] = usePreguntaReducer({});
   useEffect(() => {
-    const ctrl = new AbortController();
+    dispatch({
+      type: INIT,
+      questionKey, tipo, puntos, hintText, hasExplicacion, media, question,
+      initialAnswer: initialAnswerFor(tipo, question),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questionKey]);
 
-    async function load() {
-      if (tareaIdNum == null) {
-        setComodines(COMODINES_MAX);
-        setSinGanancias(false);
-        setBloqueadoGlobal(false);
-        return;
-      }
+  /* === Heurística: solo activar scroll del stage si hace falta === */
+  const needsScroll = useMemo(() => {
+    const optsLen = question?.opciones?.opciones?.length || 0;
+    const colALen = question?.opciones?.columna_a?.length || 0;
+    const colBLen = question?.opciones?.columna_b?.length || 0;
+    const textoLen = (question?.opciones?.texto_con_espacios || "").length;
+    const hasMedia = !!media;
 
-      try {
-        const data = await getComodinesState(String(tareaIdNum), { signal: ctrl.signal });
-        setComodines(
-          Number.isFinite(data?.comodines_restantes)
-            ? data.comodines_restantes
-            : COMODINES_MAX
-        );
-        setSinGanancias(!!data?.sin_ganancias);
-        setBloqueadoGlobal(!!data?.bloqueado_global);
-      } catch (e) {
-        if (e?.name === "AbortError") return;
-        console.error("Error cargando estado de comodines:", e);
-        setComodines(COMODINES_MAX);
-        setSinGanancias(false);
-        setBloqueadoGlobal(false);
-      }
-    }
-
-    load();
-    return () => ctrl.abort();
-  }, [tareaIdNum, getComodinesState, utmCoins]);
-
-  const sinComodines = comodines <= 0;
+    if (tipo === "seleccion_multiple" && optsLen > 8) return true;
+    if (tipo === "emparejamiento" && (colALen > 6 || colBLen > 6)) return true;
+    if (tipo === "ordenamiento" && optsLen > 7) return true;
+    if (tipo === "completar" && (textoLen > 500)) return true;
+    if (hasMedia) return true; // imágenes grandes pueden empujar el layout
+    return false;
+  }, [tipo, question, media]);
 
   async function pedirPista() {
-    if (!hasExplicacion) return; // <- evita consumir comodín si no hay explicación
-    if (sinComodines) {
-      setShowNoComodines(true);
-      return;
-    }
-    await consumirComodinServidor("pista");
-    setPistas((p) => p + 1);
-    setMostrarPista(true);
-    setLocked(false);
-    setBloqueadoGlobal(false);
-    setResetKey(`${question?.id}_pista_${Date.now()}`);
+    if (!hasExplicacion) return;
+    await consume("pista");
+    dispatch({ type: SHOW_HINT });
   }
   async function reintentar() {
-    if (sinComodines) {
-      setShowNoComodines(true);
-      return;
+    const res = await controls.retry();
+    if (res?.ok) {
+      dispatch({
+        type: INIT,
+        questionKey: `${questionKey}::retry::${Date.now()}`,
+        tipo, puntos, hintText, hasExplicacion, media, question,
+        initialAnswer: initialAnswerFor(tipo, question),
+      });
     }
-    await consumirComodinServidor("reintentar");
-    setIntentos((i) => i + 1);
-    setMostrarPista(false);
-    setLocked(false);
-    setBloqueadoGlobal(false);
-    setResetKey(`${question?.id}_${Date.now()}`);
   }
-
   function handleSaltar() {
-    if ((locked || bloqueadoGlobal) && !sinComodines) {
-      setShowSaltarBloqueadoModal(true);
+    if (state.locked && comodines > 0) {
+      dispatch({ type: MODAL, name:"saltarBloqueado", open:true });
       return;
     }
-    onSkip?.();
+    controls.skip({ locked: state.locked });
   }
-
   function confirmarSaltar() {
-    setShowSaltarBloqueadoModal(false);
-    setBloqueadoGlobal(true);
-    onSkip?.();
+    dispatch({ type: MODAL, name:"saltarBloqueado", open:false });
+    controls.skip({ locked:true, confirmed:true });
   }
 
-  function handleChildResult(payload) {
-    const correcto = !!payload?.correct;
-    if (!correcto && !sinComodines) {
-      setLocked(true);
+  function handleCheck() {
+    if (!state.complete) return;
+    const correcto = evaluateAnswer(tipo, question, state.answer);
+    dispatch({ type: ATTEMPT });
+
+    if (!correcto) {
+      dispatch({ type: LOCK });
+      dispatch({ type: MODAL, name:"incorrect", open:true });
     }
-    const puntos_obtenidos =
-      correcto && !sinGanancias
-        ? calcularPuntaje(intentos + 1, pistas, puntos)
-        : 0;
-    const metaExtendida = {
-      ...(payload?.meta || {}),
-      explicacion: hintText,
+
+    const intentos = (state.intentos || 0) + 1;
+    const puntos_obtenidos = correcto && !sinGanancias
+      ? calcularPuntaje(intentos, state.pistas, puntos)
+      : 0;
+
+    const meta = {
+      explicacion: hasExplicacion ? hintText : "",
       scoring: {
-        correcto,
-        intentos: intentos + 1,
-        pistas_usadas: pistas,
-        tiempo_usado: null,
-        puntos_base: puntos,
-        puntos_obtenidos,
-        por_tiempo: false,
-        sin_ganancias: sinGanancias,
+        correcto, intentos, pistas_usadas: state.pistas, tiempo_usado: null,
+        puntos_base: puntos, puntos_obtenidos, por_tiempo:false, sin_ganancias: sinGanancias,
       },
       comodines_restantes: comodines,
-      sin_comodines: sinComodines,
+      sin_comodines: comodines <= 0,
       puede_ganar_coins: !sinGanancias && correcto,
       bloqueado_global: bloqueadoGlobal,
-      tipo_pregunta: payload?.meta?.tipo_pregunta || question?.tipo_pregunta || "",
+      tipo_pregunta: question?.tipo_pregunta || "",
     };
-    onResult?.({ ...payload, meta: metaExtendida });
+
+    onResult?.({ correct: correcto, answer: state.answer, meta });
   }
 
   return (
     <>
-      {GAMI_STYLES}
-
-      {/* PANEL PRINCIPAL DE LA PREGUNTA */}
-      <div
-        className="gami-panel gami-enter"
-        style={{
-          "--panel-h": "68vh",
-        }}
-      >
-        {/* Header pregunta (título, puntos y badge sin coins) */}
-        <div className="gami-headlineWrap">
-          <h3 className="gami-qTitle">{titulo}</h3>
-          <div className="gami-subRow">
-            {sinGanancias && (
-              <span className="gami-noCoinsBadge">
-                <Coins size={14} />
-                <span>Sin UTM Coins</span>
-              </span>
-            )}
+      {Q_STYLES}
+      <div className="q-shell q-enter">
+        <div className="q-head">
+          <div className="q-head-inner">
+            <h3 className="q-title">{titulo}</h3>
+            <div className="q-sub">
+              {sinGanancias && <span className="q-badge-danger"><Coins size={14} /> Sin UTM Coins</span>}
+            </div>
           </div>
         </div>
 
-        {/* BODY SCROLLEABLE */}
-        <div className="gami-body">
-          <CabeceraControles
-            comodines={comodines}
-            onPista={pedirPista}
-            onReintentar={reintentar}
-            busy={busy}
-            allowHint={hasExplicacion}
-          />
+        <div className="q-body">
+          <div className="q-inner">
+            <div className={`q-stage ${needsScroll ? "scrollable" : ""}`}>
+              <Toolbar
+                comodines={comodines}
+                allowHint={hasExplicacion}
+                showRetry={state.showRetry}
+                onPista={pedirPista}
+                onReintentar={reintentar}
+              />
 
-          {bloqueadoGlobal && !sinComodines && (
-            <div className="gami-locked-global">
-              <div className="gami-locked-global-title">
-                <span role="img" aria-label="candado">
-                  🔒
-                </span>
-                <span>Todas las preguntas están bloqueadas</span>
-              </div>
-              <div className="gami-locked-global-sub">
-                Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear toda la tarea.
-              </div>
+              {bloqueadoGlobal && comodines > 0 && (
+                <div className="q-alert" style={{ background:"#fff1f2", borderColor:"#fecaca", color:"#991b1b" }}>
+                  <b>🔒 Todas las preguntas están bloqueadas.</b>&nbsp;Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear la tarea.
+                </div>
+              )}
+
+              {state.mostrarPista && hasExplicacion && (
+                <div className="q-alert success">
+                  <Lightbulb size={16} /> <div><b>Pista:</b> {hintText}</div>
+                </div>
+              )}
+
+              {media ? <Media media={media} toAbsoluteUrl={toAbsoluteUrl} /> : null}
+
+              <QuestionBody
+                tipo={tipo}
+                question={question}
+                value={state.answer}
+                onChange={(val) => dispatch({ type: ANSWER_CHANGE, value: val, question })}
+                disabled={false}
+                showHint={state.mostrarPista}
+                hintText={hintText}
+              />
             </div>
-          )}
 
-          {mostrarPista && hintText && (
-            <div className="gami-alert success">
-              <Lightbulb size={16} />
-              <div>
-                <b>Pista:</b> {hintText}
-              </div>
-            </div>
-          )}
-
-          {media ? <RenderMedia media={media} toAbsoluteUrl={toAbsoluteUrl} /> : null}
-
-          {/* Tipos de pregunta */}
-          {tipo === "respuesta_corta" && (
-            <RespuestaCorta
-              key={resetKey}
-              question={question}
-              onResult={handleChildResult}
-              hintText={hintText}
-              showHint={mostrarPista}
-              locked={locked && !sinComodines}
+            <FooterActions
+              onPrimary={handleCheck}
+              primaryDisabled={!state.complete}
               onSkip={handleSaltar}
             />
-          )}
-
-          {tipo === "seleccion_multiple" && (
-            <SeleccionMultiple
-              key={resetKey}
-              question={question}
-              onResult={handleChildResult}
-              hintText={hintText}
-              showHint={mostrarPista}
-              locked={locked && !sinComodines}
-              onSkip={handleSaltar}
-            />
-          )}
-
-          {tipo === "verdadero_falso" && (
-            <VerdaderoFalso
-              key={resetKey}
-              question={question}
-              onResult={handleChildResult}
-              hintText={hintText}
-              showHint={mostrarPista}
-              locked={locked && !sinComodines}
-              onSkip={handleSaltar}
-            />
-          )}
-
-          {tipo === "completar" && (
-            <Completar
-              key={resetKey}
-              question={question}
-              onResult={handleChildResult}
-              hintText={hintText}
-              showHint={mostrarPista}
-              locked={locked && !sinComodines}
-              onSkip={handleSaltar}
-            />
-          )}
-
-          {tipo === "ordenamiento" && (
-            <Ordenamiento
-              key={resetKey}
-              question={question}
-              onResult={handleChildResult}
-              hintText={hintText}
-              showHint={mostrarPista}
-              locked={locked && !sinComodines}
-              onSkip={handleSaltar}
-            />
-          )}
-
-          {tipo === "emparejamiento" && (
-            <Emparejamiento
-              key={resetKey}
-              question={question}
-              onResult={handleChildResult}
-              hintText={hintText}
-              showHint={mostrarPista}
-              locked={locked && !sinComodines}
-              onSkip={handleSaltar}
-            />
-          )}
+            <div className="q-pad-bottom" />
+          </div>
         </div>
       </div>
 
-      {/* Modales estado comodines */}
-      <SaltarBloqueadoModal
-        open={showSaltarBloqueadoModal}
-        onClose={() => setShowSaltarBloqueadoModal(false)}
-        onConfirm={confirmarSaltar}
-      />
-      <NoComodinesModal
-        open={showNoComodines}
-        onClose={() => setShowNoComodines(false)}
-      />
-      <SinGananciasModal
-        open={showSinGananciasModal}
-        onClose={() => setShowSinGananciasModal(false)}
-      />
-    </>
-  );
-}
-
-/* ===== COMPONENTES DE PREGUNTA ===== */
-
-function RespuestaCorta({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
-  const [value, setValue] = useState("");
-  const [feedback, setFeedback] = useState(null);
-  const correct = question?.respuesta_correcta?.respuesta ?? "";
-
-  useEffect(() => {
-    setValue("");
-    setFeedback(null);
-  }, [question?.id]);
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (locked) return;
-    const ok = normalize(value) === normalize(correct);
-    setFeedback(ok ? "ok" : "bad");
-    onResult?.({
-      correct: !!ok,
-      answer: value,
-      meta: { explicacion: hintText, tipo_pregunta: question?.tipo_pregunta },
-    });
-  };
-
-  return (
-    <>
-      <form onSubmit={handleSubmit}>
-        <input
-          className="gami-input"
-          type="text"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="Escribe tu respuesta…"
-          disabled={locked}
-          style={{
-            opacity: locked ? 0.5 : 1,
-            cursor: locked ? "not-allowed" : "text",
-          }}
-        />
-
-        <div className="gami-submitRow">
-          <button
-            type="submit"
-            className="gami-submitBtn"
-            disabled={!value.trim() || locked}
-          >
-            Comprobar
-          </button>
-
-          <button
-            type="button"
-            className="gami-submitBtn"
-            onClick={onSkip}
-          >
-            Saltar
+      {/* ===== Modales ===== */}
+      <BaseModal open={state.modals?.saltarBloqueado}>
+        <div style={{ fontSize:44, marginBottom:10 }}>⚠️</div>
+        <div style={{ fontSize:"1.05rem", fontWeight:900, marginBottom:8, color:"#b91c1c" }}>¿Saltar pregunta bloqueada?</div>
+        <p style={{ marginBottom:16, color:"#374151" }}>
+          Si saltas esta pregunta mientras está bloqueada, <b>todas las preguntas</b> quedarán bloqueadas hasta que uses un comodín.
+        </p>
+        <div style={{ background:"#dbeafe", padding:12, borderRadius:8, marginBottom:18, border:"1px solid #3b82f6", fontSize:13, lineHeight:1.5, color:"#1e40af" }}>
+          💡 <b>Tip:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear sin afectar el resto.
+        </div>
+        <div style={{ display:"flex", flexWrap:"wrap", gap:10, justifyContent:"center" }}>
+          <button onClick={() => dispatch({ type: MODAL, name:"saltarBloqueado", open:false })} className="q-btn">Cancelar</button>
+          <button onClick={confirmarSaltar} className="q-primary" style={{ background:"#dc2626", boxShadow:"none" }}>
+            Saltar y bloquear todo
           </button>
         </div>
+      </BaseModal>
 
-      </form>
-
-      <Feedback
-        feedback={feedback}
-        hintText={hintText}
-        showHint={showHint}
-        locked={locked}
-      />
+      <BaseModal open={state.modals?.incorrect}>
+        <div style={{ display:"flex", justifyContent:"center", alignItems:"center", width:64, height:64, borderRadius:"999px", background:"#fee2e2", color:"#b91c1c", margin:"0 auto 12px" }}>
+          <X size={34} />
+        </div>
+        <div style={{ fontWeight:900, fontSize:"1.05rem", color:"#b91c1c", marginBottom:6 }}>
+          Respuesta incorrecta
+        </div>
+        <p style={{ color:"#374151", marginBottom:14 }}>
+          Tu intento no es correcto. Puedes <b>revisar la pista</b> o <b>reintentar</b> usando un comodín. Si cambias tu respuesta, se <b>desbloqueará</b> y podrás comprobar de nuevo.
+        </p>
+        {state.mostrarPista && (
+          <div className="q-alert success" style={{ marginBottom: 12 }}>
+            <Lightbulb size={16} /> <div><b>Pista:</b> {hintText}</div>
+          </div>
+        )}
+        <div style={{ display:"flex", flexWrap:"wrap", gap:10, justifyContent:"center" }}>
+          <button onClick={() => dispatch({ type: MODAL, name:"incorrect", open:false })} className="q-btn">
+            Entendido
+          </button>
+        </div>
+      </BaseModal>
     </>
   );
 }
 
-function SeleccionMultiple({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
-  const [feedback, setFeedback] = useState(null);
-  const opcionesBase = question?.opciones?.opciones || [];
-  const correctIds = question?.respuesta_correcta?.correctas || [];
-  const isSingle = correctIds.length === 1;
-  const [opciones, setOpciones] = useState(opcionesBase);
-  const [selected, setSelected] = useState([]);
+/* ======================= QuestionBody y tipos ======================= */
+function QuestionBody({ tipo, question, value, onChange, disabled, showHint, hintText }) {
+  switch (tipo) {
+    case "respuesta_corta":
+      return <RespuestaCorta value={value} onChange={onChange} disabled={disabled} onEnterCheckHint={showHint ? hintText : ""} />;
+    case "seleccion_multiple":
+      return <SeleccionOpciones question={question} value={value} onChange={onChange} disabled={disabled} />;
+    case "verdadero_falso": {
+      const vfQ = { ...question, opciones:{ opciones:[{ id:"verdadero", texto:"Verdadero" }, { id:"falso", texto:"Falso" }] } };
+      return <SeleccionOpciones question={vfQ} value={value} onChange={onChange} disabled={disabled} forceSingle />;
+    }
+    case "completar":
+      return <Completar question={question} value={value} onChange={onChange} disabled={disabled} showHint={showHint} hintText={hintText} />;
+    case "ordenamiento":
+      return <Ordenamiento question={question} value={value} onChange={onChange} disabled={disabled} />;
+    case "emparejamiento":
+      return <Emparejamiento question={question} value={value} onChange={onChange} disabled={disabled} />;
+    default:
+      return null;
+  }
+}
 
-  useEffect(() => {
-    setSelected([]);
-    setFeedback(null);
-    setOpciones(opcionesBase);
-  }, [question?.id]);
+/* === Presentacionales === */
+function RespuestaCorta({ value, onChange, disabled, onEnterCheckHint }) {
+  return (
+    <>
+      <input
+        className="q-input q-input--short"
+        type="text"
+        value={value || ""}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Escribe tu respuesta…"
+        disabled={disabled}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+      />
+      {onEnterCheckHint ? <div className="q-alert success" style={{ marginTop: 8 }}><Lightbulb size={16} /> <b>Tip:</b> {onEnterCheckHint}</div> : null}
+    </>
+  );
+}
+
+function SeleccionOpciones({ question, value, onChange, disabled, forceSingle=false }) {
+  const opciones = question?.opciones?.opciones || [];
+  const isSingle = forceSingle || (question?.respuesta_correcta?.correctas || []).length === 1;
+  const compact = opciones.length <= 4 && Math.max(0, ...opciones.map(o => String(o.texto ?? "").length)) <= 12;
+  const name = `opts-${question?.id || "q"}`;
 
   const toggle = (id) => {
-    if (locked) return;
-    if (isSingle) setSelected([id]);
-    else
-      setSelected((prev) =>
-        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-      );
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (locked) return;
-    const a = [...selected].sort((x, y) => String(x).localeCompare(String(y)));
-    const b = [...correctIds].sort((x, y) => String(x).localeCompare(String(y)));
-    const ok = JSON.stringify(a) === JSON.stringify(b);
-    setFeedback(ok ? "ok" : "bad");
-    onResult?.({
-      correct: !!ok,
-      answer: selected,
-      meta: { explicacion: hintText, tipo_pregunta: question?.tipo_pregunta },
-    });
+    if (isSingle) onChange([id]);
+    else {
+      const has = (value || []).includes(id);
+      onChange(has ? (value || []).filter(x => x !== id) : [...(value || []), id]);
+    }
   };
 
   return (
-    <>
-      <form onSubmit={handleSubmit}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {opciones.map((op) => (
-            <label
+    <div className="q-optStack" style={{ opacity: disabled ? .55 : 1 }}>
+      {compact ? (
+        <div className="q-optGrid">
+          {opciones.map(op => (
+            <button
               key={op.id}
-              className={
-                "gami-optionRow " +
-                (selected.includes(op.id) ? "selected" : "")
-              }
-              style={{
-                opacity: locked ? 0.5 : 1,
-                cursor: locked ? "not-allowed" : "pointer",
-              }}
+              type="button"
+              className={`q-pill ${(value || []).includes(op.id) ? "selected" : ""}`}
+              aria-pressed={(value || []).includes(op.id)}
+              onClick={() => !disabled && toggle(op.id)}
+              disabled={disabled}
             >
-              <div className="gami-radioWrap">
-                <input
-                  type={isSingle ? "radio" : "checkbox"}
-                  name="sm"
-                  checked={selected.includes(op.id)}
-                  onChange={() => toggle(op.id)}
-                  disabled={locked}
-                />
-                <span style={{ color: "#1b1a1a", fontSize: ".9rem", lineHeight: 1.4 }}>
-                  {op.texto}
-                </span>
-              </div>
-            </label>
+              <input type={isSingle ? "radio" : "checkbox"} name={name} checked={(value || []).includes(op.id)} readOnly hidden />
+              <span className="q-optLabel">{op.texto}</span>
+            </button>
           ))}
         </div>
-
-        <div className="gami-submitRow">
-          <button
-            type="submit"
-            className="gami-submitBtn"
-            disabled={selected.length === 0 || locked}
-          >
-            Comprobar
-          </button>
-
-          <button
-            type="button"
-            className="gami-submitBtn"
-            onClick={onSkip}
-          >
-            Saltar
-          </button>
-        </div>
-
-      </form>
-
-      <Feedback
-        feedback={feedback}
-        hintText={hintText}
-        showHint={showHint}
-        locked={locked}
-      />
-    </>
+      ) : (
+        opciones.map(op => (
+          <label key={op.id} className={`q-optRow ${(value || []).includes(op.id) ? "selected" : ""}`} style={{ cursor: disabled ? "not-allowed" : "pointer" }}>
+            <input
+              type={isSingle ? "radio" : "checkbox"}
+              name={name}
+              checked={(value || []).includes(op.id)}
+              onChange={() => !disabled && toggle(op.id)}
+              disabled={disabled}
+            />
+            <span className="q-optLabel">{op.texto}</span>
+          </label>
+        ))
+      )}
+    </div>
   );
 }
 
-function VerdaderoFalso({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
-  const [feedback, setFeedback] = useState(null);
-  const correct = question?.respuesta_correcta?.respuesta;
-  const [value, setValue] = useState(null);
-
-  useEffect(() => {
-    setValue(null);
-    setFeedback(null);
-  }, [question?.id]);
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (locked) return;
-    const ok = value && normalize(value) === normalize(correct);
-    setFeedback(ok ? "ok" : "bad");
-    onResult?.({
-      correct: !!ok,
-      answer: value,
-      meta: { explicacion: hintText, tipo_pregunta: question?.tipo_pregunta },
-    });
-  };
-
-  return (
-    <>
-      <form onSubmit={handleSubmit}>
-        <div className="vf-wrap">
-          {[{ texto: "Verdadero", valor: "verdadero" }, { texto: "Falso", valor: "falso" }].map((o) => (
-            <label
-              key={o.valor}
-              className={
-                "gami-optionRow " +
-                (value === o.valor ? "selected" : "")
-              }
-              style={{
-                opacity: locked ? 0.5 : 1,
-                cursor: locked ? "not-allowed" : "pointer",
-                maxWidth: "220px",
-              }}
-            >
-              <div className="gami-radioWrap">
-                <input
-                  type="radio"
-                  name="vf"
-                  checked={value === o.valor}
-                  onChange={() => !locked && setValue(o.valor)}
-                  disabled={locked}
-                />
-                <span style={{ color: "#1b1a1a", fontSize: ".9rem", lineHeight: 1.4 }}>
-                  {o.texto}
-                </span>
-              </div>
-            </label>
-          ))}
-        </div>
-
-        <div className="gami-submitRow">
-          <button
-            type="submit"
-            className="gami-submitBtn"
-            disabled={!value || locked}
-          >
-            Comprobar
-          </button>
-
-          <button
-            type="button"
-            className="gami-submitBtn"
-            onClick={onSkip}
-          >
-            Saltar
-          </button>
-        </div>
-
-      </form>
-
-      <Feedback
-        feedback={feedback}
-        hintText={hintText}
-        showHint={showHint}
-        locked={locked}
-      />
-    </>
-  );
-}
-
-function Completar({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
-  const [feedback, setFeedback] = useState(null);
+function Completar({ question, value, onChange, disabled, showHint, hintText }) {
   const texto = question?.opciones?.texto_con_espacios || "";
   const correct = question?.respuesta_correcta?.respuestas || [];
   const blocks = useMemo(() => texto.split("_____"), [texto]);
-  const blanksCount = Math.max(
-    correct.length,
-    blocks.length - 1,
-    question?.opciones?.numero_espacios || 0
-  );
-  const [answers, setAnswers] = useState(
-    Array.from({ length: blanksCount }, () => "")
-  );
-
-  useEffect(() => {
-    setAnswers(Array.from({ length: blanksCount }, () => ""));
-    setFeedback(null);
-  }, [question?.id, blanksCount]);
-
-  const handleChange = (i, v) => {
-    if (!locked)
-      setAnswers((prev) => prev.map((x, idx) => (idx === i ? v : x)));
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (locked) return;
-    const ok =
-      answers.length === blanksCount &&
-      answers.every(
-        (ans, i) => normalize(ans) === normalize(correct[i] ?? "")
-      );
-    setFeedback(ok ? "ok" : "bad");
-    onResult?.({
-      correct: !!ok,
-      answer: answers,
-      meta: { explicacion: hintText, tipo_pregunta: question?.tipo_pregunta },
-    });
-  };
-
-  const allFilled = answers.every((a) => a.trim());
+  const blanks = value?.length || 0;
 
   return (
     <>
-      <div style={{ marginBottom: 12, color: "#374151", opacity: locked ? 0.5 : 1 }}>
+      <div style={{ marginBottom:4, color:"#374151", opacity: disabled ? 0.55 : 1, lineHeight:1.7 }}>
         {blocks.map((chunk, i) => (
           <React.Fragment key={i}>
-            <span style={{ fontSize: ".9rem", lineHeight: 1.4 }}>{chunk}</span>
-            {i < blanksCount && (
+            <span style={{ fontSize: ".95rem" }}>{chunk}</span>
+            {i < blanks && (
               <input
-                className="gami-input"
-                style={{
-                  marginTop: 6,
-                  marginBottom: 10,
-                  opacity: locked ? 0.5 : 1,
-                  cursor: locked ? "not-allowed" : "text",
-                }}
+                className="q-input q-inline-input"
+                style={{ margin:"0 6px 8px" }}
                 type="text"
-                value={answers[i] || ""}
-                onChange={(e) => handleChange(i, e.target.value)}
-                disabled={locked}
+                value={value[i] || ""}
+                size={Math.max(6, Math.min(24, (correct[i]?.length || 10)))}  /* ancho por caracteres */
+                onChange={(e) => !disabled && onChange(value.map((x, idx) => idx === i ? e.target.value : x))}
+                disabled={disabled}
                 placeholder={`#${i + 1}`}
               />
             )}
           </React.Fragment>
         ))}
       </div>
-
-      <form onSubmit={handleSubmit}>
-        <div className="gami-submitRow">
-          <button
-            type="submit"
-            className="gami-submitBtn"
-            disabled={!allFilled || locked}
-          >
-            Comprobar
-          </button>
-
-          <button
-            type="button"
-            className="gami-submitBtn"
-            onClick={onSkip}
-          >
-            Saltar
-          </button>
-        </div>
-
-      </form>
-
-      <Feedback
-        feedback={feedback}
-        hintText={hintText}
-        showHint={showHint}
-        locked={locked}
-      />
+      {showHint && hintText ? (
+        <div className="q-alert success"><Lightbulb size={16} /> <div><b>Pista:</b> {hintText}</div></div>
+      ) : null}
     </>
   );
 }
 
-function Ordenamiento({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
-  const [feedback, setFeedback] = useState(null);
-  const opciones = (question?.opciones?.opciones || []).map((o) => ({
-    id: o.id,
-    texto: o.texto,
-  }));
-  const correctOrder = question?.respuesta_correcta?.orden_correcto || [];
-  const [items, setItems] = useState(opciones);
-
-  useEffect(() => {
-    setItems(opciones);
-    setFeedback(null);
-  }, [question?.id]);
-
+function Ordenamiento({ question, value, onChange, disabled }) {
+  const mapTexto = useMemo(() => {
+    const opciones = (question?.opciones?.opciones || []);
+    return Object.fromEntries(opciones.map(o => [String(o.id), o.texto]));
+  }, [question]);
   const move = (idx, dir) => {
-    if (locked) return;
+    if (disabled) return;
     const ni = idx + dir;
-    if (ni < 0 || ni >= items.length) return;
-    const copy = [...items];
-    const [el] = copy.splice(idx, 1);
-    copy.splice(ni, 0, el);
-    setItems(copy);
+    if (ni < 0 || ni >= value.length) return;
+    const arr = [...value];
+    const [el] = arr.splice(idx, 1);
+    arr.splice(ni, 0, el);
+    onChange(arr);
   };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (locked) return;
-    const ids = items.map((i) => i.id);
-    const ok = JSON.stringify(ids) === JSON.stringify(correctOrder);
-    setFeedback(ok ? "ok" : "bad");
-    onResult?.({
-      correct: !!ok,
-      answer: ids,
-      meta: { explicacion: hintText, tipo_pregunta: question?.tipo_pregunta },
-    });
-  };
-
   return (
-    <>
-      <ul className="ord-list" style={{ opacity: locked ? 0.5 : 1 }}>
-        {items.map((it, index) => (
-          <li key={it.id} className="ord-itemRow">
-            <div className="ord-indexPill">#{index + 1}</div>
-            <div className="ord-box">{it.texto}</div>
-            <div className="ord-moveGroup">
-              <button
-                type="button"
-                className="ord-btnMove"
-                onClick={() => move(index, -1)}
-                disabled={locked}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                className="ord-btnMove"
-                onClick={() => move(index, +1)}
-                disabled={locked}
-              >
-                ↓
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      <form onSubmit={handleSubmit} style={{ marginTop: 12 }}>
-        <div className="gami-submitRow">
-          <button
-            type="submit"
-            className="gami-submitBtn"
-            disabled={locked}
-          >
-            Comprobar
-          </button>
-
-          <button
-            type="button"
-            className="gami-submitBtn"
-            onClick={onSkip}
-          >
-            Saltar
-          </button>
-        </div>
-
-      </form>
-
-      <Feedback
-        feedback={feedback}
-        hintText={hintText}
-        showHint={showHint}
-        locked={locked}
-      />
-    </>
+    <ul className="q-ordList" style={{ opacity: disabled ? .55 : 1 }}>
+      {value.map((id, index) => (
+        <li key={id} className="q-ordRow">
+          <div className="q-ordIndex">#{index + 1}</div>
+          <div className="q-ordBox">{mapTexto[String(id)]}</div>
+          <div className="q-ordCtl">
+            <button type="button" className="q-ordBtn" onClick={() => move(index, -1)} disabled={disabled}>↑</button>
+            <button type="button" className="q-ordBtn" onClick={() => move(index, +1)} disabled={disabled}>↓</button>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function Emparejamiento({ question, onResult, hintText, showHint, locked, onSkip = () => { } }) {
-  const [feedback, setFeedback] = useState(null);
+function Emparejamiento({ question, value, onChange, disabled }) {
   const colA = question?.opciones?.columna_a || [];
   const colB = question?.opciones?.columna_b || [];
-  const correctPairs = question?.respuesta_correcta?.pares_correctos || [];
-
-  const [bOptions, setBOptions] = useState(() => {
-    const shuffled = [...colB];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    return shuffled;
-  });
-
-  const [mapping, setMapping] = useState(() => {
-    const init = {};
-    colA.forEach((a) => {
-      init[a.id] = "";
-    });
-    return init;
-  });
-
-  useEffect(() => {
-    const shuffled = [...colB];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    setBOptions(shuffled);
-    const init = {};
-    colA.forEach((a) => {
-      init[a.id] = "";
-    });
-    setMapping(init);
-    setFeedback(null);
-  }, [question?.id]);
-
-  const handleChange = (aId, bId) => {
-    if (!locked) {
-      setMapping((prev) => ({ ...prev, [aId]: bId }));
-    }
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (locked) return;
-    const userPairs = Object.entries(mapping).map(([a, b]) => ({
-      a: Number(a),
-      b: Number(b),
-    }));
-    const ok =
-      userPairs.length === correctPairs.length &&
-      userPairs.every((up) =>
-        correctPairs.some(
-          (cp) => Number(cp.a) === Number(up.a) && Number(cp.b) === Number(up.b)
-        )
-      );
-    setFeedback(ok ? "ok" : null); // solo OK muestra feedback
-    onResult?.({
-      correct: !!ok,
-      answer: userPairs,
-      meta: { explicacion: hintText, tipo_pregunta: question?.tipo_pregunta },
-    });
-  };
-
-  const allSelected = Object.values(mapping).every((v) => v !== "");
-
+  const [bOptions, setBOptions] = React.useState(() => shuffle(colB));
+  useEffect(() => { setBOptions(shuffle(colB)); }, [colB]);
   return (
-    <>
-      <div
-        className="emp-grid"
-        style={{ opacity: locked ? 0.5 : 1, fontSize: ".9rem", lineHeight: 1.4 }}
-      >
-        <div className="emp-colA">Columna A</div>
-        <div className="emp-colB">Columna B</div>
-
-        {colA.map((a) => (
-          <React.Fragment key={a.id}>
-            <div className="emp-boxA">{a.texto}</div>
-            <div className="emp-selectWrap">
-              <select
-                value={mapping[a.id] || ""}
-                onChange={(e) => handleChange(a.id, e.target.value)}
-                disabled={locked}
-              >
-                <option value="">Selecciona…</option>
-                {bOptions.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.texto}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </React.Fragment>
-        ))}
-      </div>
-
-      <form onSubmit={handleSubmit} style={{ marginTop: 12 }}>
-        <div className="gami-submitRow">
-          <button
-            type="submit"
-            className="gami-submitBtn"
-            disabled={!allSelected || locked}
-          >
-            Comprobar
-          </button>
-
-          <button
-            type="button"
-            className="gami-submitBtn"
-            onClick={onSkip}
-          >
-            Saltar
-          </button>
-        </div>
-
-      </form>
-
-      <Feedback
-        feedback={feedback}
-        hintText={hintText}
-        showHint={showHint}
-        locked={locked}
-      />
-    </>
-  );
-}
-
-function Feedback({ feedback, hintText, showHint, locked }) {
-  if (!feedback) return null;
-  const ok = feedback === "ok";
-
-  return (
-    <div
-      className={
-        "gami-feedbackBox " +
-        (ok ? "gami-feedback-ok" : "gami-feedback-bad")
-      }
-    >
-      {ok ? <Check size={18} /> : <X size={18} />}
-      <div style={{ fontWeight: 600 }}>
-        {ok ? "¡Correcto!" : "Respuesta incorrecta"}
-      </div>
-
-      {/* Si es incorrecta y además está locked, mostramos el mismo mensaje guía aquí (inline) */}
-      {!ok && locked && (
-        <div style={{ fontWeight: 500 }}>
-          — Usa <b>Pista</b> o <b>Reintentar</b> para continuar.
-        </div>
-      )}
-
-      {/* Si es correcta y hay pista visible, la incluimos aquí también */}
-      {ok && showHint && hintText && (
-        <div className="gami-feedback-hint">
-          — {hintText}
-        </div>
-      )}
+    <div className="q-pairGrid" style={{ opacity: disabled ? .55 : 1 }}>
+      <div className="q-pairHead">Columna A</div>
+      <div className="q-pairHead">Columna B</div>
+      {colA.map(a => (
+        <React.Fragment key={a.id}>
+          <div className="q-pairLeft">{a.texto}</div>
+          <div className="q-pairSelect">
+            <select
+              value={value[String(a.id)] || ""}
+              onChange={(e) => !disabled && onChange({ ...value, [String(a.id)]: e.target.value })}
+              disabled={disabled}
+            >
+              <option value="">Selecciona…</option>
+              {bOptions.map(b => <option key={b.id} value={b.id}>{b.texto}</option>)}
+            </select>
+          </div>
+        </React.Fragment>
+      ))}
     </div>
   );
 }
-
+function shuffle(arr){ const s=[...arr]; for(let i=s.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[s[i],s[j]]=[s[j],s[i]]} return s; }

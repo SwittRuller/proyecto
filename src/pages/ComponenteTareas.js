@@ -39,6 +39,8 @@ const ComponenteTareas = () => {
     getTaskActivityProgress,
     utmCoins,
     initComodinIfAbsent,
+    getComodinesState,
+    useComodin: callComodin,
   } = useFuncion();
 
   const [curso, setCurso] = useState(null);
@@ -120,45 +122,61 @@ const ComponenteTareas = () => {
   }, [loading, progressLoading, selectedComponent, codigoCurso, navigate, isUnlocked]);
 
   /* ===== Helpers actividades ===== */
-  const collectTaskActivities = useCallback((tarea) => {
-    if (!tarea) return [];
-    const childActs = Array.isArray(tarea.children)
-      ? tarea.children.filter((ch) => ch?.tipo === "actividad")
+  const collectTaskActivities = (tareaObj) => {
+    if (!tareaObj) return [];
+
+    const seen = new Set();
+    const items = [];
+
+    const pushAct = (raw, tipo_actividad, idxFallback = null) => {
+      if (!raw) return;
+      const ta = String(tipo_actividad || raw.tipo_actividad || "").toLowerCase();
+
+      // Solo contamos preguntas/juegos activos
+      if (ta !== "pregunta" && ta !== "juego") return;
+      if (raw.activo === false) return;
+
+      // Id robusto
+      let id = raw.id;
+      if (id == null || id === "") {
+        id = ta === "juego"
+          ? `juego-${tareaObj.id}-${idxFallback ?? Math.random().toString(36).slice(2)}`
+          : `pregunta-${tareaObj.id}-${idxFallback ?? Math.random().toString(36).slice(2)}`;
+      }
+
+      const key = `${ta}:${id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+
+      items.push({
+        ...raw,
+        id,
+        tipo: "actividad",
+        tipo_actividad: ta,
+        parent_id: tareaObj.id,
+        _label: ta === "juego" ? "Juego" : "Pregunta",
+      });
+    };
+
+    // 1) Prioridad: hijos estructurados
+    const childActs = Array.isArray(tareaObj.children)
+      ? tareaObj.children.filter((ch) => ch?.tipo === "actividad")
       : [];
 
-    if (childActs.length > 0) {
-      return childActs.map((a) => ({
-        ...a,
-        tipo: "actividad",
-        tipo_actividad: a.tipo_actividad ?? (a.tipo === "juego" ? "juego" : "pregunta"),
-      }));
+    childActs.forEach((a) => pushAct(a, a?.tipo_actividad));
+
+    // 2) Si no hay hijos válidos, caemos a preguntas/juegos planos
+    if (items.length === 0) {
+      (Array.isArray(tareaObj.preguntas) ? tareaObj.preguntas : []).forEach((p, idx) =>
+        pushAct(p, "pregunta", idx)
+      );
+      (Array.isArray(tareaObj.juegos) ? tareaObj.juegos : []).forEach((g, idx) =>
+        pushAct(g, "juego", idx)
+      );
     }
 
-    const list = [];
-    if (Array.isArray(tarea.preguntas)) {
-      tarea.preguntas.forEach((p, idx) => {
-        list.push({
-          ...p,
-          id: p.id ?? `pregunta-${tarea.id}-${idx}`,
-          tipo: "actividad",
-          tipo_actividad: "pregunta",
-          parent_id: tarea.id,
-        });
-      });
-    }
-    if (Array.isArray(tarea.juegos)) {
-      tarea.juegos.forEach((g, idx) => {
-        list.push({
-          ...g,
-          id: g.id ?? `juego-${tarea.id}-${idx}`,
-          tipo: "actividad",
-          tipo_actividad: "juego",
-          parent_id: tarea.id,
-        });
-      });
-    }
-    return list;
-  }, []);
+    return items;
+  };
 
   const buildActividadesVM = useCallback(
     (tarea) => {
@@ -304,6 +322,33 @@ const ComponenteTareas = () => {
     [curso, studentProgress, getActivityCountsAndProgress, isCompletedItem]
   );
 
+  const ensureLivesOnEnter = useCallback(
+    async (compId) => {
+      if (!compId) return;
+      try {
+        await initComodinIfAbsent?.(compId); // solo asegura registro/saldo de comodines del componente
+      } catch { /* no-op */ }
+    },
+    [initComodinIfAbsent]
+  );
+
+  const checkVidasForTask = useCallback(
+    async (tareaId) => {
+      try {
+        const st = await getComodinesState?.({ tareaId }).catch(() => null);
+        const vidas = Number(st?.vidas_restantes ?? 0);
+        const comodines = Number(st?.comodines_restantes ?? 0);
+        const compId = Number(st?.componente_id ?? 0);
+        return { ok: true, vidas, comodines, compId };
+      } catch (e) {
+        console.error('Error verificando vidas de la tarea:', e);
+        return { ok: false, vidas: 0, comodines: 0, compId: 0 };
+      }
+    },
+    [getComodinesState]
+  );
+
+
   /* ===== Iniciar tarea =====
      Siempre inicia en modo "start".
      Mandamos alreadyCompleted para que ResolverTarea no vuelva a dar monedas ni bloquear confirmExit.
@@ -318,26 +363,59 @@ const ComponenteTareas = () => {
     async (tarea, mode = "start") => {
       if (!tarea) return;
 
-      // ✅ Inicializar comodines a nivel de componente, no de tarea
+      // 1) Asegurar saldo de comodines a nivel de componente (no toca vidas)
       try {
         if (selectedComponent?.id) {
-          await initComodinIfAbsent?.(selectedComponent.id);
-          // Ejemplo esperado en el contexto:
-          // initComodinIfAbsent guarda algo tipo:
-          //   comodines[componentId] = { restantes: 3 }
-          // si no existía todavía.
+          await ensureLivesOnEnter(selectedComponent.id);
         }
-      } catch {
-        /* no-op si falla init del comodín */
+      } catch { /* no-op */ }
+
+      // 2) Verificar vidas de la tarea
+      const firstCheck = await checkVidasForTask(tarea.id);
+      if (!firstCheck.ok) {
+        alert("No se pudo verificar tus vidas para esta tarea. Intenta nuevamente.");
+        return;
       }
 
+      let { vidas, comodines, compId } = firstCheck;
+
+
+      if (vidas <= 0) {
+        // 2a) Si hay comodines, intentar añadir +1 vida automáticamente
+        if (comodines > 0 && compId) {
+          try {
+            await callComodin?.(String(compId), {
+              kind: "vida",           // <- soportado por tu API
+              tareaId: tarea.id,      // <- requerido para sumar vida a HOY
+              componenteId: compId,
+            });
+
+            const secondCheck = await checkVidasForTask(tarea.id);
+            if (!secondCheck.ok) {
+              alert("No se pudo verificar tus vidas luego de usar un comodín. Intenta nuevamente.");
+              return;
+            }
+            vidas = secondCheck.vidas;
+          } catch (e) {
+            console.error("Error usando comodín de vida:", e);
+          }
+        }
+
+        // 2b) Si aún no hay vidas, bloquear inicio
+        if (vidas <= 0) {
+          alert("No tienes vidas para esta tarea hoy. Compra/usa un comodín de vida para continuar.");
+          return;
+        }
+      }
+
+      // 3) Cargar actividades y navegar
       const actividadesVM = buildActividadesVM(tarea);
       const alreadyCompleted = wasTaskCompletedBefore(tarea);
 
       navigate(`/curso/${codigoCurso}/tarea/${tarea.id}/resolver`, {
         state: {
           cursoId: curso?.id,
-          componentId: selectedComponent?.id, // 👈 MUY IMPORTANTE para ResolverTarea
+          componentId: selectedComponent?.id, // importante para ResolverTarea
           tarea,
           actividades: actividadesVM,
           mode, // "start"
@@ -346,13 +424,15 @@ const ComponenteTareas = () => {
       });
     },
     [
+      buildActividadesVM,
+      wasTaskCompletedBefore,
       navigate,
       codigoCurso,
       curso?.id,
       selectedComponent?.id,
-      buildActividadesVM,
-      initComodinIfAbsent,
-      wasTaskCompletedBefore,
+      ensureLivesOnEnter,
+      checkVidasForTask,
+      callComodin,
     ]
   );
 
@@ -458,8 +538,9 @@ const ComponenteTareas = () => {
 
             <div className="hero-gamification">
               <GamificationStats
+                variant="component"
+                componentId={selectedComponent?.id}
                 onCoinsClick={handleGoStore}
-                onStreakClick={() => setOpenStreak(true)}
               />
             </div>
           </div>
@@ -473,8 +554,9 @@ const ComponenteTareas = () => {
 
           <div className="hero-gamification-desktop">
             <GamificationStats
+              variant="component"
+              componentId={selectedComponent?.id}
               onCoinsClick={handleGoStore}
-              onStreakClick={() => setOpenStreak(true)}
             />
           </div>
         </aside>
