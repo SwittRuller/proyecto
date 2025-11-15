@@ -238,6 +238,16 @@ function TaskInfoCard({ tarea, isReview }) {
   );
 }
 
+// Fisher–Yates in-place (retorna copia barajada)
+function shuffleArray(list) {
+  const a = Array.isArray(list) ? [...list] : [];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 function ProgressBlock({ total, correctCount, pct, activities, queue, results, isReview, questionCount, gameCount, lives = 3 }) {
   return (
     <div className="rt-card">
@@ -1069,10 +1079,12 @@ export default function ResolverTarea() {
         if (!tareaNode) throw new Error("Tarea no encontrada");
         setTarea(tareaNode);
 
-        // 4. Actividades de la tarea
-        const acts = collectTaskActivities(tareaNode);
+        // 4. Actividades de la tarea (barajar solo en modo "start")
+        const rawActs = collectTaskActivities(tareaNode);
+        const acts = isReview ? rawActs : shuffleArray(rawActs);
         setActivities(acts);
 
+        
         // 5. ID del componente padre
         const compId = findComponentIdForTask(struct, tid);
         setComponentId((prevVal) => prevVal ?? compId);
@@ -1502,15 +1514,15 @@ export default function ResolverTarea() {
                 </div>
               </div>
             ) : currentActivity ? (
-                <ActivityRunner
-                  key={currentActivity?.id}
-                  activity={currentActivity}
-                  onResult={handleResult}
-                  componentId={componentId}
-                  comodinesRefreshKey={comodinesRefreshKey}
-                  showInlineCorrect={showCorrectToast}
-                  controls={controls}
-                />
+              <ActivityRunner
+                key={currentActivity?.id}
+                activity={currentActivity}
+                onResult={handleResult}
+                componentId={componentId}
+                comodinesRefreshKey={comodinesRefreshKey}
+                showInlineCorrect={showCorrectToast}
+                controls={controls}
+              />
             ) : (
               <div className="rt-empty">
                 <span className="rt-dim">Cargando actividad…</span>
