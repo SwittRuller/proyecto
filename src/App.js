@@ -5,6 +5,7 @@ import React, { Suspense, lazy, useEffect, useState, useRef } from "react"
 import { OutageProvider } from "./context/OutageContext"
 import LoadingSpinner from "./components/LoadingSpinner"
 import GlobalOutageOverlay from "./components/GlobalOutageOverlay"
+import MediaPermissionGate from "./components/MediaPermissionGate"
 import {
   BrowserRouter as Router,
   Route,
@@ -188,8 +189,8 @@ function ExamGate() {
           })
 
           if (alive) {
-           // ✅ regla final: si hay presentación completada O ventana abierta → ir a Examen
-          setCanStartExam(Boolean(hasCompleted || isWindowOpen))
+            // ✅ regla final: si hay presentación completada O ventana abierta → ir a Examen
+            setCanStartExam(Boolean(hasCompleted || isWindowOpen))
             setLoading(false)
           }
         } catch (e) {
@@ -218,7 +219,18 @@ function ExamGate() {
   }
   if (loading) return <LoadingSpinner message="Verificando tu agendamiento…" />
 
-  return canStartExam ? <Examen /> : <AgendarExamen />
+  return canStartExam
+    ? (
+      <MediaPermissionGate
+        requireAudio={true}
+        requireVideo={true}
+        title="Permisos para el examen"
+        description="Para rendir tu examen, necesitamos acceso al micrófono y la cámara."
+      >
+        <Examen />
+      </MediaPermissionGate>
+    )
+    : <AgendarExamen />
 }
 
 /**

@@ -68,13 +68,13 @@ export default function AgendarExamen() {
   ]);
 
   // ---------- Reglas nuevas ----------
-  const ONE_MINUTE_MS = 60 * 1000; // ventana/cooldown de 1 minuto
-  const CANCEL_CUTOFF_MINUTES = 60; // regla previa: no cancelar a menos de 60m del inicio
+  // Cooldown corto (5s) para volver a agendar luego de cancelar
+  const COOLDOWN_MS = 5 * 1000;
 
   function getBookedAtMs(b) {
     const candidates = [
-      b?.agendado_en_ts,          // lo que ya pones en optimista
-      b?.fecha_agendamiento,      // <-- viene de agendamientos_examen
+      b?.agendado_en_ts,
+      b?.fecha_agendamiento,
       b?.fechaAgendamiento,
       b?.agendado_el,
       b?.created_at,
@@ -90,7 +90,6 @@ export default function AgendarExamen() {
     }
     return null;
   }
-
 
   // ---------- FIX helpers: id real y normalización ----------
   const pickBookingId = (obj) => {
@@ -114,7 +113,6 @@ export default function AgendarExamen() {
   const normalizeBookings = (list = []) =>
     list.map((x) => {
       const real = pickBookingId(x);
-      // intentar inferir "agendado_en_ts" si backend envía created_at/fecha_creacion
       const createdMs = getBookedAtMs(x);
       return {
         ...x,
@@ -132,7 +130,6 @@ export default function AgendarExamen() {
   function toMs(any) {
     if (any == null) return null;
     if (typeof any === "number") {
-      // heurística para s/ms
       return any > 1e12 ? any : any > 1e10 ? any : any * 1000;
     }
     if (typeof any === "string") {
@@ -143,7 +140,6 @@ export default function AgendarExamen() {
     }
     return null;
   }
-
 
   // Datos del curso
   const [loadingCourse, setLoadingCourse] = useState(true);
@@ -160,7 +156,7 @@ export default function AgendarExamen() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
 
-  // Tick para refrescar UI (ventanas/cooldowns)
+  // Tick para refrescar UI
   const [nowTs, setNowTs] = useState(Date.now());
   useEffect(() => {
     const i = setInterval(() => setNowTs(Date.now()), 1000);
@@ -183,7 +179,7 @@ export default function AgendarExamen() {
   useEffect(() => {
     try {
       localStorage.setItem(cooldownKey, String(bookCooldownUntil || 0));
-    } catch { }
+    } catch {}
   }, [bookCooldownUntil, cooldownKey]);
   const cooldownActive = nowTs < bookCooldownUntil;
   const cooldownSecsLeft = Math.max(0, Math.ceil((bookCooldownUntil - nowTs) / 1000));
@@ -229,22 +225,12 @@ export default function AgendarExamen() {
     return isNaN(dt.getTime()) ? null : dt;
   }
 
-  // ⬇️ AHORA incluye la ventana de 1 minuto DESDE EL AGENDAMIENTO
+  // ✅ Nueva regla: cancelar permitido hasta el inicio del examen (sin “1 día/60m”)
   function canCancelBooking(b) {
     if (!b) return false;
-
-    // Regla 1: no cancelar si faltan < 60 min para el inicio
     const start = toDateTime(b.fecha_examen, b.hora_inicio);
-    const okByExamCutoff = start
-      ? Date.now() < (start.getTime() - CANCEL_CUTOFF_MINUTES * 60 * 1000)
-      : true; // si no viene fecha/hora, no bloquees por esta regla
-
-    // Regla 2: permitir cancelar dentro del primer minuto de haber agendado (misclick)
-    const createdMs = getBookedAtMs(b);
-    const withinOneMinute = createdMs != null && (Date.now() - createdMs <= ONE_MINUTE_MS);
-
-    // Puedes cancelar si cumples cualquiera de las dos
-    return okByExamCutoff || withinOneMinute;
+    if (!start) return true;             // si no viene fecha/hora, permitir
+    return Date.now() < start.getTime(); // solo bloquear si ya inició
   }
 
   const closeTermsModal = () => {
@@ -363,7 +349,6 @@ export default function AgendarExamen() {
       return;
     }
 
-    // Virtual → T&C primero
     if (schedule?.is_virtual) {
       await openTermsModal(schedule);
       return;
@@ -395,28 +380,24 @@ export default function AgendarExamen() {
 
     try {
       const created = await selfScheduleExam?.(Number(schedule.id), Number(user.id), false);
-      // ⬇️ RECONCILIAR id real
       const realId = pickBookingId(created);
       if (realId != null) {
         setMyBookings((prev) =>
           prev.map((x) => (x.booking_id === tempId ? { ...x, booking_id: realId } : x))
         );
       } else {
-        // Fallback: sincronizar si el backend no devolvió id
         try {
           const fresh = await fnsRef.current.fetchMyExamBookings?.({ curso_id: Number(course.id), upcoming: true, user_id: user?.id });
           const list = normalizeBookings(fresh?.bookings || fresh?.items || []);
           setMyBookings((prev) => {
             const match = list.find((b) => b.horario_examen_id === schedule.id);
             if (!match) return list.length ? list : prev;
-            // preservar agendado_en_ts local si backend no lo envía
             return [{ ...match, agendado_en_ts: bookedTs }, ...prev.filter((x) => x.booking_id !== tempId)];
           });
         } catch { /* ignore */ }
       }
       setToast("✅ Te agendaste con éxito");
     } catch (e) {
-      // Revertir optimista si falla
       setMyBookings((prev) => prev.filter((x) => x.booking_id !== tempId));
       setSchedules((prev) =>
         prev.map((h) => (h.id === schedule.id ? { ...h, cupos_ocupados: Math.max(0, Number(h.cupos_ocupados || 0) - 1) } : h))
@@ -428,11 +409,10 @@ export default function AgendarExamen() {
     }
   };
 
-  // Confirmar T&C (virtual) con UI optimista + reconciliación del id real
+  // Confirmar T&C (virtual)
   const confirmTermsAndBook = async () => {
     if (!pendingSchedule || !termsAccepted || busy) return;
 
-    // bloquear por cooldown tras cancelar
     if (cooldownActive) {
       setSchedulesErr(`Debes esperar ${cooldownSecsLeft}s para volver a agendar.`);
       return;
@@ -466,7 +446,6 @@ export default function AgendarExamen() {
 
     try {
       const created = await selfScheduleExam?.(Number(s.id), Number(user.id), true);
-      // ⬇️ RECONCILIAR id real
       const realId = pickBookingId(created);
       if (realId != null) {
         setMyBookings((prev) =>
@@ -486,7 +465,6 @@ export default function AgendarExamen() {
       setToast("✅ Te agendaste con éxito");
       closeTermsModal();
     } catch (e) {
-      // Revertir
       setMyBookings((prev) => prev.filter((x) => x.booking_id !== tempId));
       setSchedules((prev) =>
         prev.map((h) => (h.id === s.id ? { ...h, cupos_ocupados: Math.max(0, Number(h.cupos_ocupados || 0) - 1) } : h))
@@ -498,14 +476,14 @@ export default function AgendarExamen() {
     }
   };
 
-  // Cancelar con UI optimista (resuelve id real antes de llamar API) + cooldown
+  // Cancelar con UI optimista + cooldown 5s para volver a agendar
   const handleCancelBooking = async (b) => {
     const busyKey = String(b.booking_id ?? `hid:${b.horario_examen_id || ""}:${b.fecha_examen || ""}:${b.hora_inicio || ""}`);
     if (cancelBusy[busyKey] || busy) return;
 
-    // Verificación extra por ventana de 1 minuto (por si llega a presionar justo en el cambio)
+    // Verificación: no permitir cancelar si el examen ya inició
     if (!canCancelBooking(b)) {
-      setSchedulesErr("No puedes cancelar: faltan menos de 60 minutos para el inicio y ya pasó el primer minuto tras agendar.");
+      setSchedulesErr("No puedes cancelar porque el examen ya ha iniciado.");
       return;
     }
 
@@ -568,8 +546,8 @@ export default function AgendarExamen() {
     try {
       await fnsRef.current.cancelMyExamBooking?.(bid, Number(user.id));
       setToast("✅ Agendamiento cancelado");
-      // ⬇️ Cooldown de 1 minuto para re-agendar
-      setBookCooldownUntil(Date.now() + ONE_MINUTE_MS);
+      // Cooldown corto de 5s para re-agendar
+      setBookCooldownUntil(Date.now() + COOLDOWN_MS);
     } catch (e) {
       // Revertir optimista si falla
       setMyBookings((prev) => [b, ...prev]);
@@ -845,35 +823,13 @@ export default function AgendarExamen() {
                 const start = toDateTime(b.fecha_examen, b.hora_inicio);
                 const finished = start ? start.getTime() <= nowTs : false;
 
-                const createdMs = getBookedAtMs(b);
-                const withinOneMinute = createdMs != null && (nowTs - createdMs <= ONE_MINUTE_MS);
-                const okByExamCutoff = start
-                  ? nowTs < (start.getTime() - CANCEL_CUTOFF_MINUTES * 60 * 1000)
-                  : true;
-
-                // Regla efectiva: puedes cancelar si se cumple cualquiera
-                const mayCancel = okByExamCutoff || withinOneMinute;
-
-                // Solo mostramos el timer si ESTÁS dentro de la zona de no-cancelación (<60m)
-                // y la única vía para cancelar es el minuto de gracia por misclick.
-                const allowByMisclick = !okByExamCutoff && withinOneMinute;
-                const secsLeft = allowByMisclick
-                  ? Math.max(0, Math.ceil((createdMs + ONE_MINUTE_MS - nowTs) / 1000))
-                  : 0;
-
+                const mayCancel = canCancelBooking(b);
                 const busyKey = String(b.booking_id ?? `hid:${b.horario_examen_id || ""}:${b.fecha_examen || ""}:${b.hora_inicio || ""}`);
                 const isCancelling = !!cancelBusy[busyKey];
 
-                let cancelTitle;
-                if (mayCancel) {
-                  cancelTitle = okByExamCutoff
-                    ? "Puedes cancelar hasta 60 min antes del inicio."
-                    : "Puedes cancelar dentro del primer minuto tras agendar.";
-                } else {
-                  cancelTitle = !okByExamCutoff
-                    ? "No puedes cancelar: faltan menos de 60 min y ya pasó el minuto de gracia."
-                    : "No se puede cancelar por ahora.";
-                }
+                const cancelTitle = mayCancel
+                  ? "Puedes cancelar hasta que inicie el examen."
+                  : "No puedes cancelar porque el examen ya ha iniciado.";
 
                 return (
                   <li
@@ -946,20 +902,6 @@ export default function AgendarExamen() {
                               }}
                             >
                               Finalizado
-                            </span>
-                          )}
-                          {allowByMisclick && (
-                            <span
-                              style={{
-                                padding: "2px 8px",
-                                borderRadius: 999,
-                                background: "#fff7ed",
-                                color: "#b45309",
-                                fontWeight: 700,
-                                fontSize: 12,
-                              }}
-                            >
-                              Cancela en {secsLeft}s
                             </span>
                           )}
                         </div>

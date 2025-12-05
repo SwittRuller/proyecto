@@ -37,6 +37,9 @@ function CircularComponent({
   isCompletedItem,
   isUnlockedItem,
   handleComponentClick,
+  /* 👇 nuevos */
+  innerRef,
+  domId,
 }) {
   const progress = toNumber(calculateRealProgress(component), 0);
   const completed = isCompletedItem(component);
@@ -45,6 +48,8 @@ function CircularComponent({
 
   return (
     <button
+      id={domId}
+      ref={innerRef}
       key={component.id}
       className={`circular-component ${completed ? "is-completed" : ""} ${!unlocked ? "is-locked" : ""}`}
       onClick={() => unlocked && handleComponentClick(component)}
@@ -93,6 +98,8 @@ const ModuleSection = React.memo(function ModuleSection({
   isCompletedItem,
   isUnlockedItem,
   handleComponentClick,
+  /* 👇 nuevo */
+  registerRef,
 }) {
   const progress = toNumber(calculateRealProgress(mod), 0);
   const t = typeStyle[mod.tipo] || {};
@@ -140,6 +147,9 @@ const ModuleSection = React.memo(function ModuleSection({
               isCompletedItem={isCompletedItem}
               isUnlockedItem={isUnlockedItem}
               handleComponentClick={handleComponentClick}
+              /* 👇 anclaje y ref p/Continuar */
+              domId={`comp-${c.id}`}
+              innerRef={(el) => registerRef(c.id, el)}
             />
           ))
         ) : (
@@ -316,6 +326,8 @@ const LevelSection = React.memo(function LevelSection({
   isCompletedItem,
   isUnlockedItem,
   handleComponentClick,
+  /* 👇 nuevo */
+  registerRef,
 }) {
   const t = typeStyle[nivel.tipo] || {};
   const progress = toNumber(calculateRealProgress(nivel), 0);
@@ -402,6 +414,8 @@ const LevelSection = React.memo(function LevelSection({
               isCompletedItem={isCompletedItem}
               isUnlockedItem={isUnlockedItem}
               handleComponentClick={handleComponentClick}
+              /* 👇 pasa el registrador de refs */
+              registerRef={registerRef}
             />
           ))}
       </div>
@@ -491,6 +505,17 @@ const CursoDetalle = () => {
   const [filter, setFilter] = useState("all")
   const [openStreak, setOpenStreak] = useState(false)
 
+  /* ==== HERO sticky y Continuar ==== */
+  const [stuck, setStuck] = useState(false)
+  const compRefs = React.useRef(new Map())
+  const registerRef = React.useCallback((id, el) => {
+    const m = compRefs.current
+    if (el) m.set(id, el)
+    else m.delete(id)
+  }, [])
+  const [nextTarget, setNextTarget] = useState(null)
+  const [showContinue, setShowContinue] = useState(false)
+
   useEffect(() => { initializeStudentData?.() }, [codigoCurso, initializeStudentData])
 
   useEffect(() => {
@@ -510,7 +535,6 @@ const CursoDetalle = () => {
     if (serialized !== prevSerialized) {
       prevFlagsRef.current = flags
       try { sessionStorage.setItem(`courseFlags:${curso.codigo_curso}`, serialized) } catch { }
-      // ✅ Nada de navigate aquí. Evitamos remounts innecesarios.
     }
   }, [curso, progressLoading, getCourseProgress])
 
@@ -639,6 +663,71 @@ const CursoDetalle = () => {
     return () => { if (raf) cancelAnimationFrame(raf) }
   }, [courseProgress]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* ====== Lógica “Continuar” ====== */
+  const computeNextTarget = React.useCallback(() => {
+    // primer componente desbloqueado e incompleto, en orden de árbol
+    for (const niv of estructura || []) {
+      for (const mod of (niv.children || [])) {
+        if (mod.tipo !== "modulo") continue;
+        for (const c of (mod.children || [])) {
+          if (c.tipo !== "componente") continue;
+          if (isUnlockedItem(c) && !isCompletedItem(c)) return c;
+        }
+      }
+    }
+    return null;
+  }, [estructura, isUnlockedItem, isCompletedItem])
+
+  useEffect(() => {
+    setNextTarget(computeNextTarget());
+  }, [estructura, filter, curso, computeNextTarget])
+
+  const updateContinueVisibility = React.useCallback(() => {
+    const c = nextTarget;
+    if (!c) { setShowContinue(false); return; }
+    const el = compRefs.current.get(c.id);
+    if (!el) { setShowContinue(true); return; } // si aún no está montado, mostramos CTA
+    const r = el.getBoundingClientRect();
+    // Mostrar sólo si está por DEBAJO de la vista actual (fuera de pantalla)
+    setShowContinue(r.top > (window.innerHeight + 40));
+  }, [nextTarget])
+
+  useEffect(() => { updateContinueVisibility(); }, [nextTarget, updateContinueVisibility])
+
+  useEffect(() => {
+    const onScroll = () => updateContinueVisibility();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [updateContinueVisibility])
+
+  const scrollToNextTarget = React.useCallback(() => {
+    const c = nextTarget;
+    if (!c) return;
+    const el = compRefs.current.get(c.id);
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.add("scroll-highlight");
+      setTimeout(() => el.classList.remove("scroll-highlight"), 1600);
+    } else {
+      // Fallback: abrir el componente si por alguna razón no está en el DOM
+      handleComponentClick(c);
+    }
+  }, [nextTarget, handleComponentClick])
+
+  /* ====== HERO sticky sentinel ====== */
+  useEffect(() => {
+    const sentinelId = `hero-sentinel-${codigoCurso}`;
+    const sentinel = document.getElementById(sentinelId);
+    if (!sentinel) return;
+    const obs = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting), { threshold: 1 });
+    obs.observe(sentinel);
+    return () => obs.disconnect();
+  }, [codigoCurso])
+
   if (loading || progressLoading) return <LoadingSpinner message="Cargando…" />
   if (!curso) return <div className="error-container"><p>Curso no encontrado</p></div>
 
@@ -652,11 +741,8 @@ const CursoDetalle = () => {
   }
 
 
-
-
   /* ====== Vista examen_solo ====== */
   if (String(curso?.tipo) === "examen_solo") {
-    // Datos opcionales con “fallbacks” seguros
     const minReq = Math.max(0, Math.min(100, Number(curso?.porcentaje_minimo_examen ?? curso?.porcentaje_minimo_aprobacion ?? 0)));
     const estado = String(curso?.estado ?? "inscrito");
     const notaFinal = (curso?.nota_final != null && !Number.isNaN(Number(curso?.nota_final))) ? Number(curso?.nota_final) : null;
@@ -791,14 +877,6 @@ const CursoDetalle = () => {
                 >
                   <Play size={16} /> Ir a Examen
                 </button>
-                {/* Puedes descomentar si tienes una ruta de agenda separada
-              <button
-                className="exSolo-btn exSolo-btn--ghost"
-                onClick={() => navigate(`/curso/${codigoCurso}/examen/agenda`)}
-              >
-                <CalendarDays size={16} /> Ver agenda
-              </button>
-              */}
               </div>
             </div>
 
@@ -927,18 +1005,112 @@ const CursoDetalle = () => {
         }
         .course-detail{ padding: clamp(16px, 2vw, 28px); max-width: 96%; margin: 0 auto; color: var(--text); }
 
-        @keyframes pulseGlow{ 0%,100%{opacity:.55} 50%{opacity:.85} }
+      /* ==== HERO Sticky Wrapper ==== */
+.hero-sentinel{ position: relative; width:100%; height:1px; }
+.hero-stick{
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px));
+  z-index: 30;
+  backdrop-filter: blur(6px) saturate(1.05);
+  -webkit-backdrop-filter: blur(6px);
+  padding-top: 8px;
+}
 
-        .hero{
-          display:grid; grid-template-columns: 1fr auto; gap:24px;
-          background: linear-gradient(135deg,#eef5ff,#f7fbff 60%,#ffffff);
-          border:1px solid var(--border); padding: 24px; border-radius: 20px; box-shadow: var(--shadow-1);
-        }
-        .hero-left h1{ margin: 6px 0 8px; color: var(--brand); font-size: clamp(22px, 3vw, 30px); letter-spacing: .2px; }
-        .hero-desc{ color: var(--muted); max-width: 720px; line-height: 1.6; }
-        .code-pill{ display:inline-flex; align-items:center; gap:8px; background:#fff; border:1px dashed #c7d2fe; color:#4338ca; padding:6px 10px; border-radius: 999px; font-weight:600; font-size:.85rem; }
-        .hero-hints{ display:flex; align-items:center; gap:8px; margin-top:8px; }
-        .hero-right{ display:flex; align-items:center; gap:16px; flex-wrap: wrap; }
+/* Contenedor visual del hero */
+.hero{
+  display:grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "title stats"
+    "extra stats";
+  align-items:center;
+  gap:16px;
+  background: linear-gradient(135deg,#eef5ff,#f7fbff 60%,#ffffff);
+  border:1px solid var(--border);
+  padding: 14px 16px;
+  border-radius: 16px;
+  box-shadow: var(--shadow-1);
+  transition: padding .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+/* Estado compacto al “pegarse” arriba: menor altura, oculta extra y reduce anillos */
+.hero-stick.is-stuck .hero{
+  padding: 8px 12px;
+  box-shadow: 0 10px 20px rgba(15,95,184,.06), inset 0 1px 0 rgba(255,255,255,.6);
+  border-color: #d8e6ff;
+}
+.hero-title-area{ grid-area: title; align-self:center; }
+.hero-extra-area{ grid-area: extra; }
+.hero-right{ grid-area: stats; align-self:center; justify-self:end; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+
+.hero-left h1{ margin:0; color: var(--brand); font-size: clamp(20px, 3vw, 28px); letter-spacing:.2px; }
+.title-inline{ display:inline-flex; align-items:center; gap:8px; margin-left:8px; flex-wrap:wrap; }
+
+.hero-desc{ color: var(--muted); max-width: 720px; line-height: 1.6; }
+.code-pill{
+  display:inline-flex; align-items:center; gap:8px;
+  background:#fff; border:1px dashed #c7d2fe; color:#4338ca;
+  padding:6px 10px; border-radius: 999px; font-weight:700; font-size:.82rem;
+}
+
+/* Ocultar detalles cuando está “stuck” para no tapar contenido */
+.hero-stick.is-stuck .hero .hero-extra-area{ display:none; }
+
+/* Anillo y stats responsivos y con “shrink” al pegarse */
+.course-ring{ width:140px; height:140px; transition: transform .18s ease; }
+.hero-stick.is-stuck .course-ring{ transform: scale(.86); }
+@media (max-width: 480px){
+  .course-ring{ width:116px; height:116px; }
+  .hero-stick.is-stuck .course-ring{ transform: scale(.9); }
+}
+
+/* Toggle discreto */
+.mini-link{
+  appearance:none; background:#fff; border:1px solid #c7d2fe; color:#1d4ed8; font-weight:800; font-size:.85rem;
+  display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; cursor:pointer;
+  box-shadow:0 8px 18px rgba(59,130,246,.12); transition: transform .18s, background .18s, box-shadow .18s, border-color .18s;
+}
+.mini-link:hover{ transform:translateY(-1px); background:#eff6ff; border-color:#93c5fd; box-shadow:0 12px 24px rgba(59,130,246,.18); }
+.mini-link:focus{ outline:2px solid #c7d2fe; outline-offset:2px; }
+.mini-link svg{ width:16px; height:16px; }
+.pulse-eye{ animation: pulseGlow 1.6s ease-in-out infinite; }
+@keyframes pulseGlow{ 0%,100%{ box-shadow:0 8px 18px rgba(59,130,246,.12);} 50%{ box-shadow:0 10px 26px rgba(59,130,246,.22);} }
+
+/* ===== Floating Action Button “Continuar” (abajo-derecha) ===== */
+.continue-fab{
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  display:inline-flex; align-items:center; gap:10px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border:1px solid #1d4ed8;
+  background: linear-gradient(135deg,#2563eb,#1d4ed8);
+  color:#fff; font-weight:800; font-size:14px;
+  box-shadow: 0 18px 36px rgba(37,99,235,.28), inset 0 1px 0 rgba(255,255,255,.35);
+  cursor:pointer;
+  transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+}
+.continue-fab:hover{ transform: translateY(-1px); filter: brightness(1.05); }
+.continue-fab:active{ transform: translateY(0); }
+@media (max-width: 480px){
+  .continue-fab{ padding: 12px 14px; font-size: 15px; border-radius: 12px; }
+}
+
+/* Resaltado al hacer “Continuar” */
+.scroll-highlight{
+  outline: 3px solid #22c55e;
+  border-radius: 16px;
+  animation: sh 1.2s ease-out 1;
+}
+@keyframes sh{
+  0%{ outline-color: rgba(34,197,94,0); }
+  20%{ outline-color: rgba(34,197,94,.9); }
+  100%{ outline-color: rgba(34,197,94,0); }
+}
+
         .course-ring{ position:relative; width:140px; height:140px; }
         .cr-title{ font-size:.8rem; color: var(--muted); }
 
@@ -999,6 +1171,18 @@ const CursoDetalle = () => {
         .pill.win{ border-color:#b7e4c7; background:#ecfdf5; color:#047857; }
         .pill.lock{ border-color:#fde68a; background:#fffbeb; color:#92400e; }
 
+        /* Resaltado al hacer "Continuar" */
+        .scroll-highlight{
+          outline: 3px solid #22c55e;
+          border-radius: 16px;
+          animation: sh 1.2s ease-out 1;
+        }
+        @keyframes sh{
+          0%{ outline-color: rgba(34,197,94,0); }
+          20%{ outline-color: rgba(34,197,94,.9); }
+          100%{ outline-color: rgba(34,197,94,0); }
+        }
+
         /* ===== Test Gate ===== */
         .test-gate{
           margin: 12px 0 14px; padding: 12px;
@@ -1050,162 +1234,92 @@ const CursoDetalle = () => {
         .ltm-btn.ghost:hover{ background:#f9fafb; }
         .ltm-btn.primary:hover{ filter:brightness(1.05); transform: translateY(-1px); }
 
-/* Toggle discreto pero más visible (reemplaza el bloque anterior) */
-.mini-link{
-  appearance:none;
-  background:#fff;
-  border:1px solid #c7d2fe;
-  color:#1d4ed8;
-  font-weight:800;
-  font-size:.85rem;
-  display:inline-flex;
-  align-items:center;
-  gap:6px;
-  padding:6px 10px;
-  border-radius:999px;
-  cursor:pointer;
-  box-shadow:0 8px 18px rgba(59,130,246,.12);
-  transition: transform .18s ease, background .18s ease, box-shadow .18s ease, border-color .18s ease;
-}
-.mini-link:hover{
-  transform: translateY(-1px);
-  background:#eff6ff;
-  border-color:#93c5fd;
-  box-shadow:0 12px 24px rgba(59,130,246,.18);
-}
-.mini-link:focus{
-  outline:2px solid #c7d2fe;
-  outline-offset:2px;
-}
-.mini-link svg{ width:16px; height:16px; }
-l título */
+        /* Toggle discreto */
+        .mini-link{
+          appearance:none; background:#fff; border:1px solid #c7d2fe; color:#1d4ed8; font-weight:800; font-size:.85rem;
+          display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; cursor:pointer;
+          box-shadow:0 8px 18px rgba(59,130,246,.12); transition: transform .18s, background .18s, box-shadow .18s, border-color .18s;
+        }
+        .mini-link:hover{ transform:translateY(-1px); background:#eff6ff; border-color:#93c5fd; box-shadow:0 12px 24px rgba(59,130,246,.18); }
+        .mini-link:focus{ outline:2px solid #c7d2fe; outline-offset:2px; }
+        .mini-link svg{ width:16px; height:16px; }
 
+        /* Layout de áreas del HERO */
+        .hero-title-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:space-between; }
+        .hero-title-area{ grid-area: title; align-self:center; }
+        .hero-extra-area{ grid-area: extra; }
+        .hero-right{ grid-area: stats; align-self:center; justify-self:end; }
 
-/* === Fila del título (estilo base) === */
-.hero-title-row{
-  display:flex;
-  align-items:center;
-  gap:12px;
-  flex-wrap:wrap;
-  justify-content:space-between;
-}
+        .hero{
+          grid-template-columns: 1fr auto;
+          grid-template-rows: auto auto;
+          grid-template-areas:
+            "title stats"
+            "extra stats";
+        }
+        .hero.compact{
+          grid-template-rows: auto;
+          grid-template-areas: "title stats";
+        }
+        .hero.compact .hero-extra-area{ display:none; }
 
-/* ====== HERO con áreas ====== */
-.hero{
-  display:grid;
-  grid-template-columns: 1fr auto;
-  grid-template-rows: auto auto;
-  grid-template-areas:
-    "title stats"
-    "extra stats";
-  align-items:center;               /* 👈 centra verticalmente title y stats */
-  gap:24px;
-  background: linear-gradient(135deg,#eef5ff,#f7fbff 60%,#ffffff);
-  border:1px solid var(--border);
-  padding: 24px;
-  border-radius: 20px;
-  box-shadow: var(--shadow-1);
-}
-
-.hero-title-area{ grid-area: title; align-self:center; }
-.hero-extra-area{ grid-area: extra; }
-.hero-right{ grid-area: stats; align-self:center; justify-self:end; display:flex; align-items:center; gap:16px; }
-
-/* Compacto: una sola fila, sin extra */
-.hero.compact{
-  grid-template-rows: auto;
-  grid-template-areas: "title stats";
-}
-.hero.compact .hero-extra-area{ display:none; }
-
-/* Fila título */
-.hero-title-row{
-  display:flex; align-items:center; gap:12px;
-  flex-wrap:wrap; justify-content:space-between;
-}
-.hero-left h1{ margin:0; color: var(--brand); font-size: clamp(22px, 3vw, 30px); letter-spacing:.2px; }
-
-/* Botón ojito con pulso cuando está cerrado */
-.title-inline{ display:inline-flex; align-items:center; gap:8px; margin-left:8px; flex-wrap:wrap; }
-.mini-link{ appearance:none; background:#fff; border:1px solid #c7d2fe; color:#1d4ed8; font-weight:800; font-size:.85rem;
-  display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; cursor:pointer;
-  box-shadow:0 8px 18px rgba(59,130,246,.12); transition: transform .18s, background .18s, box-shadow .18s, border-color .18s;
-}
-.mini-link:hover{ transform:translateY(-1px); background:#eff6ff; border-color:#93c5fd; box-shadow:0 12px 24px rgba(59,130,246,.18); }
-.mini-link:focus{ outline:2px solid #c7d2fe; outline-offset:2px; }
-.mini-link svg{ width:16px; height:16px; }
-
-/* brillo del ojito cuando los detalles están ocultos */
-.pulse-eye{ animation: pulseGlow 1.6s ease-in-out infinite; }
-@keyframes pulseGlow{
-  0%,100%{ box-shadow:0 8px 18px rgba(59,130,246,.12); }
-  50%{ box-shadow:0 10px 26px rgba(59,130,246,.22); }
-}
-
-  /* Alinea código + botón dentro del H1 */
-.title-inline{
-  display:inline-flex;
-  align-items:center;
-  gap:8px;
-  margin-left:8px;
-  flex-wrap:wrap;
-}
-  .pulse-eye{ animation: pulseGlow 1.6s ease-in-out infinite; }
-@keyframes pulseGlow{
-  0%,100%{ box-shadow:0 8px 18px rgba(59,130,246,.12); }
-  50%{ box-shadow:0 10px 26px rgba(59,130,246,.22); }
-}
-
-
-
+        .hero-left h1{ margin:0; color: var(--brand); font-size: clamp(22px, 3vw, 30px); letter-spacing:.2px; }
+        .title-inline{ display:inline-flex; align-items:center; gap:8px; margin-left:8px; flex-wrap:wrap; }
+        .pulse-eye{ animation: pulseGlow 1.6s ease-in-out infinite; }
       `}</style>
 
       <div className="course-detail">
-        {/* HERO */}
-        {/* HERO */}
-<div className={`hero ${!heroOpen ? "compact" : ""}`}>
-  {/* Título (izquierda, centrado vertical) */}
-  <div className="hero-title-area hero-left">
-    <div className="hero-title-row">
-      <h1>
-        {curso.nombre}
-        <span className="title-inline">
-          <span className="code-pill">{curso.codigo_curso}</span>
-          <button
-            className={`mini-link ${!heroOpen ? "pulse-eye" : ""}`}
-            onClick={toggleHeroOpen}
-            aria-expanded={heroOpen}
-            aria-controls="hero-extra"
-            title={heroOpen ? "Ocultar detalles del curso" : "Mostrar detalles del curso"}
-          >
-            {heroOpen ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </span>
-      </h1>
-    </div>
-  </div>
+        {/* Sentinela + HERO sticky */}
+        <div id={`hero-sentinel-${codigoCurso}`} className="hero-sentinel" aria-hidden="true" />
+        {/* Sentinela + HERO sticky comprimible */}
+        <div id={`hero-sentinel-${codigoCurso}`} className="hero-sentinel" aria-hidden="true" />
+        <div className={`hero-stick ${stuck ? "is-stuck" : ""}`}>
+          <div className="hero">
+            {/* Título */}
+            <div className="hero-title-area hero-left">
+              <div className="hero-title-row">
+                <h1>
+                  {curso.nombre}
+                  <span className="title-inline">
+                    <span className="code-pill">{curso.codigo_curso}</span>
+                    <button
+                      className={`mini-link ${!heroOpen ? "pulse-eye" : ""}`}
+                      onClick={toggleHeroOpen}
+                      aria-expanded={heroOpen}
+                      aria-controls="hero-extra"
+                      title={heroOpen ? "Ocultar detalles del curso" : "Mostrar detalles del curso"}
+                    >
+                      {heroOpen ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </span>
+                </h1>
+              </div>
+            </div>
 
-  {/* Círculos (derecha, centrados vertical) */}
-  <div className="hero-right">
-    <ProgressRing size={140} stroke={12} value={ringValue} label="Progreso" glow />
-    <GamificationStats
-      onCoinsClick={() => navigate(`/curso/${codigoCurso}/store`)}
-      onStreakClick={() => setOpenStreak(true)}
-    />
-  </div>
+            {/* Métricas / stats */}
+            <div className="hero-right">
+              <div className="course-ring">
+                <ProgressRing size={100} stroke={10} value={ringValue} label="Progreso" glow />
+              </div>
+              <GamificationStats
+                onCoinsClick={() => navigate(`/curso/${codigoCurso}/store`)}
+                onStreakClick={() => setOpenStreak(true)}
+              />
+            </div>
 
-  {/* Extra (debajo del título; al cerrar ojo se oculta por CSS) */}
-  <div id="hero-extra" className="hero-extra-area">
-    {heroOpen && (
-      <>
-        <p className="hero-desc">{curso.descripcion || "Este curso aún no tiene descripción."}</p>
-        <div className="hero-hints">
-          <Info size={16} /> <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
+            {/* Extra (se oculta automáticamente cuando está “stuck”) */}
+            <div id="hero-extra" className="hero-extra-area">
+              {heroOpen && (
+                <>
+                  <p className="hero-desc">{curso.descripcion || "Este curso aún no tiene descripción."}</p>
+                  <div className="hero-hints">
+                    <Info size={16} /> <span className="muted">Completa módulos para desbloquear nuevos componentes.</span>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </div>
-      </>
-    )}
-  </div>
-</div>
 
 
         {/* ESTRUCTURA */}
@@ -1230,6 +1344,8 @@ l título */
                 isCompletedItem={isCompletedItem}
                 isUnlockedItem={isUnlockedItem}
                 handleComponentClick={handleComponentClick}
+                /* 👇 registra refs para “Continuar” */
+                registerRef={registerRef}
               />
             ))
           ) : (
@@ -1244,6 +1360,18 @@ l título */
 
         {/* Modal de Racha */}
         <StreakModal open={openStreak} onClose={() => setOpenStreak(false)} totalDays={100} />
+        {/* FAB “Continuar” fijo abajo-derecha */}
+        {showContinue && nextTarget && (
+          <button
+            className="continue-fab"
+            onClick={scrollToNextTarget}
+            aria-label={`Continuar en ${nextTarget?.nombre ?? "siguiente"}`}
+            title={`Continuar en ${nextTarget?.nombre ?? "siguiente"}`}
+          >
+            <Play size={16} /> Continuar
+          </button>
+        )}
+
       </div>
     </>
   )

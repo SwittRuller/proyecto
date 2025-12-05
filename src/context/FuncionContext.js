@@ -59,7 +59,6 @@ export const FuncionProvider = ({ children }) => {
   const fetchCourses = useCallback(async (params) => {
     return await funcionService.fetchCourses(params);
   }, []);
-
   // Estudiante: solo cursos inscritos
   const fetchStudentCourses = async (params) => {
     return await funcionService.fetchStudentCourses(params);
@@ -482,6 +481,54 @@ export const FuncionProvider = ({ children }) => {
       completado
     };
   }, [getCourseStructureStudent, getCourseProgress]);
+
+
+  const ensureCourseProgress = useCallback(async (courseId) => {
+    // Si ya lo tenemos en memoria, devolverlo
+    if (courseProgressMap.hasOwnProperty(courseId)) {
+      return courseProgressMap[courseId];
+    }
+    try {
+      // Si hay cache de estructura y progreso, recalcula sin pegarle al backend
+      const struct = courseStructureCache[courseId];
+      const map = studentProgress[courseId];
+      if (struct && map) {
+        return computeAggregateCourseProgress(courseId, struct, Object.values(map));
+      }
+
+      // Caso normal: trae estructura+progreso y calcula
+      const res = await getCourseStructureStudent(courseId, true);
+      const progress = computeAggregateCourseProgress(
+        courseId,
+        res?.structure || [],
+        res?.progress || []
+      );
+      return progress;
+    } catch (e) {
+      console.error("[ensureCourseProgress] falló para curso", courseId, e);
+      return 0;
+    }
+  }, [
+    courseProgressMap,
+    courseStructureCache,
+    studentProgress,
+    computeAggregateCourseProgress,
+    getCourseStructureStudent,
+  ]);
+
+  const prefetchCoursesProgress = useCallback(async (courseIds, { concurrency = 4 } = {}) => {
+    if (!Array.isArray(courseIds) || courseIds.length === 0) return;
+    const queue = [...new Set(courseIds.map(Number).filter(Boolean))];
+    let idx = 0;
+    const workers = Array.from({ length: Math.min(concurrency, queue.length) }, () => (async () => {
+      while (idx < queue.length) {
+        const id = queue[idx++];
+        await ensureCourseProgress(id);
+      }
+    })());
+    await Promise.all(workers);
+  }, [ensureCourseProgress]);
+
 
   const refreshCourseProgress = async (courseId) => {
     const struct = courseStructureCache[courseId];
@@ -1209,6 +1256,8 @@ export const FuncionProvider = ({ children }) => {
       courseProgressMap,
       getCourseProgress,
       refreshCourseProgress,
+      ensureCourseProgress,
+      prefetchCoursesProgress,
       getOverallProgress,
       deleteLevelTestRef,
       createLevelTestRef,

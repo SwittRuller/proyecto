@@ -4,6 +4,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { useFuncion } from "../context/FuncionContext"
 import LoadingSpinner from "../components/LoadingSpinner"
+import ProgressRing from "./ui/ProgressRing"
 import { useAuth } from "../context/AuthContext"
 import { useNavigate, Link } from "react-router-dom"
 import "../CSS/CourseList.css"
@@ -88,25 +89,25 @@ function ExamQuickAction({ course, examApi }) {
 
   useEffect(() => {
     let alive = true
-    ;(async () => {
-      try {
-        setLoadingBook(true)
-        setErr("")
-        const mine = await fetchMyExamBookings?.({
-          curso_id: Number(course.id),
-          upcoming: true,
-          user_id: user?.id,
-        })
-        const items = Array.isArray(mine?.bookings) ? mine.bookings : mine?.items || []
-        if (!alive) return
-        setBook(items?.[0] || null)
-      } catch (e) {
-        if (!alive) return
-        setErr(e?.message || "No se pudo verificar tu agendamiento.")
-      } finally {
-        if (alive) setLoadingBook(false)
-      }
-    })()
+      ; (async () => {
+        try {
+          setLoadingBook(true)
+          setErr("")
+          const mine = await fetchMyExamBookings?.({
+            curso_id: Number(course.id),
+            upcoming: true,
+            user_id: user?.id,
+          })
+          const items = Array.isArray(mine?.bookings) ? mine.bookings : mine?.items || []
+          if (!alive) return
+          setBook(items?.[0] || null)
+        } catch (e) {
+          if (!alive) return
+          setErr(e?.message || "No se pudo verificar tu agendamiento.")
+        } finally {
+          if (alive) setLoadingBook(false)
+        }
+      })()
     return () => {
       alive = false
     }
@@ -356,8 +357,8 @@ function CourseCardGrid({
   const isStudent = currentRole === "estudiante"
   const realProgress = clamp(
     Number(getCourseProgress?.(course.id) ?? course.finalGrade ?? course.progress ?? 0),
+    console.log(course)
   )
-  const color = getProgressColor(realProgress)
 
   return (
     <div
@@ -374,11 +375,11 @@ function CourseCardGrid({
       onKeyDown={
         isStudent
           ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault()
-                onEnterCourse()
-              }
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault()
+              onEnterCourse()
             }
+          }
           : undefined
       }
     >
@@ -495,11 +496,10 @@ function CourseCardGrid({
                 <div className="final-grade">
                   <span className="grade-label">Nota final:</span>
                   <span
-                    className={`grade-value ${
-                      course.finalGrade >= course.minExamPercentage
-                        ? "passed"
-                        : "failed"
-                    }`}
+                    className={`grade-value ${course.finalGrade >= course.minExamPercentage
+                      ? "passed"
+                      : "failed"
+                      }`}
                   >
                     {course.finalGrade}%
                   </span>
@@ -529,9 +529,8 @@ function CourseCardGrid({
           <>
             <div className="course-status">
               <span
-                className={`status-indicator ${
-                  course.active ? "active" : "inactive"
-                }`}
+                className={`status-indicator ${course.active ? "active" : "inactive"
+                  }`}
               >
                 {course.active ? "ACTIVO" : "INACTIVO"}
               </span>
@@ -554,9 +553,8 @@ function CourseCardGrid({
           <>
             <div className="course-status">
               <span
-                className={`status-indicator ${
-                  course.active ? "active" : "inactive"
-                }`}
+                className={`status-indicator ${course.active ? "active" : "inactive"
+                  }`}
               >
                 {course.active ? "Activo" : "Inactivo"}
               </span>
@@ -573,16 +571,15 @@ function CourseCardGrid({
         {currentRole === "estudiante" && (
           <>
             <div className="circle-progress">
-              <div className="circle-wrap">
-                <Ring value={realProgress} color={color} />
-                <div
-                  className="circle-center"
-                  style={{ color }}
-                >
-                  {realProgress}%
-                </div>
-              </div>
-              <div className="circle-caption">Progreso</div>
+              <ProgressRing
+                value={realProgress}
+                size={110}
+                stroke={10}
+                glow={realProgress >= 80}
+                getColor={getProgressColor}     // usa tu mapa de colores actual
+                label="Progreso"
+                ariaLabel={`Progreso del curso ${realProgress}%`}
+              />
             </div>
             <div className="stat">
               <span className="icon">🎯</span>
@@ -602,54 +599,15 @@ function CourseCardGrid({
               {course.enrollmentStatus === "activo"
                 ? "Continuar"
                 : course.enrollmentStatus === "completado"
-                ? "Completado"
-                : course.enrollmentStatus === "retirado"
-                ? "Retirado"
-                : "Acceder"}
+                  ? "Completado"
+                  : course.enrollmentStatus === "retirado"
+                    ? "Retirado"
+                    : "Acceder"}
             </button>
           </>
         )}
       </aside>
     </div>
-  )
-}
-
-/* ============================================================
-   Ring circular de progreso (se reutiliza en tarjeta estudiante)
-   ============================================================ */
-const Ring = ({ size = 90, stroke = 10, value = 0, track = "#d9dbdcff", color }) => {
-  const val = toNumber(value, 0)
-  const r = (size - stroke) / 2
-  const c = 2 * Math.PI * r
-  return (
-    <svg
-      width={size}
-      height={size}
-      className="ring"
-      role="img"
-      aria-label={`Progreso ${val}%`}
-    >
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={track}
-        strokeWidth={stroke}
-      />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth={stroke}
-        strokeDasharray={c}
-        strokeDashoffset={c * (1 - val / 100)}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: "stroke-dashoffset .45s ease" }}
-      />
-    </svg>
   )
 }
 
@@ -664,6 +622,7 @@ export default function CourseList() {
     fetchMyExamBookings,
     getCourseProgress,
     progressLoading,
+    prefetchCoursesProgress,
   } = useFuncion()
 
   const { currentRole } = useAuth()
@@ -699,7 +658,7 @@ export default function CourseList() {
     setLayout(mode)
     try {
       localStorage.setItem("courseListLayout", mode)
-    } catch {}
+    } catch { }
   }
 
   // exam popover por curso
@@ -738,8 +697,8 @@ export default function CourseList() {
             code: courseData.codigo_curso,
             minExamPercentage: Number.parseFloat(
               courseData.porcentaje_minimo_examen ??
-                courseData.porcentaje_minimo_aprobacion ??
-                100,
+              courseData.porcentaje_minimo_aprobacion ??
+              100,
             ),
             active: courseData.activo,
             createdById: courseData.creado_por_id,
@@ -781,7 +740,7 @@ export default function CourseList() {
                 : null,
               progress: course.nota_final
                 ? Math.min(100, Number.parseFloat(course.nota_final))
-                : course.progreso ?? Math.floor(Math.random() * 100),
+                : (Number.isFinite(Number(course.progreso)) ? Number(course.progreso) : 0),
             }
           }
 
@@ -836,6 +795,16 @@ export default function CourseList() {
   const paginatedCourses = filteredCourses.slice(startIndex, endIndex)
   const totalPages = Math.ceil(filteredCourses.length / coursesPerPage)
 
+  // Después de calcular paginatedCourses:
+  useEffect(() => {
+    const ids = paginatedCourses.map(c => c.id);
+    prefetchCoursesProgress?.(ids, { concurrency: 3 }).catch(() => { });
+    // opcional: prefetch de la página siguiente para que se sienta instantáneo
+    const nextStart = currentPage * coursesPerPage;
+    const nextIds = filteredCourses.slice(nextStart, nextStart + coursesPerPage).map(c => c.id);
+    if (nextIds.length) prefetchCoursesProgress?.(nextIds, { concurrency: 2 }).catch(() => { });
+  }, [paginatedCourses, filteredCourses, currentPage, coursesPerPage, prefetchCoursesProgress]);
+
   const handleRetry = () => getCourses(currentPage)
 
   const getNoResultsMessage = () => {
@@ -861,7 +830,7 @@ export default function CourseList() {
           progress: flags.progress,
         }),
       )
-    } catch {}
+    } catch { }
     navigate(`/curso/${course.code}`, {
       state: {
         examEligible: !!flags.completed,
@@ -909,8 +878,8 @@ export default function CourseList() {
               {currentRole === "administrador"
                 ? "Administra todos los cursos de la plataforma"
                 : currentRole === "docente"
-                ? "Gestiona tus cursos asignados"
-                : "Accede a tus cursos y revisa tu progreso"}
+                  ? "Gestiona tus cursos asignados"
+                  : "Accede a tus cursos y revisa tu progreso"}
             </p>
           </div>
 
@@ -923,8 +892,8 @@ export default function CourseList() {
               {currentRole === "administrador"
                 ? "Administra todos los cursos de la plataforma"
                 : currentRole === "docente"
-                ? "Gestiona tus cursos asignados"
-                : "Accede a tus cursos y revisa tu progreso"}
+                  ? "Gestiona tus cursos asignados"
+                  : "Accede a tus cursos y revisa tu progreso"}
             </p>
           </div>
 
@@ -1035,9 +1004,8 @@ export default function CourseList() {
 
         {/* ================== LISTA / GRID ================== */}
         <div
-          className={`courses-list ${
-            layout === "list" ? "list-rows" : "grid-cards"
-          }`}
+          className={`courses-list ${layout === "list" ? "list-rows" : "grid-cards"
+            }`}
         >
           {/* Cabecera tipo tabla (solo vista lista y si hay cursos) */}
           {layout === "list" && paginatedCourses.length > 0 && (
@@ -1119,23 +1087,23 @@ export default function CourseList() {
 
               const studentStatus = isStudentView
                 ? {
-                    inscrito: { text: "Inscrito", color: "blue" },
-                    activo: { text: "Activo", color: "green" },
-                    completado: { text: "Completado", color: "success" },
-                    retirado: { text: "Retirado", color: "red" },
-                    suspendido: { text: "Suspendido", color: "orange" },
-                  }[course.enrollmentStatus] || {
-                    text: "Desconocido",
-                    color: "gray",
-                  }
+                  inscrito: { text: "Inscrito", color: "blue" },
+                  activo: { text: "Activo", color: "green" },
+                  completado: { text: "Completado", color: "success" },
+                  retirado: { text: "Retirado", color: "red" },
+                  suspendido: { text: "Suspendido", color: "orange" },
+                }[course.enrollmentStatus] || {
+                  text: "Desconocido",
+                  color: "gray",
+                }
                 : null
 
               const realProgress = clamp(
                 Number(
                   getCourseProgress?.(course.id) ??
-                    course.finalGrade ??
-                    course.progress ??
-                    0,
+                  course.finalGrade ??
+                  course.progress ??
+                  0,
                 ),
               )
 
@@ -1219,9 +1187,8 @@ export default function CourseList() {
                 ({filteredCourses.length} curso
                 {filteredCourses.length !== 1 ? "s" : ""}
                 {searchTerm
-                  ? ` encontrado${
-                      filteredCourses.length !== 1 ? "s" : ""
-                    }`
+                  ? ` encontrado${filteredCourses.length !== 1 ? "s" : ""
+                  }`
                   : " total"}
                 )
               </span>
