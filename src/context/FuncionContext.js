@@ -282,6 +282,7 @@ export const FuncionProvider = ({ children }) => {
     return await funcionService.cloneExamQuestion(examId, payload);
   };
 
+
   const updateExamQuestion = async (examId, questionId, payload) => {
     return await funcionService.updateExamQuestion(examId, questionId, payload);
   };
@@ -1200,6 +1201,10 @@ export const FuncionProvider = ({ children }) => {
     return data;
   }, [getStudentStreak, refreshUTMCoins]);
 
+  const uploadProctorSnapshot = async (payload) => {
+    return await funcionService.uploadProctorSnapshot(payload);
+  };
+
   useEffect(() => {
     if (user?.id) {
       // carga saldo, racha y registra conexión diaria (si aplica)
@@ -1209,6 +1214,22 @@ export const FuncionProvider = ({ children }) => {
       clearProgressData();
     }
   }, [user?.id, initializeStudentData]);
+
+  const fetchProctorPresentations = async (params = {}) => {
+    return await funcionService.fetchProctorPresentations(params);
+  };
+
+  const fetchProctorSnapshots = async (presentacionId) => {
+    return await funcionService.fetchProctorSnapshots(presentacionId);
+  };
+
+  const reviewProctorPresentation = async (presentacionId, body) => {
+    return await funcionService.reviewProctorPresentation(presentacionId, body);
+  };
+
+  const fetchProctorStats = async () => {
+    return await funcionService.fetchProctorStats();
+  };
 
   // ===========================================================
 
@@ -1224,8 +1245,13 @@ export const FuncionProvider = ({ children }) => {
   return (
     <FuncionContext.Provider value={{
       getTimeNow,
+      fetchProctorPresentations,
+      fetchProctorSnapshots,
+      reviewProctorPresentation,
+      fetchProctorStats,
       // ===== TIENDA (admin) =====
       claimStudentStreak,
+      uploadProctorSnapshot,
       adminListStoreItems,
       adminCreateStoreItem,
       adminUpdateStoreItem,

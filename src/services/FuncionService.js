@@ -1081,6 +1081,20 @@ export const funcionService = {
     });
   },
 
+
+  async uploadProctorSnapshot({ blob, presentacionId, examId, courseId }) {
+    const fd = new FormData();
+    fd.append("photo", blob, `snapshot-${Date.now()}.jpg`);
+    if (presentacionId != null) fd.append("presentacion_id", String(presentacionId));
+    if (examId != null) fd.append("exam_id", String(examId));
+    if (courseId != null) fd.append("course_id", String(courseId));
+
+    return authenticatedRequest("/api/exams/snapshots", {
+      method: "POST",
+      body: fd,
+    });
+  },
+
   async deleteExamQuestion(examId, questionId) {
     const res = await authService.authenticatedRequest(`/api/exams/${examId}/questions/${questionId}`, {
       method: 'DELETE',
@@ -1355,6 +1369,32 @@ export const funcionService = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  async fetchProctorPresentations(params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    const url = `/api/admin/presentations${qs ? `?${qs}` : ''}`;
+    return authenticatedRequest(url);
+  },
+
+  async fetchProctorSnapshots(presentacionId) {
+    const url = `/api/admin/presentations/${encodeURIComponent(presentacionId)}/snapshots`;
+    return authenticatedRequest(url);
+  },
+
+  async reviewProctorPresentation(presentacionId, body) {
+    return authenticatedRequest(
+      `/api/admin/presentations/${encodeURIComponent(presentacionId)}/review`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }
+    );
+  },
+
+  async fetchProctorStats() {
+    return authenticatedRequest(`/api/admin/stats`);
   },
 
   async getLevelTestStatus(nivelId) {

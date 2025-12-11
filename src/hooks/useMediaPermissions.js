@@ -15,13 +15,35 @@ const isSecure = (() => {
   } catch { return false }
 })()
 
-export function useMediaPermissions({ requireAudio = true, requireVideo = true } = {}) {
+async function deriveDeviceIdFromTrack(track, kind) {
+  if (!track) return null
+  // 1) Mejor fuente: settings.deviceId
+  try {
+    const id = track.getSettings?.().deviceId
+    if (id) return id
+  } catch {}
+  // 2) Safari a veces no expone deviceId: buscamos por label tras permiso
+  try {
+    const label = track.label
+    if (!label || !navigator?.mediaDevices?.enumerateDevices) return null
+    const devs = await navigator.mediaDevices.enumerateDevices()
+    const candidates = devs.filter(d => d.kind === (kind === "video" ? "videoinput" : "audioinput"))
+    const match = candidates.find(d => d.label === label) || candidates[0]
+    return match?.deviceId || null
+  } catch { return null }
+}
+
+export function useMediaPermissions({ requireAudio = true, requireVideo = true, persistKey = "proctor" } = {}) {
   const [micState, setMicState] = useState("prompt")     // 'granted' | 'denied' | 'prompt' | 'unavailable'
   const [camState, setCamState] = useState("prompt")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const streamRef = useRef(null)
   const listeners = useRef([])
+
+  // NUEVO: ids elegidos efectivamente
+  const [selectedCamId, setSelectedCamId] = useState(localStorage.getItem(`${persistKey}.camId`) || null)
+  const [selectedMicId, setSelectedMicId] = useState(localStorage.getItem(`${persistKey}.micId`) || null)
 
   const resetStream = () => {
     if (streamRef.current) {
@@ -79,10 +101,29 @@ export function useMediaPermissions({ requireAudio = true, requireVideo = true }
       const stream = await navigator.mediaDevices.getUserMedia(constraints)
       streamRef.current = stream
 
+      // Estados de permiso
       if (requireAudio) setMicState("granted")
       if (requireVideo) setCamState("granted")
 
-      // cerramos (solo es para permiso)
+      // ⬇️ NUEVO: capturamos los deviceId reales y los persistimos
+      const vTrack = requireVideo ? stream.getVideoTracks?.()[0] : null
+      const aTrack = requireAudio ? stream.getAudioTracks?.()[0] : null
+
+      const [camId, micId] = await Promise.all([
+        deriveDeviceIdFromTrack(vTrack, "video"),
+        deriveDeviceIdFromTrack(aTrack, "audio"),
+      ])
+
+      if (camId) {
+        setSelectedCamId(camId)
+        try { localStorage.setItem(`${persistKey}.camId`, camId) } catch {}
+      }
+      if (micId) {
+        setSelectedMicId(micId)
+        try { localStorage.setItem(`${persistKey}.micId`, micId) } catch {}
+      }
+
+      // Cerramos (solo era para permiso + descubrimiento)
       resetStream()
       return true
     } catch (e) {
@@ -102,7 +143,7 @@ export function useMediaPermissions({ requireAudio = true, requireVideo = true }
     } finally {
       setLoading(false)
     }
-  }, [requireAudio, requireVideo])
+  }, [requireAudio, requireVideo, persistKey])
 
   useEffect(() => {
     precheck()
@@ -118,6 +159,7 @@ export function useMediaPermissions({ requireAudio = true, requireVideo = true }
     (!requireVideo || camState === "granted")
 
   return {
-    micState, camState, error, loading, request, allGranted, secure: isSecure
+    micState, camState, error, loading, request, allGranted, secure: isSecure,
+    selectedCamId, selectedMicId,   // ⬅️ EXPORTADO
   }
 }

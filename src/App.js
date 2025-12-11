@@ -15,8 +15,11 @@ import {
   useLocation,
   matchPath,
   useOutletContext,
+  Navigate
 } from "react-router-dom"
 
+import ScheduleManager from "./components/examenes/ScheduleManager"
+import LevelTestsPanel from "./components/examenes/LevelTestsPanel"
 import { AuthProvider } from "./context/AuthContext"
 import { FuncionProvider, useFuncion } from "./context/FuncionContext"
 import { CourseStructureProvider } from "./context/CourseStructureContext"
@@ -315,6 +318,8 @@ function AdminLayout() {
 }
 
 const App = () => {
+  const AdminProctoring = lazy(() => import("./pages/admin/AdminProctoring"))
+
   return (
     <Router>
       <AuthProvider>
@@ -402,7 +407,13 @@ const App = () => {
                       <Route path="estudiantes" element={<AdminEstudiantes />} />
                       <Route path="reportes" element={<AdminReportes />} />
                       <Route path="configuracion" element={<AdminConfiguracion />} />
-                      <Route path="examenes" element={<AdminExamenes />} />
+                      <Route path="examenes" element={<AdminExamenes />}>
+                        {/* Default: redirige a horarios-examenes */}
+                        <Route index element={<Navigate to="horarios-examenes" replace />} />
+                        <Route path="horarios-examenes" element={<ScheduleManager />} />
+                        <Route path="test-nivel" element={<LevelTestsPanel />} />
+                        <Route path="proctoring" element={<AdminProctoring />} />
+                      </Route>
                       <Route path="tienda" element={<AdminTienda />} />
                     </Route>
 

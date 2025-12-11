@@ -13,28 +13,15 @@ export default function MediaPermissionGate({
   onSkip = () => {},
 }) {
   const {
-    micState, camState, error, loading, request, allGranted, secure
-  } = useMediaPermissions({ requireAudio, requireVideo })
+    micState, camState, error, loading, request, allGranted, secure,
+    selectedCamId, selectedMicId, // ⬅️ NUEVO
+  } = useMediaPermissions({ requireAudio, requireVideo, persistKey: "proctor" })
 
   if (allGranted) return children
 
   return (
-    <div style={{
-      minHeight: "60vh",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 24
-    }}>
-      <div style={{
-        width: "100%",
-        maxWidth: 520,
-        border: "1px solid #e5e7eb",
-        borderRadius: 16,
-        padding: 24,
-        background: "#fff",
-        boxShadow: "0 8px 24px rgba(0,0,0,.06)"
-      }}>
+    <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <div style={{ width: "100%", maxWidth: 520, border: "1px solid #e5e7eb", borderRadius: 16, padding: 24, background: "#fff", boxShadow: "0 8px 24px rgba(0,0,0,.06)" }}>
         <h2 style={{ marginTop: 0, marginBottom: 8 }}>{title}</h2>
         <p style={{ color: "#6b7280", marginTop: 0 }}>{description}</p>
 
@@ -47,6 +34,11 @@ export default function MediaPermissionGate({
         <ul style={{ lineHeight: 1.8, marginBottom: 12 }}>
           {requireAudio && <li>Micrófono: <b>{micState}</b></li>}
           {requireVideo && <li>Cámara: <b>{camState}</b></li>}
+          {(selectedCamId || selectedMicId) && (
+            <li style={{ color: "#6b7280", fontSize: 13 }}>
+              Dispositivos fijados: {selectedCamId ? `camId=${selectedCamId}` : ""} {selectedMicId ? `• micId=${selectedMicId}` : ""}
+            </li>
+          )}
         </ul>
 
         {error && (
@@ -91,7 +83,7 @@ export default function MediaPermissionGate({
         <details style={{ marginTop: 16 }}>
           <summary>¿Problemas concediendo permisos?</summary>
           <ol style={{ marginTop: 8, color: "#6b7280" }}>
-            <li>Haz clic en el candado de la barra de direcciones &rarr; “Permisos del sitio”.</li>
+            <li>Haz clic en el candado de la barra de direcciones → “Permisos del sitio”.</li>
             <li>Configura <b>Cámara</b> y <b>Micrófono</b> en “Permitir”.</li>
             <li>Recarga la página.</li>
           </ol>
