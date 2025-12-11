@@ -424,7 +424,19 @@ export default function PreguntaRenderer({ question, onResult, controls }) {
     dispatch({ type: ATTEMPT });
 
     if (!correcto) {
-      dispatch({ type: LOCK });
+      // vidas actuales antes de consumir por el fallo
+      const vidasActuales = Number(controls?.estado?.vidas ?? 0);
+      // tras este fallo, perderás una vida (lo hace controls.loseLife() en el padre)
+      const vidasLuegoDelFallo = vidasActuales - 1;
+
+      // Solo bloquea si te quedas sin vidas después del fallo,
+      // o si ya existe un bloqueo global
+      const debeBloquear =
+        (vidasLuegoDelFallo <= 0) || Boolean(bloqueadoGlobal);
+
+      if (debeBloquear) {
+        dispatch({ type: LOCK });
+      }
       dispatch({ type: MODAL, name: "incorrect", open: true });
     }
 
