@@ -231,9 +231,9 @@ function isComplete(tipo, question, answer) {
 }
 
 /* ======================= REDUCER ======================= */
-const INIT="INIT", ANSWER_CHANGE="ANSWER_CHANGE", SHOW_HINT="SHOW_HINT", LOCK="LOCK", MODAL="MODAL", ATTEMPT="ATTEMPT";
+const INIT = "INIT", ANSWER_CHANGE = "ANSWER_CHANGE", SHOW_HINT = "SHOW_HINT", LOCK = "LOCK", MODAL = "MODAL", ATTEMPT = "ATTEMPT";
 function reducer(state, action) {
-  switch(action.type){
+  switch (action.type) {
     case INIT:
       return {
         ...state,
@@ -250,7 +250,7 @@ function reducer(state, action) {
         showRetry: false,
         answer: action.initialAnswer,
         complete: isComplete(action.tipo, action.question, action.initialAnswer),
-        modals: { saltarBloqueado:false, incorrect:false },
+        modals: { saltarBloqueado: false, incorrect: false },
       };
     case ANSWER_CHANGE: {
       const newComplete = isComplete(state.tipo, action.question, action.value);
@@ -261,20 +261,20 @@ function reducer(state, action) {
         complete: newComplete,
         locked: changed ? false : state.locked,
         showRetry: changed ? false : state.showRetry,
-        modals: changed ? { ...state.modals, incorrect:false } : state.modals,
+        modals: changed ? { ...state.modals, incorrect: false } : state.modals,
       };
     }
-    case SHOW_HINT: return { ...state, mostrarPista:true, pistas: state.pistas + 1, locked:false, showRetry:false };
-    case LOCK: return { ...state, locked:true, showRetry:true };
+    case SHOW_HINT: return { ...state, mostrarPista: true, pistas: state.pistas + 1, locked: false, showRetry: false };
+    case LOCK: return { ...state, locked: true, showRetry: true };
     case MODAL: return { ...state, modals: { ...state.modals, [action.name]: action.open } };
-    case ATTEMPT: return { ...state, intentos: (state.intentos||0)+1 };
+    case ATTEMPT: return { ...state, intentos: (state.intentos || 0) + 1 };
     default: return state;
   }
 }
-function usePreguntaReducer(seed){ return useReducer(reducer, { ...seed, modals:{ saltarBloqueado:false, incorrect:false } }); }
+function usePreguntaReducer(seed) { return useReducer(reducer, { ...seed, modals: { saltarBloqueado: false, incorrect: false } }); }
 
 /* ======================= UI ======================= */
-const FooterActions = ({ onPrimary, primaryDisabled, onSkip, primaryLabel="Comprobar", tip }) => (
+const FooterActions = ({ onPrimary, primaryDisabled, onSkip, primaryLabel = "Comprobar", tip }) => (
   <div className="q-footer">
     <div className="q-actions">
       <button type="button" className="q-btn" onClick={onSkip} title="Saltar esta actividad">
@@ -284,7 +284,7 @@ const FooterActions = ({ onPrimary, primaryDisabled, onSkip, primaryLabel="Compr
         {primaryLabel}
       </button>
     </div>
-    {tip ? <div style={{ marginTop:6, fontSize:'.82rem', color:'#6b7280' }}>{tip}</div> : null}
+    {tip ? <div style={{ marginTop: 6, fontSize: '.82rem', color: '#6b7280' }}>{tip}</div> : null}
   </div>
 );
 
@@ -306,7 +306,7 @@ function Media({ media, toAbsoluteUrl }) {
     return (
       <div className="q-media">
         <figure>
-          <audio controls src={abs} style={{ width:"100%" }} />
+          <audio controls src={abs} style={{ width: "100%" }} />
           {media.caption ? <figcaption>{media.caption}</figcaption> : null}
         </figure>
       </div>
@@ -343,13 +343,13 @@ function Toolbar({ comodines, allowHint, showRetry, onPista, onReintentar }) {
 export default function PreguntaRenderer({ question, onResult, controls }) {
   const { toAbsoluteUrl } = useCourseStructure();
 
-  const tipo       = question?.tipo_pregunta || "respuesta_corta";
-  const titulo     = question?.pregunta || question?.nombre || "Pregunta";
-  const puntos     = Number(question?.puntos ?? 1) || 1;
-  const hintText   = question?.pista || question?.opciones?.pista || question?.explicacion || question?.respuesta_correcta?.explicacion || "";
+  const tipo = question?.tipo_pregunta || "respuesta_corta";
+  const titulo = question?.pregunta || question?.nombre || "Pregunta";
+  const puntos = Number(question?.puntos ?? 1) || 1;
+  const hintText = question?.pista || question?.opciones?.pista || question?.explicacion || question?.respuesta_correcta?.explicacion || "";
   const hasExplicacion = Boolean(String(hintText || "").trim());
-  const media      = question?.media || question?.opciones?.media || null;
-  const questionKey= `${question?.id || "q"}::${tipo}`;
+  const media = question?.media || question?.opciones?.media || null;
+  const questionKey = `${question?.id || "q"}::${tipo}`;
 
   const { estado, consume } = controls;
   const comodines = estado.comodines;
@@ -390,6 +390,9 @@ export default function PreguntaRenderer({ question, onResult, controls }) {
   async function reintentar() {
     const res = await controls.retry();
     if (res?.ok) {
+      // (opcional) cerrar modal de incorrecto si seguía abierto
+      dispatch({ type: MODAL, name: "incorrect", open: false });
+      // Reinicio de la pregunta (ya lo haces) con nueva "seed"
       dispatch({
         type: INIT,
         questionKey: `${questionKey}::retry::${Date.now()}`,
@@ -398,26 +401,31 @@ export default function PreguntaRenderer({ question, onResult, controls }) {
       });
     }
   }
+
   function handleSaltar() {
     if (state.locked && comodines > 0) {
-      dispatch({ type: MODAL, name:"saltarBloqueado", open:true });
+      dispatch({ type: MODAL, name: "saltarBloqueado", open: true });
       return;
     }
     controls.skip({ locked: state.locked });
   }
   function confirmarSaltar() {
-    dispatch({ type: MODAL, name:"saltarBloqueado", open:false });
-    controls.skip({ locked:true, confirmed:true });
+    dispatch({ type: MODAL, name: "saltarBloqueado", open: false });
+    controls.skip({ locked: true, confirmed: true });
   }
 
   function handleCheck() {
     if (!state.complete) return;
+    if (state.locked) { // sigue bloqueado hasta que cambie algo
+      dispatch({ type: MODAL, name: "incorrect", open: true });
+      return;
+    }
     const correcto = evaluateAnswer(tipo, question, state.answer);
     dispatch({ type: ATTEMPT });
 
     if (!correcto) {
       dispatch({ type: LOCK });
-      dispatch({ type: MODAL, name:"incorrect", open:true });
+      dispatch({ type: MODAL, name: "incorrect", open: true });
     }
 
     const intentos = (state.intentos || 0) + 1;
@@ -429,7 +437,7 @@ export default function PreguntaRenderer({ question, onResult, controls }) {
       explicacion: hasExplicacion ? hintText : "",
       scoring: {
         correcto, intentos, pistas_usadas: state.pistas, tiempo_usado: null,
-        puntos_base: puntos, puntos_obtenidos, por_tiempo:false, sin_ganancias: sinGanancias,
+        puntos_base: puntos, puntos_obtenidos, por_tiempo: false, sin_ganancias: sinGanancias,
       },
       comodines_restantes: comodines,
       sin_comodines: comodines <= 0,
@@ -466,7 +474,7 @@ export default function PreguntaRenderer({ question, onResult, controls }) {
               />
 
               {bloqueadoGlobal && comodines > 0 && (
-                <div className="q-alert" style={{ background:"#fff1f2", borderColor:"#fecaca", color:"#991b1b" }}>
+                <div className="q-alert" style={{ background: "#fff1f2", borderColor: "#fecaca", color: "#991b1b" }}>
                   <b>🔒 Todas las preguntas están bloqueadas.</b>&nbsp;Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear la tarea.
                 </div>
               )}
@@ -478,13 +486,12 @@ export default function PreguntaRenderer({ question, onResult, controls }) {
               )}
 
               {media ? <Media media={media} toAbsoluteUrl={toAbsoluteUrl} /> : null}
-
               <QuestionBody
                 tipo={tipo}
                 question={question}
                 value={state.answer}
                 onChange={(val) => dispatch({ type: ANSWER_CHANGE, value: val, question })}
-                disabled={false}
+                disabled={state.locked || bloqueadoGlobal}
                 showHint={state.mostrarPista}
                 hintText={hintText}
               />
@@ -492,7 +499,7 @@ export default function PreguntaRenderer({ question, onResult, controls }) {
 
             <FooterActions
               onPrimary={handleCheck}
-              primaryDisabled={!state.complete}
+              primaryDisabled={!state.complete || state.locked}
               onSkip={handleSaltar}
             />
             <div className="q-pad-bottom" />
@@ -502,30 +509,30 @@ export default function PreguntaRenderer({ question, onResult, controls }) {
 
       {/* ===== Modales ===== */}
       <BaseModal open={state.modals?.saltarBloqueado}>
-        <div style={{ fontSize:44, marginBottom:10 }}>⚠️</div>
-        <div style={{ fontSize:"1.05rem", fontWeight:900, marginBottom:8, color:"#b91c1c" }}>¿Saltar pregunta bloqueada?</div>
-        <p style={{ marginBottom:16, color:"#374151" }}>
+        <div style={{ fontSize: 44, marginBottom: 10 }}>⚠️</div>
+        <div style={{ fontSize: "1.05rem", fontWeight: 900, marginBottom: 8, color: "#b91c1c" }}>¿Saltar pregunta bloqueada?</div>
+        <p style={{ marginBottom: 16, color: "#374151" }}>
           Si saltas esta pregunta mientras está bloqueada, <b>todas las preguntas</b> quedarán bloqueadas hasta que uses un comodín.
         </p>
-        <div style={{ background:"#dbeafe", padding:12, borderRadius:8, marginBottom:18, border:"1px solid #3b82f6", fontSize:13, lineHeight:1.5, color:"#1e40af" }}>
+        <div style={{ background: "#dbeafe", padding: 12, borderRadius: 8, marginBottom: 18, border: "1px solid #3b82f6", fontSize: 13, lineHeight: 1.5, color: "#1e40af" }}>
           💡 <b>Tip:</b> Usa <b>Pista</b> o <b>Reintentar</b> para desbloquear sin afectar el resto.
         </div>
-        <div style={{ display:"flex", flexWrap:"wrap", gap:10, justifyContent:"center" }}>
-          <button onClick={() => dispatch({ type: MODAL, name:"saltarBloqueado", open:false })} className="q-btn">Cancelar</button>
-          <button onClick={confirmarSaltar} className="q-primary" style={{ background:"#dc2626", boxShadow:"none" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
+          <button onClick={() => dispatch({ type: MODAL, name: "saltarBloqueado", open: false })} className="q-btn">Cancelar</button>
+          <button onClick={confirmarSaltar} className="q-primary" style={{ background: "#dc2626", boxShadow: "none" }}>
             Saltar y bloquear todo
           </button>
         </div>
       </BaseModal>
 
       <BaseModal open={state.modals?.incorrect}>
-        <div style={{ display:"flex", justifyContent:"center", alignItems:"center", width:64, height:64, borderRadius:"999px", background:"#fee2e2", color:"#b91c1c", margin:"0 auto 12px" }}>
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", width: 64, height: 64, borderRadius: "999px", background: "#fee2e2", color: "#b91c1c", margin: "0 auto 12px" }}>
           <X size={34} />
         </div>
-        <div style={{ fontWeight:900, fontSize:"1.05rem", color:"#b91c1c", marginBottom:6 }}>
+        <div style={{ fontWeight: 900, fontSize: "1.05rem", color: "#b91c1c", marginBottom: 6 }}>
           Respuesta incorrecta
         </div>
-        <p style={{ color:"#374151", marginBottom:14 }}>
+        <p style={{ color: "#374151", marginBottom: 14 }}>
           Tu intento no es correcto. Puedes <b>revisar la pista</b> o <b>reintentar</b> usando un comodín. Si cambias tu respuesta, se <b>desbloqueará</b> y podrás comprobar de nuevo.
         </p>
         {state.mostrarPista && (
@@ -533,8 +540,8 @@ export default function PreguntaRenderer({ question, onResult, controls }) {
             <Lightbulb size={16} /> <div><b>Pista:</b> {hintText}</div>
           </div>
         )}
-        <div style={{ display:"flex", flexWrap:"wrap", gap:10, justifyContent:"center" }}>
-          <button onClick={() => dispatch({ type: MODAL, name:"incorrect", open:false })} className="q-btn">
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
+          <button onClick={() => dispatch({ type: MODAL, name: "incorrect", open: false })} className="q-btn">
             Entendido
           </button>
         </div>
@@ -551,7 +558,7 @@ function QuestionBody({ tipo, question, value, onChange, disabled, showHint, hin
     case "seleccion_multiple":
       return <SeleccionOpciones question={question} value={value} onChange={onChange} disabled={disabled} />;
     case "verdadero_falso": {
-      const vfQ = { ...question, opciones:{ opciones:[{ id:"verdadero", texto:"Verdadero" }, { id:"falso", texto:"Falso" }] } };
+      const vfQ = { ...question, opciones: { opciones: [{ id: "verdadero", texto: "Verdadero" }, { id: "falso", texto: "Falso" }] } };
       return <SeleccionOpciones question={vfQ} value={value} onChange={onChange} disabled={disabled} forceSingle />;
     }
     case "completar":
@@ -583,7 +590,7 @@ function RespuestaCorta({ value, onChange, disabled, onEnterCheckHint }) {
   );
 }
 
-function SeleccionOpciones({ question, value, onChange, disabled, forceSingle=false }) {
+function SeleccionOpciones({ question, value, onChange, disabled, forceSingle = false }) {
   const opciones = question?.opciones?.opciones || [];
   const isSingle = forceSingle || (question?.respuesta_correcta?.correctas || []).length === 1;
   const compact = opciones.length <= 4 && Math.max(0, ...opciones.map(o => String(o.texto ?? "").length)) <= 12;
@@ -641,14 +648,14 @@ function Completar({ question, value, onChange, disabled, showHint, hintText }) 
 
   return (
     <>
-      <div style={{ marginBottom:4, color:"#374151", opacity: disabled ? 0.55 : 1, lineHeight:1.7 }}>
+      <div style={{ marginBottom: 4, color: "#374151", opacity: disabled ? 0.55 : 1, lineHeight: 1.7 }}>
         {blocks.map((chunk, i) => (
           <React.Fragment key={i}>
             <span style={{ fontSize: ".95rem" }}>{chunk}</span>
             {i < blanks && (
               <input
                 className="q-input q-inline-input"
-                style={{ margin:"0 6px 8px" }}
+                style={{ margin: "0 6px 8px" }}
                 type="text"
                 value={value[i] || ""}
                 size={Math.max(6, Math.min(24, (correct[i]?.length || 10)))}  /* ancho por caracteres */
@@ -724,4 +731,4 @@ function Emparejamiento({ question, value, onChange, disabled }) {
     </div>
   );
 }
-function shuffle(arr){ const s=[...arr]; for(let i=s.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[s[i],s[j]]=[s[j],s[i]]} return s; }
+function shuffle(arr) { const s = [...arr]; for (let i = s.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[s[i], s[j]] = [s[j], s[i]] } return s; }

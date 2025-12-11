@@ -436,48 +436,51 @@ function useTaskControls({ tareaId, componentId, goNext, getComodinesState, call
     goNext();
   };
 
-
   const loseLife = async () => {
+    // Si ya no hay vidas antes de intentar quitar otra:
     if (estado.vidas <= 0) {
-      setModals(m => ({ ...m, noLives: true }));
-      onOpenBuyComodin?.();
+      // 🔒 Solo bloquear si TAMBIÉN no hay comodines
+      if (estado.comodines <= 0) {
+        setModals(m => ({ ...m, noLives: true }));
+        onOpenBuyComodin?.();
+      }
+      // 👇 Si hay comodines, NO mostramos modal; el usuario puede usar Reintentar/Pista
       return;
     }
 
-    let nextLives = null;
+    let afterLives = Math.max(0, estado.vidas - 1);
+    let srvComodines = estado.comodines;
+    let srvVidas = afterLives;
+
     const ownerCompId = componentId ?? null;
     const idForCall = String(ownerCompId ?? tareaId ?? "");
 
     try {
-      // 🔑 IMPORTANTE: primer arg = componentId (si existe)
       const data = await callComodin?.(idForCall, {
         kind: "quitar_vida",
         componenteId: ownerCompId ?? undefined,
-        tareaId, // vidas son por tarea
+        tareaId,
       });
 
-      setEstado((s) => {
-        const serverLives = Number.isFinite(data?.vidas_restantes) ? Number(data.vidas_restantes) : s.vidas - 1;
-        nextLives = serverLives;
-        const serverComodines = Number.isFinite(data?.comodines_restantes) ? Number(data.comodines_restantes) : s.comodines;
-        const sinG = !!data?.sin_ganancias || serverComodines <= 0;
-        const bloqueadoG = !!data?.bloqueado_global && !sinG ? data.bloqueado_global : s.bloqueadoGlobal;
-        return { ...s, vidas: serverLives, comodines: serverComodines, sinGanancias: sinG, bloqueadoGlobal: bloqueadoG };
-      });
+      srvVidas = Number.isFinite(data?.vidas_restantes) ? Number(data.vidas_restantes) : afterLives;
+      srvComodines = Number.isFinite(data?.comodines_restantes) ? Number(data.comodines_restantes) : estado.comodines;
+      applyServerState(data, { decVida: !Number.isFinite(data?.vidas_restantes) ? 1 : 0 });
     } catch {
-      setEstado((s) => {
-        nextLives = Math.max(0, s.vidas - 1);
-        return { ...s, vidas: nextLives };
-      });
+      setEstado(s => ({ ...s, vidas: afterLives }));
+      srvVidas = afterLives;
+      srvComodines = estado.comodines;
     }
 
-    if (nextLives !== null && nextLives <= 0) {
-      setModals(m => ({ ...m, noLives: true }));
-      onOpenBuyComodin?.();
+    // Si te quedaste sin vidas:
+    if (srvVidas <= 0) {
+      if (srvComodines <= 0) {
+        // 👉 Sin comodines: mostramos modal y ofrecemos compra
+        setModals(m => ({ ...m, noLives: true }));
+        onOpenBuyComodin?.();
+      }
+      // 👉 Con comodines: NO mostramos modal. El usuario puede usar Reintentar/Pista.
     }
   };
-
-
 
 
   return {
@@ -1084,7 +1087,7 @@ export default function ResolverTarea() {
         const acts = isReview ? rawActs : shuffleArray(rawActs);
         setActivities(acts);
 
-        
+
         // 5. ID del componente padre
         const compId = findComponentIdForTask(struct, tid);
         setComponentId((prevVal) => prevVal ?? compId);
@@ -1362,12 +1365,20 @@ export default function ResolverTarea() {
   });
 
   useEffect(() => {
-    if (controls?.estado?.vidas <= 0) {
+    const v = controls?.estado?.vidas ?? 0;
+    const c = controls?.estado?.comodines ?? 0;
+
+    if (v <= 0 && c <= 0) {
+      // ✅ Solo bloquear/sugerir salida si NO hay comodines
       setCanLeaveSafely(true);
       setConfirmExitOpen(false);
       setHardLockNoLives(true);
+    } else {
+      // ❌ No bloquear si hay comodines disponibles
+      setHardLockNoLives(false);
     }
-  }, [controls?.estado?.vidas]);
+  }, [controls?.estado?.vidas, controls?.estado?.comodines]);
+
 
   const handleResult = useCallback(
     (res) => {
@@ -1645,21 +1656,40 @@ export default function ResolverTarea() {
           <div className="cxm-card">
             <div className="cxm-ribbon" style={{ background: 'linear-gradient(90deg,#0f172a,#1f2937)' }}>Vidas agotadas</div>
             <h4 className="cxm-title">Te has quedado sin vidas</h4>
-            <p className="cxm-msg">
-              No puedes seguir intentando por ahora. Compra un <b>comodín</b> para continuar
-              o vuelve al componente.
-            </p>
+
+            {controls.estado.comodines > 0 ? (
+              <p className="cxm-msg">
+                No puedes seguir intentando sin comodín. Usa <b>Reintentar</b> o <b>Pista</b> (consumen comodín) para continuar con la tarea.
+              </p>
+            ) : (
+              <p className="cxm-msg">
+                No puedes seguir intentando por ahora. Compra un <b>comodín</b> para continuar o vuelve al componente.
+              </p>
+            )}
+
             <div className="cxm-actions">
-              <button
-                className="rt-btn cxm-btn-cancel"
-                onClick={() => {
-                  controls.setModals(m => ({ ...m, noLives: false }));
-                  setConfirmBuyOpen(true); // abrir compra directa
-                }}
-              >
-                Comprar comodín
-              </button>
-              {/* 👇 usar salida directa sin confirmación */}
+              {controls.estado.comodines > 0 ? (
+                // 👉 Solo cerrar el modal si aún tiene comodines (no forzamos compra)
+                <button
+                  className="rt-btn cxm-btn-cancel"
+                  onClick={() => controls.setModals(m => ({ ...m, noLives: false }))}
+                >
+                  Entendido
+                </button>
+              ) : (
+                // 👉 Sin comodines: sí ofrecemos compra directa
+                <button
+                  className="rt-btn cxm-btn-cancel"
+                  onClick={() => {
+                    controls.setModals(m => ({ ...m, noLives: false }));
+                    setConfirmBuyOpen(true);
+                  }}
+                >
+                  Comprar comodín
+                </button>
+              )}
+
+              {/* Salida rápida siempre disponible */}
               <button className="rt-btn cxm-btn-confirm" onClick={leaveNow}>
                 Volver al componente
               </button>
@@ -1667,6 +1697,7 @@ export default function ResolverTarea() {
           </div>
         </div>
       )}
+
 
       {RT_STYLES}
     </div>
