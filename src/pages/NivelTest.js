@@ -511,8 +511,6 @@ const NivelTest = () => {
             <span className="q-type">{labelTipo(current.tipo)}</span>
           </div>
 
-          <h3 className="q-title">{current.enunciado}</h3>
-
           <PreguntaExamTestRenderer
             key={current.id}
             question={current}

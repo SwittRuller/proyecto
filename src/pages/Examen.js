@@ -143,15 +143,18 @@ const readOptionsForView = (q) => {
 const getEnunciado = (q) => q?.enunciado ?? q?.texto ?? q?.pregunta ?? q?.title ?? q?.titulo ?? "Pregunta"
 
 const reasonMap = {
-  visibility_hidden: "La pestaña perdió visibilidad.",
+  attention_required: "Debes mantener el examen en foco y en pantalla completa.",
+  visibility_hidden: "Cambiaste de pestaña o la página se ocultó.",
   window_blur: "Saliste de la ventana del examen.",
   fullscreen_exit: "Saliste de pantalla completa.",
-  page_hide: "La página fue ocultada.",
-  hotkey_navigation: "Se detectó un atajo de navegación/búsqueda.",
+  page_hide: "La página se ocultó o se navegó fuera del examen.",
+  hotkey_navigation: "Se detectó un atajo de teclado no permitido (navegación o copia).",
   request_fullscreen: "Se solicitó volver a pantalla completa.",
-  start: "Debes mantener el foco en el examen.",
+  start: "Debes mantener el foco en el examen y estar en pantalla completa.",
   sync: "Vuelve al modo seguro para continuar.",
-  // 'still_blocked' u otras se mostrarán con el mensaje genérico
+  focus: "Vuelve al examen para continuar.",
+  visibility_change: "Regresa al examen para continuar.",
+  fullscreen_enter: "Se detectó pantalla completa. Continúa el examen.",
 };
 
 /* ========================
@@ -614,29 +617,28 @@ export default function Examen() {
   const kiosk = useExamKiosk({
     maxViolations: 6,
     storageKey: kioskStorageKey,
+    repeatStrikeMs: 4500,        // ✅ NUEVO: advertencia repetida
     onViolation: () => { setKioskWarn(true) },
     onTooManyViolations: async () => {
       setAutoClosedByPolicy(true)
       await doSubmitRef.current?.(true)
     },
     onAttentionRequired: () => { setKioskWarn(true) },
-    countPageHide: false,            // << evita strike al cerrar/ocultar
-    preventDefaultOnHotkeys: true,   // << bloquea atajos peligrosos
+    countPageHide: false,
+    preventDefaultOnHotkeys: true,
   })
 
   const kioskFriendly =
     reasonMap[kiosk.reason] ||
-    "Saliste de pantalla completa o cambiaste de ventana/pestaña. Debes volver al modo seguro para continuar.";
+    "Se detectó una salida del modo seguro. Vuelve a pantalla completa y mantén el foco en el examen para continuar.";
 
-  // Perdona 1 strike cuando regresa al modo seguro
   const prevBlockedRef = useRef(kiosk.blocked);
   useEffect(() => {
     if (prevBlockedRef.current === true && kiosk.blocked === false) {
-      try { kiosk.forgive(1); } catch { }
       setKioskWarn(false);
     }
     prevBlockedRef.current = kiosk.blocked;
-  }, [kiosk.blocked, kiosk, setKioskWarn]);
+  }, [kiosk.blocked]);
 
   // Confirm modal
   const [confirm, setConfirm] = useState({ open: false, title: "", message: "", onConfirm: null })
@@ -830,6 +832,9 @@ export default function Examen() {
     }, {})
     return { draft, index: currentIndex }
   }, [examen?.preguntas, answers, currentIndex])
+
+  const blockedByProctor = requireProctor && proctor.blocked;
+  const blockedByKiosk = kiosk.blocked;
 
   // --------------------- Finalizar ---------------------
   const finalizeAttempt = useCallback(
@@ -1366,6 +1371,7 @@ export default function Examen() {
   ) && accesoConcedido && examen && !waitingAfterTimeout && !enviado && !resultado
 
   const showLoading = loading && !accesoConcedido && !resumeOffer && !waitingAfterTimeout
+  const warnReason = kiosk.lastViolationReason || kiosk.reason;
 
   // ===================== RENDER =====================
   // Resultado
@@ -1753,13 +1759,17 @@ export default function Examen() {
                 <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.5)", backdropFilter: "blur(1px)", zIndex: 20, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
                   <div style={{ width: 520, maxWidth: "95vw", background: "#fff", border: "1px solid #fecaca", borderRadius: 14, padding: 16, boxShadow: "0 10px 30px rgba(0,0,0,.35)" }}>
                     <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 6, color: "#991b1b" }}>
-                      {requireProctor && proctor.blocked ? "🛑 Cámara o micrófono desactivados" : "⚠️ Modo seguro requerido"}
+                      {blockedByProctor ? "🛑 Cámara o micrófono desactivados" : "⚠️ Modo seguro requerido"}
                     </div>
                     <div style={{ color: "#374151", lineHeight: 1.5 }}>
-                      {requireProctor && proctor.blocked
-                        ? <>Para continuar el examen virtual, debes mantener <strong>cámara y micrófono activos</strong>. {proctor.reason && <> <br />Motivo: <em>{proctor.reason}</em></>}</>
-                        : kioskFriendly
-                      }
+                      {blockedByProctor ? (
+                        <>
+                          Para continuar el examen virtual, debes mantener <strong>cámara y micrófono activos</strong>.
+                          {proctor.reason ? <> <br />Motivo: <em>{proctor.reason}</em></> : null}
+                        </>
+                      ) : (
+                        kioskFriendly
+                      )}
                     </div>
 
                     {/* Selector de dispositivos si el bloqueo viene del proctor */}
@@ -1783,36 +1793,56 @@ export default function Examen() {
                     )}
 
                     <ul style={{ margin: "10px 0", paddingLeft: 18, color: "#4b5563", fontSize: 14 }}>
-                      <li>Evita minimizar, cambiar de app o abrir otros navegadores.</li>
-                      <li>Mantén la ventana del examen en pantalla completa.</li>
-                      <li>No uses combinaciones de teclas para cambiar de pestaña/ventana.</li>
-                      {!requireProctor && <li>Si el aviso persiste, pulsa “Volver a pantalla completa”.</li>}
+                      {blockedByProctor ? (
+                        <>
+                          <li>Activa permisos de cámara y micrófono en tu navegador.</li>
+                          <li>Verifica que no estén siendo usados por otra app (Zoom/Meet/Discord).</li>
+                          <li>Selecciona los dispositivos correctos y pulsa “Reintentar dispositivos”.</li>
+                        </>
+                      ) : (
+                        <>
+                          <li>Mantén el examen en pantalla completa.</li>
+                          <li>No cambies de pestaña/ventana ni minimices.</li>
+                          <li>No uses atajos de teclado de navegación/copia.</li>
+                          <li>Pulsa “Volver a pantalla completa” para continuar.</li>
+                        </>
+                      )}
                     </ul>
 
                     <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
-                      {/* Contador de strikes */}
+                      {/* ✅ contador solo para Kiosk */}
                       <div style={{ fontSize: 12, color: "#6b7280" }}>
-                        Incumplimientos: <b>{kiosk.getCount()}</b> / {kiosk.maxViolations} {kiosk.maxViolations - kiosk.getCount() > 0 ? ` • Te quedan ${kiosk.maxViolations - kiosk.getCount()}` : ""}
+                        {blockedByKiosk ? (
+                          <>Incumplimientos: <b>{kiosk.getCount()}</b> / {kiosk.maxViolations}
+                            {kiosk.maxViolations - kiosk.getCount() > 0 ? ` • Te quedan ${kiosk.maxViolations - kiosk.getCount()}` : ""}
+                          </>
+                        ) : (
+                          <>Proctoring requiere cámara y micrófono activos.</>
+                        )}
                       </div>
 
                       <div style={{ display: "flex", gap: 8 }}>
-                        {/* ANTES estaba condicionado a !requireProctor */}
-                        <button
-                          onClick={async () => {
-                            try {
-                              await kiosk.requestFullscreen();
-                              kiosk.grantGrace(1500);
-                              setKioskWarn(false);
-                              try { kiosk.forgive(1); } catch { }
-                            } catch { }
-                          }}
-                          style={{ padding: "10px 14px", borderRadius: 10, border: "none", background: "#2563eb", color: "#fff", fontWeight: 700 }}
-                        >
-                          Volver a pantalla completa
-                        </button>
+                        {/* fullscreen siempre disponible si el kiosk bloquea */}
+                        {blockedByKiosk && (
+                          <button
+                            onClick={async () => {
+                              try {
+                                await kiosk.requestFullscreen();
+                                kiosk.grantGrace(1500);
+                                setKioskWarn(false);
+                              } catch { }
+                            }}
+                            style={{ padding: "10px 14px", borderRadius: 10, border: "none", background: "#2563eb", color: "#fff", fontWeight: 700 }}
+                          >
+                            Volver a pantalla completa
+                          </button>
+                        )}
 
-                        {requireProctor && proctor.blocked && (
-                          <button onClick={retryProctoring} style={{ padding: "10px 14px", borderRadius: 10, border: "none", background: "#2563eb", color: "#fff", fontWeight: 700 }}>
+                        {blockedByProctor && (
+                          <button
+                            onClick={retryProctoring}
+                            style={{ padding: "10px 14px", borderRadius: 10, border: "none", background: "#2563eb", color: "#fff", fontWeight: 700 }}
+                          >
                             Reintentar dispositivos
                           </button>
                         )}
@@ -1926,8 +1956,12 @@ export default function Examen() {
               <div style={{ background: "#fff", borderRadius: 12, padding: 16, width: 460, maxWidth: "95vw", border: "1px solid #e5e7eb" }}>
                 <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 8 }}>Atención</div>
                 <div style={{ color: "#374151", marginBottom: 12 }}>
-                  Detectamos salidas del enfoque (por ejemplo, cambios de app/ventana).
-                  Evita minimizar, cambiar de pestaña o salir de pantalla completa.
+                  {warnReason === "hotkey_navigation"
+                    ? "Se detectó un atajo de teclado no permitido. Evita combinaciones Ctrl/Alt/Win durante el examen."
+                    : warnReason === "fullscreen_exit"
+                      ? "Saliste de pantalla completa. Mantén el examen en modo seguro para continuar."
+                      : "Detectamos que saliste del enfoque del examen. Evita cambiar de pestaña/ventana o minimizar."
+                  }
                 </div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ fontSize: 12, color: "#6b7280" }}>

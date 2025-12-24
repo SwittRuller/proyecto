@@ -77,6 +77,9 @@ function ExamGate() {
 
   const [loading, setLoading] = useState(true)
   const [canStartExam, setCanStartExam] = useState(false)
+  const [hasCompleted, setHasCompleted] = useState(false)
+  const [isWindowOpen, setIsWindowOpen] = useState(false)
+  const [isVirtualExam, setIsVirtualExam] = useState(false)
   const [err, setErr] = useState("")
 
   // Helpers robustos para fecha/hora locales
@@ -103,7 +106,6 @@ function ExamGate() {
 
   // --- Detecta si la presentación asociada al booking está "completada" ---
   const isPresentationCompleted = (b) => {
-    // admite varios nombres que puede devolver tu backend
     const presObj =
       b?.presentacion ||
       b?.presentation ||
@@ -125,9 +127,6 @@ function ExamGate() {
       presObj?.fecha_finalizacion ??
       null
 
-    // Consideramos completado si:
-    // - estado es "completado" | "completada" | "finalizado" | "finalizada"
-    // - o existe fecha_finalizacion
     return (
       estado === "completado" ||
       estado === "completada" ||
@@ -137,21 +136,50 @@ function ExamGate() {
     )
   }
 
+  // --- Detecta si el booking es virtual (robusto) ---
+  const bookingIsVirtual = (b) => {
+    const raw =
+      b?.es_virtual ??
+      b?.is_virtual ??
+      b?.virtual ??
+      b?.proctoring ??
+      b?.requiere_proctoring ??
+      b?.requires_proctoring ??
+      b?.modalidad ??
+      b?.tipo ??
+      b?.modo ??
+      ""
+
+    if (typeof raw === "boolean") return raw
+
+    const s = String(raw || "").toLowerCase()
+    // Ajusta palabras según tu backend si hace falta
+    return (
+      s.includes("virtual") ||
+      s.includes("proctor") ||
+      s.includes("online") ||
+      s === "1" ||
+      s === "true"
+    )
+  }
+
   useEffect(() => {
     let alive = true
     const ctrl = new AbortController()
+
       ; (async () => {
         try {
           setLoading(true)
           setErr("")
+          setCanStartExam(false)
+          setHasCompleted(false)
+          setIsWindowOpen(false)
+          setIsVirtualExam(false)
 
           const course = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal })
           const courseId = Number(course?.id)
           if (!courseId) {
-            if (alive) {
-              setCanStartExam(false)
-              setLoading(false)
-            }
+            if (alive) setLoading(false)
             return
           }
 
@@ -163,43 +191,52 @@ function ExamGate() {
 
           let bookings = Array.isArray(resUpcoming?.bookings) ? resUpcoming.bookings : resUpcoming?.items || []
 
-          // ¿Hay alguna presentación completada entre los upcoming?
-          let hasCompleted = bookings.some(isPresentationCompleted)
+          // 1) completados en upcoming
+          let completedInUpcoming = bookings.some(isPresentationCompleted)
 
-          // 2) Si no hay completadas aún, reintenta sin "upcoming" para cubrir presentaciones ya finalizadas
-          if (!hasCompleted) {
+          // 2) si no hay completados, traemos todo para cubrir finalizados
+          if (!completedInUpcoming) {
             const resAll = await fnsRef.current.fetchMyExamBookings?.({
               curso_id: courseId,
               upcoming: false,
               signal: ctrl.signal,
             })
             const allBookings = Array.isArray(resAll?.bookings) ? resAll.bookings : resAll?.items || []
-            hasCompleted = allBookings.some(isPresentationCompleted)
-            // sólo reemplazamos "bookings" si no había nada (para ventana horaria)
+            const completedInAll = allBookings.some(isPresentationCompleted)
+            if (completedInAll) completedInUpcoming = true
             if (!bookings.length) bookings = allBookings
           }
 
-          // Ventana horaria para hoy (sigue vigente como 2do criterio)
+          // Ventana horaria para hoy
           const today = ymd(new Date())
           const todayBookings = bookings.filter((b) => ymd(b?.fecha_examen) === today)
 
           const nowS = nowSeconds()
-          const isWindowOpen = todayBookings.some((b) => {
+          const windowOpen = todayBookings.some((b) => {
             const start = parseHHMMSS(b?.hora_inicio)
             const end = parseHHMMSS(b?.hora_fin)
             if (start == null || end == null) return false
             return nowS >= start && nowS <= end
           })
 
+          // Elegimos un booking "relevante" para decidir si es virtual:
+          // - si hay ventana abierta => uno de hoy (el primero)
+          // - si no, usa el primero disponible
+          const bookingForMode = (windowOpen ? todayBookings[0] : bookings[0]) || null
+          const virtual = bookingForMode ? bookingIsVirtual(bookingForMode) : false
+
           if (alive) {
-            // ✅ regla final: si hay presentación completada O ventana abierta → ir a Examen
-            setCanStartExam(Boolean(hasCompleted || isWindowOpen))
+            setHasCompleted(Boolean(completedInUpcoming))
+            setIsWindowOpen(Boolean(windowOpen))
+            setIsVirtualExam(Boolean(virtual))
+
+            // Regla final que ya tenías
+            setCanStartExam(Boolean(completedInUpcoming || windowOpen))
             setLoading(false)
           }
         } catch (e) {
           if (alive && e?.name !== "AbortError") {
             setErr(e?.message || "No se pudo determinar tu agendamiento.")
-            setCanStartExam(false)
             setLoading(false)
           }
         }
@@ -220,21 +257,34 @@ function ExamGate() {
       </div>
     )
   }
+
   if (loading) return <LoadingSpinner message="Verificando tu agendamiento…" />
 
-  return canStartExam
-    ? (
+  // ✅ SOLO pedimos permisos cuando realmente toca:
+  // - Puede iniciar por ventana abierta (no solo por "completado")
+  // - Y el examen es virtual
+  // - Si está completado, normalmente no hace falta pedir permisos
+  const shouldAskPermissions = Boolean(canStartExam && isWindowOpen && isVirtualExam && !hasCompleted)
+
+  if (!canStartExam) return <AgendarExamen />
+
+  if (shouldAskPermissions) {
+    return (
       <MediaPermissionGate
         requireAudio={true}
         requireVideo={true}
-        title="Permisos para el examen"
-        description="Para rendir tu examen, necesitamos acceso al micrófono y la cámara."
+        title="Permisos para iniciar el examen"
+        description="Para rendir tu examen virtual, necesitamos acceso al micrófono y la cámara."
       >
         <Examen />
       </MediaPermissionGate>
     )
-    : <AgendarExamen />
+  }
+
+  // ✅ Entra a Examen sin pedir permisos (ej: revisión / examen presencial / completado)
+  return <Examen />
 }
+
 
 /**
  * Layout con Header/Footer y el modal de sesión

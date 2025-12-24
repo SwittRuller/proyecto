@@ -430,7 +430,8 @@ export const funcionService = {
       console.error('Error en fetchExamSchedules:', error);
       throw error;
     }
-  },
+  }
+  ,
 
   async setStudentExamEnabled(examId, studentId, habilitado, userid) {
     return authenticatedRequest(`/api/admin/exam-schedules/${examId}/students/${studentId}/habilitar`, {

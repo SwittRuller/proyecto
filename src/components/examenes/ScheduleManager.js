@@ -281,10 +281,16 @@ export default function ScheduleManager() {
     fecha_examen: "",
     hora_inicio: "",
     hora_fin: "",
-    cupos_disponibles: 20
+    cupos_disponibles: 20,
+    porcentaje_aprobacion: 70, // ✅ NUEVO: % mínimo por defecto
   });
   const [formErrors, setFormErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const [showEditPctModal, setShowEditPctModal] = useState(false);
+  const [scheduleForPct, setScheduleForPct] = useState(null);
+  const [pctValue, setPctValue] = useState("");
+  const [pctError, setPctError] = useState("");
+  const [pctSubmitting, setPctSubmitting] = useState(false);
 
   // --------------------------
   // Estado: estudiantes
@@ -312,7 +318,6 @@ export default function ScheduleManager() {
     nombre: "",
     descripcion: "",
     numero_preguntas: 10,
-    porcentaje_aprobacion: 70,
     tiempo_limite_minutos: 60,
     activo: true,
   });
@@ -541,6 +546,7 @@ export default function ScheduleManager() {
   const validateForm = () => {
     const errors = {};
     const today = new Date().toISOString().split("T")[0];
+
     if (!formData.curso_id) errors.curso_id = "Curso es requerido";
     if (!formData.fecha_examen) errors.fecha_examen = "Fecha de examen es requerida";
     else if (formData.fecha_examen < today) errors.fecha_examen = "La fecha debe ser futura";
@@ -549,6 +555,15 @@ export default function ScheduleManager() {
     if (!formData.hora_fin) errors.hora_fin = "Hora de fin es requerida";
     else if (formData.hora_inicio && formData.hora_fin <= formData.hora_inicio) errors.hora_fin = "La hora de fin debe ser posterior";
     if (!formData.cupos_disponibles || formData.cupos_disponibles < 1) errors.cupos_disponibles = "Mínimo 1 cupo";
+
+    // ✅ NUEVO: porcentaje de aprobación
+    const pct = Number(formData.porcentaje_aprobacion);
+    if (Number.isNaN(pct)) {
+      errors.porcentaje_aprobacion = "Porcentaje es requerido";
+    } else if (pct < 0 || pct > 100) {
+      errors.porcentaje_aprobacion = "El porcentaje debe estar entre 0 y 100";
+    }
+
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -557,15 +572,32 @@ export default function ScheduleManager() {
     if (!validateForm()) return;
     setSubmitting(true);
     try {
-      const payload = { ...formData, curso_id: Number(formData.curso_id) };
+      const payload = {
+        ...formData,
+        curso_id: Number(formData.curso_id),
+        porcentaje_aprobacion: Number(formData.porcentaje_aprobacion), // ✅
+      };
       await createExamSchedule(payload);
       setShowAddModal(false);
-      setFormData({ curso_id: "", is_virtual: false, fecha_examen: "", hora_inicio: "", hora_fin: "", cupos_disponibles: 20 });
+      setFormData({
+        curso_id: "",
+        is_virtual: false,
+        fecha_examen: "",
+        hora_inicio: "",
+        hora_fin: "",
+        cupos_disponibles: 20,
+        porcentaje_aprobacion: 70,
+      });
       setFormErrors({});
       await loadExams(currentPage, searchTerm, filterDate, filterStatus, courseFilter, examFrom, examTo);
       await loadExamStats();
-    } catch (err) { setError(err.message); } finally { setSubmitting(false); }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
   };
+
 
   // --------------------------
   // Acciones sobre horario
@@ -585,6 +617,50 @@ export default function ScheduleManager() {
       await loadExamStats();
     } catch (err) { setError(err.message); }
   };
+
+  const openEditPct = (exam) => {
+    setScheduleForPct(exam);
+    setPctValue(
+      exam.porcentaje_aprobacion !== null &&
+        exam.porcentaje_aprobacion !== undefined
+        ? exam.porcentaje_aprobacion
+        : 70
+    );
+    setPctError("");
+    setShowEditPctModal(true);
+  };
+
+  const handleSavePct = async (e) => {
+    e.preventDefault();
+    const v = Number(pctValue);
+    if (Number.isNaN(v) || v < 0 || v > 100) {
+      setPctError("El porcentaje debe estar entre 0 y 100.");
+      return;
+    }
+    setPctSubmitting(true);
+    try {
+      await updateExamSchedule(scheduleForPct.id, {
+        porcentaje_aprobacion: v,
+      });
+      setShowEditPctModal(false);
+      setScheduleForPct(null);
+      setPctError("");
+      await loadExams(
+        currentPage,
+        searchTerm,
+        filterDate,
+        filterStatus,
+        courseFilter,
+        examFrom,
+        examTo
+      );
+    } catch (err) {
+      setPctError(err.message || "No se pudo guardar el porcentaje.");
+    } finally {
+      setPctSubmitting(false);
+    }
+  };
+
 
   // --------------------------
   // Estudiantes por horario
@@ -658,7 +734,7 @@ export default function ScheduleManager() {
     await loadExamsInThisSchedule(schedule.id);
     setShowManageExams(true);
     setEditingExamId(null);
-    setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
+    setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, tiempo_limite_minutos: 60, activo: true });
     setExamFormErrors({});
     // 👇 respetar preferencia previa del usuario (por horario)
     setExamPanelOpen(readExamPanelOpen(schedule.id));
@@ -668,8 +744,6 @@ export default function ScheduleManager() {
     const e = {};
     if (!examForm.nombre?.trim()) e.nombre = "Nombre es requerido";
     if (examForm.numero_preguntas < 1) e.numero_preguntas = "Debe ser ≥ 1";
-    const p = Number(examForm.porcentaje_aprobacion);
-    if (isNaN(p) || p <= 0 || p > 100) e.porcentaje_aprobacion = "Debe estar entre 1 y 100";
     if (examForm.tiempo_limite_minutos < 1) e.tiempo_limite_minutos = "Debe ser ≥ 1";
     setExamFormErrors(e);
     return Object.keys(e).length === 0;
@@ -691,9 +765,9 @@ export default function ScheduleManager() {
       else await createExam(payload);
       await loadExamsInThisSchedule(scheduleForExams.id);
       setEditingExamId(null);
-      setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
+      setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, tiempo_limite_minutos: 60, activo: true });
       setExamFormErrors({});
-      // 👇 tras crear, mantenemos la apertura (flujo de crear varios). Si quieres cerrarlo, cambia a false.
+      // 👇 tras crear, mantenemos cerrada la caja por defecto
       setExamPanelOpen(false);
       persistExamPanelOpen(scheduleForExams.id, false);
     } catch (e) {
@@ -707,7 +781,6 @@ export default function ScheduleManager() {
       nombre: ex.nombre || "",
       descripcion: ex.descripcion || "",
       numero_preguntas: ex.numero_preguntas ?? 10,
-      porcentaje_aprobacion: Number(ex.porcentaje_aprobacion ?? 70),
       tiempo_limite_minutos: ex.tiempo_limite_minutos ?? 60,
       activo: !!ex.activo,
     });
@@ -937,6 +1010,7 @@ export default function ScheduleManager() {
                         <th className="sm-th">Fecha y Hora</th>
                         <th className="sm-th center">Cupos</th>
                         <th className="sm-th center">Estudiantes</th>
+                        <th className="sm-th center">% Aprob.</th>
                         <th className="sm-th center">Estado</th>
                         <th className="sm-th center">Acciones</th>
                       </tr>
@@ -986,11 +1060,43 @@ export default function ScheduleManager() {
 
                             <td className="sm-td center">
                               <div className="sm-mini-actions">
-                                <button onClick={() => handleViewStudents(exam)} className="sm-btn-chip blue">
+                                <button
+                                  onClick={() => handleViewStudents(exam)}
+                                  className="sm-btn-chip blue"
+                                >
                                   👥 Ver ({exam.cupos_ocupados || 0})
                                 </button>
-                                <button onClick={() => openManageExams(exam)} className="sm-btn-chip green">
+                                <button
+                                  onClick={() => openManageExams(exam)}
+                                  className="sm-btn-chip green"
+                                >
                                   🧪 Exámenes
+                                </button>
+                              </div>
+                            </td>
+
+                            {/* ✅ NUEVO: porcentaje de aprobación */}
+                            <td className="sm-td center">
+                              <div
+                                className="sm-col"
+                                style={{ alignItems: "center", gap: 4 }}
+                              >
+                                <div style={{ fontWeight: 600, color: "#2c3e50" }}>
+                                  {exam.porcentaje_aprobacion != null
+                                    ? `${exam.porcentaje_aprobacion}%`
+                                    : "—"}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditPct(exam)}
+                                  className="sm-btn-outline"
+                                  style={{
+                                    fontSize: 11,
+                                    padding: "4px 8px",
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  Editar
                                 </button>
                               </div>
                             </td>
@@ -1109,10 +1215,48 @@ export default function ScheduleManager() {
                     </div>
                   </div>
 
+                  {/* Cupos */}
                   <div style={{ marginBottom: 20 }}>
                     <label className="sm-label-lg">Cupos Disponibles *</label>
-                    <input type="number" value={formData.cupos_disponibles} onChange={(e) => handleFormChange("cupos_disponibles", parseInt(e.target.value || "0", 10))} min="1" max="100" className={`sm-input ${formErrors.cupos_disponibles ? "is-error" : ""}`} placeholder="20" required />
-                    {formErrors.cupos_disponibles && <div className="sm-error">{formErrors.cupos_disponibles}</div>}
+                    <input
+                      type="number"
+                      value={formData.cupos_disponibles}
+                      onChange={(e) =>
+                        handleFormChange("cupos_disponibles", parseInt(e.target.value || "0", 10))
+                      }
+                      min="1"
+                      max="100"
+                      className={`sm-input ${formErrors.cupos_disponibles ? "is-error" : ""}`}
+                      placeholder="20"
+                      required
+                    />
+                    {formErrors.cupos_disponibles && (
+                      <div className="sm-error">{formErrors.cupos_disponibles}</div>
+                    )}
+                  </div>
+
+                  {/* ✅ NUEVO: porcentaje mínimo de aprobación */}
+                  <div style={{ marginBottom: 20 }}>
+                    <label className="sm-label-lg">% mínimo de aprobación *</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={formData.porcentaje_aprobacion}
+                      onChange={(e) =>
+                        handleFormChange(
+                          "porcentaje_aprobacion",
+                          e.target.value === "" ? "" : Number(e.target.value)
+                        )
+                      }
+                      className={`sm-input ${formErrors.porcentaje_aprobacion ? "is-error" : ""
+                        }`}
+                      placeholder="Ej: 70"
+                      required
+                    />
+                    {formErrors.porcentaje_aprobacion && (
+                      <div className="sm-error">{formErrors.porcentaje_aprobacion}</div>
+                    )}
                   </div>
 
                   <div className="sm-note">
@@ -1251,6 +1395,72 @@ export default function ScheduleManager() {
             </div>
           )}
 
+          {/* ✅ Modal: editar % aprobación del horario */}
+          {showEditPctModal && scheduleForPct && (
+            <div className="sm-overlay">
+              <div className="sm-modal w500">
+                <h2 className="sm-modal-title">
+                  <span style={{ fontSize: "1.4rem" }}>🎯</span>
+                  <span>Porcentaje de aprobación del horario</span>
+                </h2>
+
+                <p className="sm-muted" style={{ marginBottom: 16 }}>
+                  Define el porcentaje mínimo de aprobación para los exámenes
+                  asociados a este horario.
+                </p>
+
+                <form onSubmit={handleSavePct}>
+                  <div style={{ marginBottom: 16 }}>
+                    <label className="sm-label-lg">% mínimo de aprobación *</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={pctValue}
+                      onChange={(e) => {
+                        setPctValue(e.target.value);
+                        setPctError("");
+                      }}
+                      className={`sm-input ${pctError ? "is-error" : ""}`}
+                    />
+                    {pctError && <div className="sm-error">{pctError}</div>}
+                  </div>
+
+                  <div className="sm-note">
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      <li>0% = cualquiera aprueba.</li>
+                      <li>100% = solo puntaje perfecto aprueba.</li>
+                      <li>Un valor típico es 70% u 80%.</li>
+                    </ul>
+                  </div>
+
+                  <div className="sm-row right" style={{ marginTop: 16 }}>
+                    <button
+                      type="button"
+                      className="sm-btn-ghost"
+                      onClick={() => {
+                        setShowEditPctModal(false);
+                        setScheduleForPct(null);
+                        setPctError("");
+                      }}
+                      disabled={pctSubmitting}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="sm-btn-primary"
+                      disabled={pctSubmitting}
+                    >
+                      {pctSubmitting ? "Guardando..." : "Guardar"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+
           {/* Modal: Gestionar exámenes dentro del horario */}
           {showManageExams && scheduleForExams && (
             <div className="sm-overlay">
@@ -1300,7 +1510,7 @@ export default function ScheduleManager() {
                           className="sm-btn-outline"
                           onClick={() => {
                             setEditingExamId(null);
-                            setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
+                            setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, tiempo_limite_minutos: 60, activo: true });
                             setExamFormErrors({});
                             setExamPanelOpen(false);
                             if (scheduleForExams?.id) persistExamPanelOpen(scheduleForExams.id, false);
@@ -1319,14 +1529,14 @@ export default function ScheduleManager() {
                       <div className="sm-row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                         <div className="sm-muted" style={{ fontSize: 13 }}>Plantillas rápidas:</div>
                         <div className="preset-row">
-                          <button className="preset" type="button" onClick={() => setExamForm(v => ({ ...v, numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 45 }))}>
-                            10 preg · 70% · 45min
+                          <button className="preset" type="button" onClick={() => setExamForm(v => ({ ...v, numero_preguntas: 10, tiempo_limite_minutos: 45 }))}>
+                            10 preg · 45min
                           </button>
-                          <button className="preset" type="button" onClick={() => setExamForm(v => ({ ...v, numero_preguntas: 20, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60 }))}>
-                            20 preg · 70% · 60min
+                          <button className="preset" type="button" onClick={() => setExamForm(v => ({ ...v, numero_preguntas: 20, tiempo_limite_minutos: 60 }))}>
+                            20 preg · 60min
                           </button>
-                          <button className="preset" type="button" onClick={() => setExamForm(v => ({ ...v, numero_preguntas: 30, porcentaje_aprobacion: 80, tiempo_limite_minutos: 90 }))}>
-                            30 preg · 80% · 90min
+                          <button className="preset" type="button" onClick={() => setExamForm(v => ({ ...v, numero_preguntas: 30, tiempo_limite_minutos: 90 }))}>
+                            30 preg · 90min
                           </button>
                         </div>
                       </div>
@@ -1357,7 +1567,7 @@ export default function ScheduleManager() {
                           </div>
                         </div>
 
-                        <div className="sm-grid-3" style={{ marginTop: 8 }}>
+                        <div className="sm-grid-2" style={{ marginTop: 8 }}>
                           <div>
                             <label className="sm-label-sm bold"># Preguntas *</label>
                             <input
@@ -1367,16 +1577,6 @@ export default function ScheduleManager() {
                               className={`sm-input small ${examFormErrors.numero_preguntas ? "is-error" : ""}`}
                             />
                             {examFormErrors.numero_preguntas && <div className="sm-error">{examFormErrors.numero_preguntas}</div>}
-                          </div>
-                          <div>
-                            <label className="sm-label-sm bold">Aprobación % *</label>
-                            <input
-                              type="number" min="1" max="100"
-                              value={examForm.porcentaje_aprobacion}
-                              onChange={(e) => setExamForm(v => ({ ...v, porcentaje_aprobacion: Number(e.target.value) }))}
-                              className={`sm-input small ${examFormErrors.porcentaje_aprobacion ? "is-error" : ""}`}
-                            />
-                            {examFormErrors.porcentaje_aprobacion && <div className="sm-error">{examFormErrors.porcentaje_aprobacion}</div>}
                           </div>
                           <div className="sm-row" style={{ alignItems: "flex-end" }}>
                             <label className="sm-row" style={{ gap: 8 }}>
@@ -1407,7 +1607,7 @@ export default function ScheduleManager() {
                               type="button"
                               onClick={() => {
                                 setEditingExamId(null);
-                                setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, porcentaje_aprobacion: 70, tiempo_limite_minutos: 60, activo: true });
+                                setExamForm({ nombre: "", descripcion: "", numero_preguntas: 10, tiempo_limite_minutos: 60, activo: true });
                                 setExamFormErrors({});
                                 setExamPanelOpen(false);
                                 if (scheduleForExams?.id) persistExamPanelOpen(scheduleForExams.id, false);
@@ -1426,7 +1626,7 @@ export default function ScheduleManager() {
                   )}
                 </div>
 
-                {/* Tabla de exámenes del horario (igual que antes) */}
+                {/* Tabla de exámenes del horario */}
                 <div className="sm-card" style={{ overflow: "hidden" }}>
                   <div style={{ padding: 12, background: "#f8f9fc", borderBottom: "1px solid var(--sm-border)", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                     <span>Listado de exámenes ({examsInSchedule.length})</span>
@@ -1461,7 +1661,6 @@ export default function ScheduleManager() {
                           </th>
                           <th className="sm-th">Examen</th>
                           <th className="sm-th center"># Preg.</th>
-                          <th className="sm-th center">Aprobación</th>
                           <th className="sm-th center">Tiempo</th>
                           <th className="sm-th center">Estado</th>
                           <th className="sm-th center">Acciones</th>
@@ -1469,7 +1668,7 @@ export default function ScheduleManager() {
                       </thead>
                       <tbody>
                         {examsInSchedule.length === 0 ? (
-                          <tr><td colSpan={7} className="sm-td center sm-muted" style={{ padding: 24 }}>No hay exámenes en este horario.</td></tr>
+                          <tr><td colSpan={6} className="sm-td center sm-muted" style={{ padding: 24 }}>No hay exámenes en este horario.</td></tr>
                         ) : examsInSchedule.map((ex) => {
                           const isChecked = selectedExamsInModal.has(ex.id);
                           return (
@@ -1488,7 +1687,6 @@ export default function ScheduleManager() {
                                 <div className="sm-muted" style={{ fontSize: 12, marginTop: 2 }}>{ex.descripcion || ""}</div>
                               </td>
                               <td className="sm-td center">{ex.numero_preguntas}</td>
-                              <td className="sm-td center">{Number(ex.porcentaje_aprobacion)}%</td>
                               <td className="sm-td center">{ex.tiempo_limite_minutos} min</td>
                               <td className="sm-td center">
                                 <span className={`sm-state ${ex.activo ? "on" : "off"}`}>{ex.activo ? "Activo" : "Inactivo"}</span>
