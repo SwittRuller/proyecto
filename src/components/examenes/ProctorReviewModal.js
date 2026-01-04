@@ -24,11 +24,9 @@ function ResultBadge({ aprobado }) {
 }
 
 export default function ProctorReviewModal({ presentation = null, onClose = () => {} }) {
-  // ✅ Hooks SIEMPRE llamados incondicionalmente
   const funcion = useFuncion();
   const courseStruct = useCourseStructure();
 
-  // ✅ Desestructuro con fallbacks (no-ops) por si algo viniera indefinido
   const {
     fetchProctorSnapshots = async () => ({ snapshots: [] }),
     reviewProctorPresentation = async () => {},
@@ -40,7 +38,17 @@ export default function ProctorReviewModal({ presentation = null, onClose = () =
   const [shots, setShots] = useState([]);
   const [motivo, setMotivo] = useState("");
 
-  // Cargar capturas solo si hay presentación válida y la función existe
+  // Nueva UX: decisión seleccionada + guardado
+  const [decision, setDecision] = useState(""); // "aprobado" | "no_aprobado" | "sospechoso" | "cancelado"
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    // reset cuando cambia la presentación
+    setMotivo("");
+    setDecision("");
+    setSaving(false);
+  }, [presentation?.id]);
+
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
@@ -51,9 +59,7 @@ export default function ProctorReviewModal({ presentation = null, onClose = () =
       setLoading(true);
       try {
         const data = await fetchProctorSnapshots(presentation.id);
-        if (!cancelled) {
-          setShots(Array.isArray(data?.snapshots) ? data.snapshots : []);
-        }
+        if (!cancelled) setShots(Array.isArray(data?.snapshots) ? data.snapshots : []);
       } catch {
         if (!cancelled) setShots([]);
       } finally {
@@ -77,23 +83,38 @@ export default function ProctorReviewModal({ presentation = null, onClose = () =
     });
   }, [shots, toAbsoluteUrl]);
 
-  const decide = async (decision) => {
-    if (!presentation?.id || typeof reviewProctorPresentation !== "function") return;
-    await reviewProctorPresentation(presentation.id, { decision, motivo: motivo?.trim() || null });
-    onClose?.();
-  };
-
-  // Si aún no hay presentación, no renderizamos nada
-  if (!presentation) return null;
-
   const startedAt = presentation?.fecha_inicio
     ? new Date(presentation.fecha_inicio).toLocaleString("es-EC")
     : "—";
-  const estado = String(presentation?.proctor_estado || "pendiente").toLowerCase();
 
-  // 🆕 Nota y aprobado
+  const estado = String(presentation?.proctor_estado || "pendiente").toLowerCase();
   const nota = normalizeNota(presentation?.porcentaje_obtenido);
   const aprobado = presentation?.aprobado;
+
+  const canSave = !!presentation?.id && !!decision && !saving;
+
+  const saveDecision = async () => {
+    if (!presentation?.id || typeof reviewProctorPresentation !== "function") return;
+    if (!decision) return;
+
+    if (decision === "cancelado") {
+      const ok = window.confirm("¿Seguro que quieres marcar esta presentación como CANCELADA? Esta acción es para anular la presentación.");
+      if (!ok) return;
+    }
+
+    setSaving(true);
+    try {
+      await reviewProctorPresentation(presentation.id, {
+        decision,
+        motivo: motivo?.trim() || null,
+      });
+      onClose?.();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!presentation) return null;
 
   return (
     <div className="sm-overlay" role="dialog" aria-modal="true">
@@ -110,15 +131,14 @@ export default function ProctorReviewModal({ presentation = null, onClose = () =
           <Info label="Examen">{presentation?.examen_id ?? "—"}</Info>
           <Info label="Curso">{presentation?.curso_id ?? "—"}</Info>
           <Info label="Inicio">{startedAt}</Info>
+
           <Info label="Estado actual">
             <span className={`sm-state state--${estado}`}>
               {presentation?.proctor_estado ?? "pendiente"}
             </span>
           </Info>
 
-          {/* 🆕 Mostrar Nota (%) */}
           <Info label="Nota (%)">{nota === null ? "—" : `${nota}%`}</Info>
-          {/* 🆕 Mostrar Resultado (aprobado/no) */}
           <Info label="Resultado">
             <ResultBadge aprobado={aprobado} />
           </Info>
@@ -137,7 +157,10 @@ export default function ProctorReviewModal({ presentation = null, onClose = () =
                     src={s.abs_url}
                     alt={`snapshot-${i}`}
                     loading="lazy"
-                    onError={(e) => { e.currentTarget.alt = "No se pudo cargar la imagen"; e.currentTarget.classList.add("img-error"); }}
+                    onError={(e) => {
+                      e.currentTarget.alt = "No se pudo cargar la imagen";
+                      e.currentTarget.classList.add("img-error");
+                    }}
                     className="shot-img"
                   />
                   <figcaption className="shot-meta">
@@ -154,6 +177,53 @@ export default function ProctorReviewModal({ presentation = null, onClose = () =
           )}
         </div>
 
+        {/* Decisión (más intuitivo) */}
+        <div className="sm-decisionCard">
+          <div className="sm-decisionHead">
+            <div>
+              <div className="sm-decisionTitle">Decisión</div>
+              <div className="sm-decisionHint">Selecciona una decisión y luego pulsa “Guardar decisión”.</div>
+            </div>
+            <div className={`sm-decisionPreview ${decision || "none"}`}>
+              {decision ? `Seleccionado: ${decision.replace("_", " ")}` : "Sin decisión"}
+            </div>
+          </div>
+
+          <div className="sm-radioGrid" role="radiogroup" aria-label="Decisión de proctoring">
+            <label className={`sm-radioOption ${decision === "aprobado" ? "active success" : ""}`}>
+              <input type="radio" name="decision" value="aprobado" checked={decision === "aprobado"} onChange={() => setDecision("aprobado")} />
+              <div>
+                <div className="sm-radioTitle">✅ Aprobar</div>
+                <div className="sm-radioDesc">No se detectan irregularidades relevantes.</div>
+              </div>
+            </label>
+
+            <label className={`sm-radioOption ${decision === "no_aprobado" ? "active danger" : ""}`}>
+              <input type="radio" name="decision" value="no_aprobado" checked={decision === "no_aprobado"} onChange={() => setDecision("no_aprobado")} />
+              <div>
+                <div className="sm-radioTitle">⛔ No aprobar</div>
+                <div className="sm-radioDesc">Se detectan irregularidades que invalidan la presentación.</div>
+              </div>
+            </label>
+
+            <label className={`sm-radioOption ${decision === "sospechoso" ? "active warn" : ""}`}>
+              <input type="radio" name="decision" value="sospechoso" checked={decision === "sospechoso"} onChange={() => setDecision("sospechoso")} />
+              <div>
+                <div className="sm-radioTitle">⚠️ Sospechoso</div>
+                <div className="sm-radioDesc">Requiere revisión adicional o evidencia complementaria.</div>
+              </div>
+            </label>
+
+            <label className={`sm-radioOption ${decision === "cancelado" ? "active neutral" : ""}`}>
+              <input type="radio" name="decision" value="cancelado" checked={decision === "cancelado"} onChange={() => setDecision("cancelado")} />
+              <div>
+                <div className="sm-radioTitle">🗑️ Marcar como cancelado</div>
+                <div className="sm-radioDesc">Anula la presentación (no es “cerrar el modal”).</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
         <div className="fieldset">
           <label className="label">Motivo (opcional)</label>
           <textarea
@@ -166,12 +236,19 @@ export default function ProctorReviewModal({ presentation = null, onClose = () =
         </div>
 
         <div className="modal-actions">
-          <button className="sm-btn sm-btn--ghost" onClick={onClose}>Cerrar</button>
+          <button className="sm-btn sm-btn--ghost" onClick={onClose} disabled={saving}>
+            Cerrar sin guardar
+          </button>
+
           <div className="actions-right">
-            <button className="sm-btn sm-btn--success" onClick={() => decide("aprobado")} disabled={!presentation?.id}>✅ Aprobar</button>
-            <button className="sm-btn sm-btn--danger"  onClick={() => decide("no_aprobado")} disabled={!presentation?.id}>⛔ No aprobar</button>
-            <button className="sm-btn sm-btn--warning" onClick={() => decide("sospechoso")} disabled={!presentation?.id}>⚠️ Sospechoso</button>
-            <button className="sm-btn sm-btn--cancel"  onClick={() => decide("cancelado")}  disabled={!presentation?.id}>🗑️ Cancelar</button>
+            <button
+              className="sm-btn sm-btn--primary"
+              onClick={saveDecision}
+              disabled={!canSave}
+              title={!decision ? "Selecciona una decisión" : ""}
+            >
+              {saving ? "Guardando..." : "Guardar decisión"}
+            </button>
           </div>
         </div>
       </div>

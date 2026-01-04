@@ -55,7 +55,7 @@ export default function AdminExamenes() {
           <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
             <TabLink to="horarios-examenes" label="Horarios y Exámenes" />
             <TabLink to="test-nivel" label="Tests de nivel" />
-            <TabLink to="proctoring" label="Proctoring" />
+            <TabLink to="proctoring" label="Revisar examenes" />
           </div>
         </div>
       </div>

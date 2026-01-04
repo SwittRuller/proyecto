@@ -34,14 +34,16 @@ const getItemHorario = (it) => {
     it?.exam?.horario_examen_id ??
     it?.examen?.horario_examen_id ??
     it?.horario?.id ??
-    null;
-  return v != null ? Number(v) : null;
-};
+    null
+  return v != null ? Number(v) : null
+}
 
 // ===== Helpers de shape/normalización
 const ensureJSON = (v, def = {}) => {
   if (v == null) return def
-  if (typeof v === "string") { try { return JSON.parse(v) } catch { return def } }
+  if (typeof v === "string") {
+    try { return JSON.parse(v) } catch { return def }
+  }
   return typeof v === "object" ? v : def
 }
 
@@ -155,7 +157,7 @@ const reasonMap = {
   focus: "Vuelve al examen para continuar.",
   visibility_change: "Regresa al examen para continuar.",
   fullscreen_enter: "Se detectó pantalla completa. Continúa el examen.",
-};
+}
 
 /* ========================
    Componente principal
@@ -177,7 +179,7 @@ export default function Examen() {
     getExamWithQuestions,
     resumeRunningExamAttempt,
     saveExamProgress,
-    finishExam,               // endpoint finalizar
+    finishExam,
     uploadProctorSnapshot,
   } = useFuncion()
 
@@ -227,12 +229,12 @@ export default function Examen() {
 
   const [codigo, setCodigo] = useState("")
   const [accesoConcedido, setAccesoConcedido] = useState(false)
-  const [presentacion, setPresentacion] = useState(null) // <<--- ahora existe ANTES del kiosk
+  const [presentacion, setPresentacion] = useState(null)
   const [examen, setExamen] = useState(null)
   const [currentIndex, setCurrentIndex] = useState(0)
   const [answers, setAnswers] = useState({})
   const [enviado, setEnviado] = useState(false)
-  const [resultado, setResultado] = useState(null) // Resultado final con detalle
+  const [resultado, setResultado] = useState(null)
 
   const [timeLeft, setTimeLeft] = useState(0)
   const [totalSeconds, setTotalSeconds] = useState(0)
@@ -242,7 +244,7 @@ export default function Examen() {
   const saveTimer = useRef(null)
   const lastSavedRef = useRef("")
   const [waitingAfterTimeout, setWaitingAfterTimeout] = useState(false)
-  const isUnloadingRef = useRef(false);
+  const isUnloadingRef = useRef(false)
 
   /* ---------- Flags calculadas temprano ---------- */
   const isVirtualExam = useMemo(() => toBool(mySchedule?.is_virtual), [mySchedule?.is_virtual])
@@ -303,6 +305,7 @@ export default function Examen() {
       loop()
     } catch { }
   }, [])
+
   const stopMicMeter = useCallback(() => {
     try { if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current) } catch { }
     rafIdRef.current = null
@@ -542,9 +545,11 @@ export default function Examen() {
     mergeStreamsToPreview(vStream, aStream)
     const vTrack = (vStream ? vStream.getVideoTracks()[0] : null) || (streamRef.current?.getVideoTracks?.()[0] ?? null)
     const aTrack = (aStream ? aStream.getAudioTracks()[0] : null) || (streamRef.current?.getAudioTracks?.[0] ?? null)
+
     const recheck = () => updateProctorFromTracks(videoTrackRef.current, audioTrackRef.current)
     if (vTrack) { vTrack.onended = () => updateProctorFromTracks(null, audioTrackRef.current, "Cámara finalizó"); vTrack.onmute = recheck; vTrack.onunmute = recheck }
     if (aTrack) { aTrack.onended = () => updateProctorFromTracks(videoTrackRef.current, null, "Micrófono finalizó"); aTrack.onmute = recheck; aTrack.onunmute = recheck }
+
     const onDeviceChange = async () => {
       try {
         await refreshDeviceList()
@@ -571,6 +576,7 @@ export default function Examen() {
         updateProctorFromTracks(videoTrackRef.current, audioTrackRef.current, "Cambio de dispositivo")
       }
     }
+
     deviceChangeHandlerRef.current = onDeviceChange
     if (navigator.mediaDevices.addEventListener) {
       navigator.mediaDevices.addEventListener("devicechange", onDeviceChange)
@@ -579,10 +585,12 @@ export default function Examen() {
       navigator.mediaDevices.ondevicechange = onDeviceChange
       deviceListenerKindRef.current = "ondevicechange"
     }
+
     if (proctorPollRef.current) clearInterval(proctorPollRef.current)
     proctorPollRef.current = setInterval(() => {
       updateProctorFromTracks(videoTrackRef.current, audioTrackRef.current)
     }, 1500)
+
     return true
   }, [deviceOpts.camId, deviceOpts.micId, mergeStreamsToPreview, refreshDeviceList, updateProctorFromTracks])
 
@@ -601,23 +609,22 @@ export default function Examen() {
     })
   }
 
-  // ================= KIOSK (Fullscreen + violaciones) =================
+  // ================= KIOSK =================
   const [kioskWarn, setKioskWarn] = useState(false)
   const [autoClosedByPolicy, setAutoClosedByPolicy] = useState(false)
 
-  // storageKey depende de presentacion y curso
   const kioskStorageKey = useMemo(() => (
     presentacion?.presentacion_id
       ? `exam:kiosk:${presentacion.presentacion_id}`
       : `exam:kiosk:curso:${codigoCurso}`
   ), [presentacion?.presentacion_id, codigoCurso])
 
-  const doSubmitRef = useRef(null) // lo definimos más abajo y aquí sólo reservamos ref
+  const doSubmitRef = useRef(null)
 
   const kiosk = useExamKiosk({
     maxViolations: 6,
     storageKey: kioskStorageKey,
-    repeatStrikeMs: 4500,        // ✅ NUEVO: advertencia repetida
+    repeatStrikeMs: 4500,
     onViolation: () => { setKioskWarn(true) },
     onTooManyViolations: async () => {
       setAutoClosedByPolicy(true)
@@ -630,15 +637,15 @@ export default function Examen() {
 
   const kioskFriendly =
     reasonMap[kiosk.reason] ||
-    "Se detectó una salida del modo seguro. Vuelve a pantalla completa y mantén el foco en el examen para continuar.";
+    "Se detectó una salida del modo seguro. Vuelve a pantalla completa y mantén el foco en el examen para continuar."
 
-  const prevBlockedRef = useRef(kiosk.blocked);
+  const prevBlockedRef = useRef(kiosk.blocked)
   useEffect(() => {
     if (prevBlockedRef.current === true && kiosk.blocked === false) {
-      setKioskWarn(false);
+      setKioskWarn(false)
     }
-    prevBlockedRef.current = kiosk.blocked;
-  }, [kiosk.blocked]);
+    prevBlockedRef.current = kiosk.blocked
+  }, [kiosk.blocked])
 
   // Confirm modal
   const [confirm, setConfirm] = useState({ open: false, title: "", message: "", onConfirm: null })
@@ -687,123 +694,107 @@ export default function Examen() {
     }
   }
 
-  const refreshMySchedule = useCallback(async () => {
-    if (!course?.id) return
-    try {
-      const mineUpcoming = await fetchMyExamBookings?.({ curso_id: Number(course.id), upcoming: true, user_id: user?.id })
-      let list = Array.isArray(mineUpcoming?.bookings) ? mineUpcoming.bookings : mineUpcoming?.items || []
-      let chosen = list.find(isPresentationCompleted) || list[0] || null
-      if (!chosen) {
-        const mineAll = await fetchMyExamBookings?.({ curso_id: Number(course.id), upcoming: false, user_id: user?.id })
-        const all = Array.isArray(mineAll?.bookings) ? mineAll.bookings : mineAll?.items || []
-        chosen = all.find(isPresentationCompleted) || all[0] || null
-      }
-      if (!chosen) return
-      setMySchedule(bookingToMySchedule(chosen))
-    } catch { }
-  }, [course?.id, user?.id, fetchMyExamBookings])
-
   // ====== Calificar local + DETALLE ======
   const calificar = useCallback(() => {
     if (!examen) return null
     let puntosTotal = 0, puntosGanados = 0, autoGradables = 0, correctas = 0
     const detalle = []
 
-      ; (examen.preguntas || []).forEach((p, idx) => {
-        const tipo = String(p.tipo_pregunta || p.tipo || "").toLowerCase()
-        const puntos = Number(p.puntos ?? 1) || 1
-        const ansRaw = answers[p.id]
-        const keyRaw = ensureJSON(p.respuesta_correcta, p.respuesta_correcta ?? null)
-        const hasKey = typeof keyRaw !== "undefined" && keyRaw !== null
-        const enunciado = getEnunciado(p)
+    ; (examen.preguntas || []).forEach((p, idx) => {
+      const tipo = String(p.tipo_pregunta || p.tipo || "").toLowerCase()
+      const puntos = Number(p.puntos ?? 1) || 1
+      const ansRaw = answers[p.id]
+      const keyRaw = ensureJSON(p.respuesta_correcta, p.respuesta_correcta ?? null)
+      const hasKey = typeof keyRaw !== "undefined" && keyRaw !== null
+      const enunciado = getEnunciado(p)
 
-        if (hasKey) { puntosTotal += puntos; autoGradables++ }
+      if (hasKey) { puntosTotal += puntos; autoGradables++ }
 
-        const ops = readOptionsForView(p)
-        const opsMap = new Map(ops.map(o => [String(o.id), o.texto]))
+      const ops = readOptionsForView(p)
+      const opsMap = new Map(ops.map(o => [String(o.id), o.texto]))
 
-        const formatSeleccion = (ids) => (ids || []).map(id => opsMap.get(String(id)) || String(id)).join(", ")
-        const formatOrden = (ids) => (ids || []).map((id, i) => `${i + 1}. ${opsMap.get(String(id)) || String(id)}`).join("  ·  ")
-        const colA = (p?.opciones?.columna_a || []).map((o, i) => ({ id: String(o?.id ?? `A${i + 1}`), texto: o?.texto ?? String(o?.value ?? "") }))
-        const colB = (p?.opciones?.columna_b || []).map((o, i) => ({ id: String(o?.id ?? `B${i + 1}`), texto: o?.texto ?? String(o?.value ?? "") }))
-        const mapA = new Map(colA.map(o => [o.id, o.texto]))
-        const mapB = new Map(colB.map(o => [o.id, o.texto]))
-        const formatPairs = (pairs) => (pairs || []).map(str => {
-          const [a, b] = String(str).split("|")
-          return `${mapA.get(a) || a} → ${mapB.get(b) || b}`
-        }).join("  ·  ")
+      const formatSeleccion = (ids) => (ids || []).map(id => opsMap.get(String(id)) || String(id)).join(", ")
+      const formatOrden = (ids) => (ids || []).map((id, i) => `${i + 1}. ${opsMap.get(String(id)) || String(id)}`).join("  ·  ")
+      const colA = (p?.opciones?.columna_a || []).map((o, i) => ({ id: String(o?.id ?? `A${i + 1}`), texto: o?.texto ?? String(o?.value ?? "") }))
+      const colB = (p?.opciones?.columna_b || []).map((o, i) => ({ id: String(o?.id ?? `B${i + 1}`), texto: o?.texto ?? String(o?.value ?? "") }))
+      const mapA = new Map(colA.map(o => [o.id, o.texto]))
+      const mapB = new Map(colB.map(o => [o.id, o.texto]))
+      const formatPairs = (pairs) => (pairs || []).map(str => {
+        const [a, b] = String(str).split("|")
+        return `${mapA.get(a) || a} → ${mapB.get(b) || b}`
+      }).join("  ·  ")
 
-        let correcto = null
-        let expectedNorm = null
-        let expectedText = ""
-        let givenText = ""
+      let correcto = null
+      let expectedNorm = null
+      let expectedText = ""
+      let givenText = ""
 
-        if (tipo === "seleccion_multiple") {
-          const selected = Array.isArray(ansRaw) ? ansRaw.map(String) : (typeof ansRaw === "string" && ansRaw ? [String(ansRaw)] : [])
-          const correctIds = Array.isArray(keyRaw?.correctas)
-            ? keyRaw.correctas.map(String)
-            : Array.isArray(keyRaw) ? keyRaw.map(String) : keyRaw?.id ? [String(keyRaw.id)] : []
-          if (hasKey) correcto = JSON.stringify([...selected].sort()) === JSON.stringify([...correctIds].sort())
-          expectedNorm = correctIds
-          expectedText = formatSeleccion(correctIds)
-          givenText = formatSeleccion(selected)
-        } else if (tipo === "verdadero_falso") {
-          const expected = String(keyRaw?.respuesta ?? keyRaw)
-          const given = String(ansRaw ?? "")
-          if (hasKey) correcto = expected && given ? expected.trim().toLowerCase() === given.trim().toLowerCase() : false
-          expectedNorm = expected
-          expectedText = expected || ""
-          givenText = given || ""
-        } else if (tipo === "respuesta_corta") {
-          const expected = String(keyRaw?.respuesta ?? keyRaw)
-          const given = String(ansRaw ?? "")
-          if (hasKey) correcto = given.trim().toLowerCase() === expected.trim().toLowerCase()
-          expectedNorm = expected
-          expectedText = expected || ""
-          givenText = given || ""
-        } else if (tipo === "completar") {
-          const expected = Array.isArray(keyRaw?.respuestas) ? keyRaw.respuestas : Array.isArray(keyRaw) ? keyRaw : []
-          const given = Array.isArray(ansRaw) ? ansRaw : []
-          if (hasKey) correcto = expected.length === given.length && expected.every((x, i) => x.trim().toLowerCase() === (given[i] || "").trim().toLowerCase())
-          expectedNorm = expected
-          expectedText = expected.join(" / ")
-          givenText = given.join(" / ")
-        } else if (tipo === "ordenamiento") {
-          const expected = Array.isArray(keyRaw?.orden_correcto)
-            ? keyRaw.orden_correcto.map(String)
-            : Array.isArray(keyRaw) ? keyRaw.map(String) : []
-          const given = Array.isArray(ansRaw) ? ansRaw.map(String) : []
-          if (hasKey) correcto = expected.length > 0 && JSON.stringify(expected) === JSON.stringify(given)
-          expectedNorm = expected
-          expectedText = formatOrden(expected)
-          givenText = formatOrden(given)
-        } else if (tipo === "emparejamiento") {
-          const expectedPairs = Array.isArray(keyRaw?.pares_correctos) ? keyRaw.pares_correctos : []
-          const expectedSet = new Set(expectedPairs.map((pp) => `${pp.a}|${pp.b}`))
-          const given = Array.isArray(ansRaw) ? ansRaw : []
-          const givenSet = new Set(given.map(String))
-          if (hasKey) correcto = expectedSet.size > 0 && expectedSet.size === givenSet.size && [...expectedSet].every((x) => givenSet.has(x))
-          expectedNorm = [...expectedSet]
-          expectedText = formatPairs([...expectedSet])
-          givenText = formatPairs(given)
-        } else {
-          correcto = null
-        }
+      if (tipo === "seleccion_multiple") {
+        const selected = Array.isArray(ansRaw) ? ansRaw.map(String) : (typeof ansRaw === "string" && ansRaw ? [String(ansRaw)] : [])
+        const correctIds = Array.isArray(keyRaw?.correctas)
+          ? keyRaw.correctas.map(String)
+          : Array.isArray(keyRaw) ? keyRaw.map(String) : keyRaw?.id ? [String(keyRaw.id)] : []
+        if (hasKey) correcto = JSON.stringify([...selected].sort()) === JSON.stringify([...correctIds].sort())
+        expectedNorm = correctIds
+        expectedText = formatSeleccion(correctIds)
+        givenText = formatSeleccion(selected)
+      } else if (tipo === "verdadero_falso") {
+        const expected = String(keyRaw?.respuesta ?? keyRaw)
+        const given = String(ansRaw ?? "")
+        if (hasKey) correcto = expected && given ? expected.trim().toLowerCase() === given.trim().toLowerCase() : false
+        expectedNorm = expected
+        expectedText = expected || ""
+        givenText = given || ""
+      } else if (tipo === "respuesta_corta") {
+        const expected = String(keyRaw?.respuesta ?? keyRaw)
+        const given = String(ansRaw ?? "")
+        if (hasKey) correcto = given.trim().toLowerCase() === expected.trim().toLowerCase()
+        expectedNorm = expected
+        expectedText = expected || ""
+        givenText = given || ""
+      } else if (tipo === "completar") {
+        const expected = Array.isArray(keyRaw?.respuestas) ? keyRaw.respuestas : Array.isArray(keyRaw) ? keyRaw : []
+        const given = Array.isArray(ansRaw) ? ansRaw : []
+        if (hasKey) correcto = expected.length === given.length && expected.every((x, i) => x.trim().toLowerCase() === (given[i] || "").trim().toLowerCase())
+        expectedNorm = expected
+        expectedText = expected.join(" / ")
+        givenText = given.join(" / ")
+      } else if (tipo === "ordenamiento") {
+        const expected = Array.isArray(keyRaw?.orden_correcto)
+          ? keyRaw.orden_correcto.map(String)
+          : Array.isArray(keyRaw) ? keyRaw.map(String) : []
+        const given = Array.isArray(ansRaw) ? ansRaw.map(String) : []
+        if (hasKey) correcto = expected.length > 0 && JSON.stringify(expected) === JSON.stringify(given)
+        expectedNorm = expected
+        expectedText = formatOrden(expected)
+        givenText = formatOrden(given)
+      } else if (tipo === "emparejamiento") {
+        const expectedPairs = Array.isArray(keyRaw?.pares_correctos) ? keyRaw.pares_correctos : []
+        const expectedSet = new Set(expectedPairs.map((pp) => `${pp.a}|${pp.b}`))
+        const given = Array.isArray(ansRaw) ? ansRaw : []
+        const givenSet = new Set(given.map(String))
+        if (hasKey) correcto = expectedSet.size > 0 && expectedSet.size === givenSet.size && [...expectedSet].every((x) => givenSet.has(x))
+        expectedNorm = [...expectedSet]
+        expectedText = formatPairs([...expectedSet])
+        givenText = formatPairs(given)
+      } else {
+        correcto = null
+      }
 
-        if (correcto === true) { puntosGanados += puntos; correctas += 1 }
-        detalle.push({
-          idx,
-          preguntaId: p.id,
-          enunciado,
-          tipo,
-          puntos: hasKey ? puntos : 0,
-          respuesta: ansRaw ?? null,
-          respuesta_texto: givenText,
-          esperado: expectedNorm,
-          esperado_texto: expectedText,
-          correcto
-        })
+      if (correcto === true) { puntosGanados += puntos; correctas += 1 }
+      detalle.push({
+        idx,
+        preguntaId: p.id,
+        enunciado,
+        tipo,
+        puntos: hasKey ? puntos : 0,
+        respuesta: ansRaw ?? null,
+        respuesta_texto: givenText,
+        esperado: expectedNorm,
+        esperado_texto: expectedText,
+        correcto
       })
+    })
 
     const porcentaje = puntosTotal > 0 ? Math.round((puntosGanados / puntosTotal) * 100) : null
     const aprobado = porcentaje !== null ? porcentaje >= (examen.porcentaje_aprobacion || 70) : null
@@ -833,8 +824,8 @@ export default function Examen() {
     return { draft, index: currentIndex }
   }, [examen?.preguntas, answers, currentIndex])
 
-  const blockedByProctor = requireProctor && proctor.blocked;
-  const blockedByKiosk = kiosk.blocked;
+  const blockedByProctor = requireProctor && proctor.blocked
+  const blockedByKiosk = kiosk.blocked
 
   // --------------------- Finalizar ---------------------
   const finalizeAttempt = useCallback(
@@ -895,6 +886,7 @@ export default function Examen() {
   const SNAPSHOT_INTERVAL_MS = 60 * 1000
   const FIRST_SNAPSHOT_DELAY_MS = 8000
   const snapshotTimerRef = useRef(null)
+
   const captureSnapshotBlob = useCallback(async () => {
     try {
       const v = proctorVideoRef.current
@@ -910,6 +902,7 @@ export default function Examen() {
       return blob || null
     } catch { return null }
   }, [])
+
   const sendSnapshot = useCallback(async () => {
     try {
       if (!requireProctor) return false
@@ -986,7 +979,6 @@ export default function Examen() {
     [enviado, calificar, finalizeAttempt, flushSave, requireProctor, sendSnapshot, stopProctoring, kiosk],
   )
 
-  // referenciamos doSubmit para el kiosk
   useEffect(() => { doSubmitRef.current = doSubmit }, [doSubmit])
 
   const handleSubmit = useCallback(
@@ -1001,7 +993,6 @@ export default function Examen() {
     [doSubmit, askConfirm, closeConfirm],
   )
 
-  // Salir del modo examen → detener kiosk
   useEffect(() => {
     const inExam = accesoConcedido && examen && !enviado && !resultado
     if (!inExam) { kiosk.stop().catch(() => { }) }
@@ -1011,38 +1002,38 @@ export default function Examen() {
   useEffect(() => {
     let alive = true
     const ctrl = new AbortController()
-      ; (async () => {
-        try {
-          setLoading(true); setError("")
-          const c = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal })
-          if (!alive) return
-          if (!c?.id) { setError("Curso no encontrado o no estás inscrito."); setCourse(null); return }
-          setCourse(c)
-          const mineUpcoming = await fnsRef.current.fetchMyExamBookings?.({
-            curso_id: Number(c.id), upcoming: true, user_id: user?.id, signal: ctrl.signal,
-          })
-          let list = Array.isArray(mineUpcoming?.bookings) ? mineUpcoming.bookings : mineUpcoming?.items || []
-          let chosen = list.find(isPresentationCompleted) || list[0] || null
-          if (!chosen) {
-            const mineAll = await fnsRef.current.fetchMyExamBookings?.({ curso_id: Number(c.id), upcoming: false, user_id: user?.id, signal: ctrl.signal })
-            const all = Array.isArray(mineAll?.bookings) ? mineAll.bookings : mineAll?.items || []
-            chosen = all.find(isPresentationCompleted) || all[0] || null
-          }
-          if (!chosen) { setError("No tienes un horario agendado para este curso."); setMySchedule(null); return }
-          setMySchedule(bookingToMySchedule(chosen))
-        } catch (e) {
-          if (!alive) return
-          setError(e?.message || "No se pudo cargar tu horario.")
-          setMySchedule(null)
-        } finally { if (alive) setLoading(false) }
-      })()
+    ; (async () => {
+      try {
+        setLoading(true); setError("")
+        const c = await fnsRef.current.resolveStudentCourseByCode?.(codigoCurso, { signal: ctrl.signal })
+        if (!alive) return
+        if (!c?.id) { setError("Curso no encontrado o no estás inscrito."); setCourse(null); return }
+        setCourse(c)
+        const mineUpcoming = await fnsRef.current.fetchMyExamBookings?.({
+          curso_id: Number(c.id), upcoming: true, user_id: user?.id, signal: ctrl.signal,
+        })
+        let list = Array.isArray(mineUpcoming?.bookings) ? mineUpcoming.bookings : mineUpcoming?.items || []
+        let chosen = list.find(isPresentationCompleted) || list[0] || null
+        if (!chosen) {
+          const mineAll = await fnsRef.current.fetchMyExamBookings?.({ curso_id: Number(c.id), upcoming: false, user_id: user?.id, signal: ctrl.signal })
+          const all = Array.isArray(mineAll?.bookings) ? mineAll.bookings : mineAll?.items || []
+          chosen = all.find(isPresentationCompleted) || all[0] || null
+        }
+        if (!chosen) { setError("No tienes un horario agendado para este curso."); setMySchedule(null); return }
+        setMySchedule(bookingToMySchedule(chosen))
+      } catch (e) {
+        if (!alive) return
+        setError(e?.message || "No se pudo cargar tu horario.")
+        setMySchedule(null)
+      } finally { if (alive) setLoading(false) }
+    })()
     return () => { alive = false; ctrl.abort() }
   }, [codigoCurso, user?.id])
 
   // --------------------- Elegir examen (por horario) ---------------------
   useEffect(() => {
-    let alive = true;
-    (async () => {
+    let alive = true
+    ; (async () => {
       if (!course?.id || !mySchedule?.horario_id) { setExamId(null); return }
       try {
         const data = await fetchCourseExams?.(Number(course.id))
@@ -1066,41 +1057,41 @@ export default function Examen() {
   // --------------------- Intentar reanudar ---------------------
   useEffect(() => {
     let alive = true
-      ; (async () => {
-        if (!course?.id || !mySchedule?.horario_id || !examId) return
-        try {
-          setError("")
-          const running = await resumeRunningExamAttempt(Number(examId), { horario_id: Number(mySchedule.horario_id) })
-          if (!alive) return
-          if (running && running.presentacion_id) {
-            const isFinishedServer =
-              String(running.estado || "").toLowerCase() === "completado" ||
-              String(running.estado || "").toLowerCase() === "abandonado" ||
-              running.finished === true
-            const noTimeLeft = Number(running.remaining_seconds || 0) <= 0
-            const finishedLocal = !!localStorage.getItem(`exam_final:${running.presentacion_id}`)
+    ; (async () => {
+      if (!course?.id || !mySchedule?.horario_id || !examId) return
+      try {
+        setError("")
+        const running = await resumeRunningExamAttempt(Number(examId), { horario_id: Number(mySchedule.horario_id) })
+        if (!alive) return
+        if (running && running.presentacion_id) {
+          const isFinishedServer =
+            String(running.estado || "").toLowerCase() === "completado" ||
+            String(running.estado || "").toLowerCase() === "abandonado" ||
+            running.finished === true
+          const noTimeLeft = Number(running.remaining_seconds || 0) <= 0
+          const finishedLocal = !!localStorage.getItem(`exam_final:${running.presentacion_id}`)
 
-            if (noTimeLeft && !isFinishedServer && !finishedLocal) {
-              setWaitingAfterTimeout(true)
-              setPresentacion(running); setResumeOffer(null)
-              try {
-                await finishExam?.(running.presentacion_id, { answers: {}, currentIndex: 0, motivo: "timeout" })
-                localStorage.setItem(`exam_final:${running.presentacion_id}`, "1")
-              } catch { }
-              return
-            }
-            if (!isFinishedServer && !noTimeLeft && !finishedLocal) {
-              setResumeOffer(running)
-            } else {
-              setResumeOffer(null)
-            }
+          if (noTimeLeft && !isFinishedServer && !finishedLocal) {
+            setWaitingAfterTimeout(true)
+            setPresentacion(running); setResumeOffer(null)
+            try {
+              await finishExam?.(running.presentacion_id, { answers: {}, currentIndex: 0, motivo: "timeout" })
+              localStorage.setItem(`exam_final:${running.presentacion_id}`, "1")
+            } catch { }
+            return
           }
-        } catch (e) {
-          if (!(e?.code === "NO_RUNNING" || e?.status === 404)) {
-            setError(e?.message || "No se pudo verificar si tenías un intento en curso.")
+          if (!isFinishedServer && !noTimeLeft && !finishedLocal) {
+            setResumeOffer(running)
+          } else {
+            setResumeOffer(null)
           }
         }
-      })()
+      } catch (e) {
+        if (!(e?.code === "NO_RUNNING" || e?.status === 404)) {
+          setError(e?.message || "No se pudo verificar si tenías un intento en curso.")
+        }
+      }
+    })()
     return () => { alive = false }
   }, [course?.id, mySchedule?.horario_id, examId, resumeRunningExamAttempt, finishExam])
 
@@ -1161,15 +1152,12 @@ export default function Examen() {
     setCurrentIndex(clamped)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
-  const nextQuestion = () => goTo(currentIndex + 1)
-  const prevQuestion = () => goTo(currentIndex - 1)
 
   // --------------------- Cerrar pestaña -> save rápido ---------------------
   useEffect(() => {
     const onUnload = () => {
       if (!presentacion?.presentacion_id || enviado || resultado) return
-      // Evita que el kiosk muestre overlay/strikes al cerrar
-      isUnloadingRef.current = true;
+      isUnloadingRef.current = true
       try { kiosk.stop(false) } catch { }
       try {
         const { draft, index } = buildDraftAndPayload()
@@ -1227,14 +1215,8 @@ export default function Examen() {
       setTimeLeft(rem)
       setTotalSeconds(tot > 0 ? tot : rem)
 
-      // 1) Pantalla completa ANTES de arrancar kiosk
-      try {
-        await kiosk.requestFullscreen();
-      } catch { }
-      // 2) Arranca kiosk ya en fullscreen
-      try {
-        await kiosk.start();
-      } catch { }
+      try { await kiosk.requestFullscreen() } catch { }
+      try { await kiosk.start() } catch { }
       setAccesoConcedido(true)
       setResumeOffer(null)
 
@@ -1247,12 +1229,13 @@ export default function Examen() {
       setError(e?.message || "No se pudo reanudar el examen.")
     } finally { setLoading(false) }
   }
+
   const handleDiscardResume = () => {
     if (resumeOffer?.presentacion_id) { localStorage.removeItem(`exam_prog:${resumeOffer.presentacion_id}`) }
     setResumeOffer(null)
   }
 
-  // --------------------- Iniciar ---------------------
+  // --------------------- Ventana válida ---------------------
   const isWithinSchedule = useMemo(() => {
     const D = mySchedule?.fecha_examen
     const T1 = mySchedule?.hora_inicio
@@ -1290,6 +1273,7 @@ export default function Examen() {
     mySchedule?.habilitado,
   ])
 
+  // Chrome (header/footer)
   useEffect(() => {
     const shouldHideChrome = accesoConcedido && examen && !waitingAfterTimeout && !enviado && !resultado
     if (shouldHideChrome) { setHeaderVisible?.(false); setFooterVisible?.(false) }
@@ -1301,28 +1285,25 @@ export default function Examen() {
     const shouldFocus = accesoConcedido && examen && !waitingAfterTimeout && !enviado && !resultado
     document.body.classList.toggle("exam-focus", !!shouldFocus)
 
-    // Anti-copia/pegado/menú contextual/selección/arrastre (solo cuando está activo)
-    const prevent = (e) => { try { e.preventDefault(); e.stopPropagation(); } catch { } };
+    const prevent = (e) => { try { e.preventDefault(); e.stopPropagation(); } catch { } }
     if (shouldFocus) {
-      document.addEventListener("contextmenu", prevent, true);
-      document.addEventListener("copy", prevent, true);
-      document.addEventListener("cut", prevent, true);
-      document.addEventListener("paste", prevent, true);
-      document.addEventListener("dragstart", prevent, true);
-      document.addEventListener("selectstart", prevent, true);
+      document.addEventListener("contextmenu", prevent, true)
+      document.addEventListener("copy", prevent, true)
+      document.addEventListener("cut", prevent, true)
+      document.addEventListener("paste", prevent, true)
+      document.addEventListener("dragstart", prevent, true)
+      document.addEventListener("selectstart", prevent, true)
     }
-
     return () => {
       document.body.classList.remove("exam-focus")
-      document.removeEventListener("contextmenu", prevent, true);
-      document.removeEventListener("copy", prevent, true);
-      document.removeEventListener("cut", prevent, true);
-      document.removeEventListener("paste", prevent, true);
-      document.removeEventListener("dragstart", prevent, true);
-      document.removeEventListener("selectstart", prevent, true);
+      document.removeEventListener("contextmenu", prevent, true)
+      document.removeEventListener("copy", prevent, true)
+      document.removeEventListener("cut", prevent, true)
+      document.removeEventListener("paste", prevent, true)
+      document.removeEventListener("dragstart", prevent, true)
+      document.removeEventListener("selectstart", prevent, true)
     }
   }, [accesoConcedido, examen, waitingAfterTimeout, enviado, resultado])
-
 
   useEffect(() => {
     if (!(accesoConcedido && examen) || !requireProctor || enviado || resultado) { stopProctoring(); return }
@@ -1342,6 +1323,7 @@ export default function Examen() {
       return acc + (String(v).trim() ? 1 : 0)
     }, 0)
   }, [examen, answers])
+
   const minutosSegundos = useMemo(() => {
     const m = String(Math.floor(timeLeft / 60)).padStart(2, "0")
     const s = String(timeLeft % 60).padStart(2, "0")
@@ -1349,18 +1331,7 @@ export default function Examen() {
   }, [timeLeft])
 
   const proctorPill = (requireProctor && accesoConcedido && examen && !enviado && !resultado) ? (
-    <span
-      style={{
-        marginLeft: 8,
-        padding: "4px 8px",
-        borderRadius: 999,
-        fontWeight: 700,
-        background: proctor.blocked ? "#fee2e2" : "#dcfce7",
-        color: proctor.blocked ? "#991b1b" : "#065f46",
-        border: `1px solid ${proctor.blocked ? "#fecaca" : "#a7f3d0"}`
-      }}
-      title={proctor.reason || (proctor.blocked ? "Cámara/Mic desactivados" : "Cámara y mic activos")}
-    >
+    <span className={`ex-pill ${proctor.blocked ? "ex-pill-bad" : "ex-pill-ok"}`} title={proctor.reason || (proctor.blocked ? "Cámara/Mic desactivados" : "Cámara y mic activos")}>
       {proctor.blocked ? "Proctoring: BLOQUEADO" : "Proctoring: OK"}
     </span>
   ) : null
@@ -1371,632 +1342,1122 @@ export default function Examen() {
   ) && accesoConcedido && examen && !waitingAfterTimeout && !enviado && !resultado
 
   const showLoading = loading && !accesoConcedido && !resumeOffer && !waitingAfterTimeout
-  const warnReason = kiosk.lastViolationReason || kiosk.reason;
+  const warnReason = kiosk.lastViolationReason || kiosk.reason
+
+  const css = `
+    :root{
+      --ex-bg:#f6f7fb;
+      --ex-card:#ffffff;
+      --ex-border:#e5e7eb;
+      --ex-text:#111827;
+      --ex-muted:#6b7280;
+      --ex-primary:#2563eb;
+      --ex-success:#16a34a;
+      --ex-danger:#dc2626;
+      --ex-warn:#f59e0b;
+      --ex-shadow: 0 10px 30px rgba(0,0,0,.08);
+      --ex-radius: 16px;
+      --ex-radius-sm: 12px;
+    }
+
+    .ex-page{
+      min-height: calc(100vh - 80px);
+      background: var(--ex-bg);
+      color: var(--ex-text);
+    }
+    .ex-shell{
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 18px 12px 40px;
+    }
+
+    .ex-top{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap: 12px;
+      padding: 16px;
+      border-radius: var(--ex-radius);
+      border: 1px solid var(--ex-border);
+      background: linear-gradient(135deg, rgba(37,99,235,.10), rgba(16,185,129,.10));
+      box-shadow: 0 6px 18px rgba(0,0,0,.05);
+      margin-bottom: 14px;
+    }
+    .ex-title{
+      margin:0;
+      font-size: clamp(18px, 2.4vw, 22px);
+      display:flex;
+      align-items:center;
+      gap:10px;
+      font-weight: 900;
+      letter-spacing: -.2px;
+    }
+    .ex-sub{
+      margin: 6px 0 0;
+      color: var(--ex-muted);
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .ex-pill{
+      margin-left: 6px;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size: 12px;
+      border: 1px solid var(--ex-border);
+      background: #fff;
+      white-space: nowrap;
+    }
+    .ex-pill-ok{ background:#dcfce7; border-color:#a7f3d0; color:#065f46; }
+    .ex-pill-bad{ background:#fee2e2; border-color:#fecaca; color:#991b1b; }
+
+    .ex-card{
+      background: var(--ex-card);
+      border: 1px solid var(--ex-border);
+      border-radius: var(--ex-radius);
+      box-shadow: 0 8px 22px rgba(0,0,0,.05);
+      padding: 16px;
+    }
+    .ex-card + .ex-card{ margin-top: 12px; }
+
+    .ex-row{ display:flex; gap: 10px; align-items:center; flex-wrap: wrap; }
+    .ex-row-between{ display:flex; gap: 10px; align-items:center; justify-content:space-between; flex-wrap: wrap; }
+    .ex-muted{ color: var(--ex-muted); }
+    .ex-strong{ font-weight: 900; }
+
+    .ex-input{
+      width: 100%;
+      min-width: 180px;
+      padding: 12px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--ex-border);
+      background: #fff;
+      outline: none;
+      font-size: 14px;
+    }
+    .ex-input:focus{ border-color: rgba(37,99,235,.6); box-shadow: 0 0 0 4px rgba(37,99,235,.12); }
+
+    .ex-btn{
+      appearance: none;
+      border: 1px solid var(--ex-border);
+      background: #fff;
+      color: var(--ex-text);
+      font-weight: 900;
+      padding: 10px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      gap: 8px;
+      transition: transform .06s ease, box-shadow .12s ease, background .12s ease, border-color .12s ease;
+      user-select: none;
+    }
+    .ex-btn:hover{ box-shadow: 0 8px 18px rgba(0,0,0,.08); }
+    .ex-btn:active{ transform: translateY(1px); }
+    .ex-btn:disabled{ opacity: .55; cursor: not-allowed; box-shadow: none; }
+    .ex-btn-primary{ background: var(--ex-primary); border-color: rgba(37,99,235,.35); color: #fff; }
+    .ex-btn-success{ background: var(--ex-success); border-color: rgba(22,163,74,.35); color: #fff; }
+    .ex-btn-danger{ background: #fff1f2; border-color: #fecaca; color: #991b1b; }
+    .ex-btn-ghost{ background: #fff; }
+
+    .ex-banner{
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--ex-border);
+      background: #fff;
+    }
+    .ex-banner-info{ background: #ecfeff; border-color: #a5f3fc; }
+    .ex-banner-warn{ background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+    .ex-banner-ok{ background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .ex-banner-bad{ background: #fff1f2; border-color: #fecaca; color: #991b1b; }
+
+    /* Layout examen */
+    .ex-layout{
+      display:grid;
+      grid-template-columns: 1fr 320px;
+      gap: 14px;
+      position: relative;
+      align-items:start;
+    }
+    .ex-main{ min-width: 0; }
+    .ex-aside{
+      position: sticky;
+      top: 12px;
+      align-self:start;
+      height: fit-content;
+    }
+
+    /* Status bar */
+    .ex-status{
+      border-radius: 14px;
+      border: 1px solid var(--ex-border);
+      background: rgba(255,255,255,.9);
+      backdrop-filter: blur(6px);
+      padding: 12px;
+      box-shadow: 0 10px 25px rgba(0,0,0,.06);
+    }
+    .ex-timebox{
+      display:flex;
+      align-items:center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .ex-timer{
+      font-variant-numeric: tabular-nums;
+      font-weight: 900;
+      padding: 6px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--ex-border);
+      background: #eef2ff;
+    }
+    .ex-timer.ex-urgent{ background: #fee2e2; border-color: #fecaca; }
+    .ex-progress{
+      height: 10px;
+      width: 100%;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(0,0,0,.03);
+    }
+    .ex-progress > div{
+      height: 100%;
+      background: #10b981;
+      transition: width .5s ease;
+    }
+    .ex-meta{
+      display:flex;
+      justify-content:space-between;
+      gap: 10px;
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--ex-muted);
+    }
+
+    .ex-navline{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap: 10px;
+      margin: 10px 0;
+      flex-wrap: wrap;
+    }
+    .ex-qpos{
+      font-weight: 900;
+      letter-spacing: -.2px;
+    }
+
+    .ex-questionCard{
+      border-radius: 16px;
+      border: 1px solid var(--ex-border);
+      background: #fff;
+      box-shadow: 0 10px 25px rgba(0,0,0,.05);
+      padding: 14px;
+    }
+
+    /* Navegación preguntas */
+    .ex-navgrid{
+      display:grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .ex-qbtn{
+      height: 38px;
+      border-radius: 12px;
+      border: 1px solid var(--ex-border);
+      background: #fff;
+      font-weight: 900;
+      cursor: pointer;
+      transition: transform .06s ease, box-shadow .12s ease, background .12s ease;
+    }
+    .ex-qbtn:hover{ box-shadow: 0 8px 18px rgba(0,0,0,.08); }
+    .ex-qbtn:active{ transform: translateY(1px); }
+    .ex-qbtn:disabled{ opacity: .6; cursor:not-allowed; box-shadow:none; }
+    .ex-qbtn.is-current{ background: #eef2ff; color:#3730a3; border-color: #c7d2fe; }
+    .ex-qbtn.is-done{ background: #ecfdf5; color:#065f46; border-color: #a7f3d0; }
+
+    /* Proctor */
+    .ex-proctorVideo{
+      width: 100%;
+      border-radius: 12px;
+      background: #000;
+      border: 1px solid var(--ex-border);
+      aspect-ratio: 4/3;
+      object-fit: cover;
+    }
+    .ex-micbar{
+      margin-top: 10px;
+      height: 10px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow:hidden;
+      border: 1px solid rgba(0,0,0,.03);
+    }
+    .ex-micbar > div{
+      height: 100%;
+      background: #2563eb;
+      transition: width .2s ease;
+    }
+    .ex-micmeta{
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--ex-muted);
+      display:flex;
+      justify-content:space-between;
+      gap: 10px;
+    }
+
+    /* Overlays / modals */
+    .ex-overlay{
+      position:absolute;
+      inset:0;
+      background: rgba(0,0,0,.52);
+      backdrop-filter: blur(2px);
+      z-index: 20;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding: 12px;
+    }
+    .ex-modal{
+      width: min(560px, 96vw);
+      background:#fff;
+      border-radius: 16px;
+      border: 1px solid var(--ex-border);
+      box-shadow: 0 18px 50px rgba(0,0,0,.35);
+      padding: 14px;
+    }
+    .ex-modalTitle{
+      font-weight: 950;
+      font-size: 18px;
+      margin: 0 0 6px;
+      letter-spacing: -.2px;
+    }
+    .ex-modalBody{
+      color: #374151;
+      line-height: 1.5;
+      font-size: 14px;
+    }
+    .ex-modalList{
+      margin: 10px 0 0;
+      padding-left: 18px;
+      color: #4b5563;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .ex-fixedOverlay{
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.40);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      z-index: 50;
+      padding: 12px;
+    }
+    .ex-fixedModal{
+      width: min(520px, 95vw);
+      border-radius: 16px;
+      border: 1px solid var(--ex-border);
+      background: #fff;
+      padding: 14px;
+      box-shadow: 0 18px 50px rgba(0,0,0,.35);
+    }
+
+    /* Resultado */
+    .ex-resultWrap{ max-width: 980px; margin: 0 auto; padding: 18px 12px 60px; }
+    .ex-resultCard{
+      background:#fff;
+      border:1px solid var(--ex-border);
+      border-radius: 18px;
+      padding: 22px;
+      max-width: 620px;
+      margin: 26px auto 14px;
+      box-shadow: var(--ex-shadow);
+      text-align:center;
+    }
+    .ex-score{
+      font-size: 52px;
+      font-weight: 1000;
+      letter-spacing: -1px;
+      margin: 12px 0 4px;
+    }
+    .ex-scoreBadge{
+      display:inline-block;
+      padding: 8px 12px;
+      border-radius: 14px;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      color:#3730a3;
+      font-size: 22px;
+      font-weight: 950;
+    }
+    .ex-kpis{
+      display:grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+      text-align:left;
+    }
+    .ex-kpi{
+      border:1px solid var(--ex-border);
+      border-radius: 14px;
+      padding: 10px;
+      background: #fff;
+    }
+    .ex-kpi b{ display:block; font-size: 18px; }
+    .ex-kpi span{ color: var(--ex-muted); font-size: 12px; }
+
+    .ex-review{
+      max-width: 980px;
+      margin: 0 auto;
+      background:#fff;
+      border:1px solid var(--ex-border);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 10px 25px rgba(0,0,0,.04);
+    }
+    .ex-reviewTop{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .ex-qitem{
+      border: 1px solid var(--ex-border);
+      border-radius: 14px;
+      padding: 12px;
+      margin: 8px 0;
+      background: #fcfcfc;
+    }
+    .ex-qitem.bad{
+      border-color:#fecaca;
+      background:#fff7f7;
+    }
+    .ex-qhead{
+      display:flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items:center;
+      font-weight: 950;
+      margin-bottom: 6px;
+      line-height: 1.35;
+    }
+    .ex-tag{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--ex-border);
+      font-size: 12px;
+      font-weight: 900;
+      background: #fff;
+      color: #374151;
+    }
+    .ex-tag.ok{ background:#ecfdf5; border-color:#a7f3d0; color:#065f46; }
+    .ex-tag.bad{ background:#fff1f2; border-color:#fecaca; color:#991b1b; }
+    .ex-tag.neu{ background:#f3f4f6; border-color:#e5e7eb; color:#374151; }
+
+    /* Mobile */
+    @media (max-width: 980px){
+      .ex-layout{ grid-template-columns: 1fr; }
+      .ex-aside{ position: static; }
+      .ex-navgrid{ grid-template-columns: repeat(8, minmax(42px, 1fr)); }
+    }
+    @media (max-width: 560px){
+      .ex-shell{ padding: 14px 10px 34px; }
+      .ex-top{ padding: 14px; }
+      .ex-kpis{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ex-navgrid{
+        grid-template-columns: none;
+        display:flex;
+        overflow:auto;
+        gap: 8px;
+        padding-bottom: 4px;
+        scrollbar-width: thin;
+      }
+      .ex-qbtn{ min-width: 44px; }
+      .ex-timebox{ gap: 8px; }
+    }
+
+    /* Accesibilidad / focus ring */
+    .ex-btn:focus, .ex-qbtn:focus, .ex-input:focus{
+      outline: none;
+    }
+    .ex-btn:focus-visible, .ex-qbtn:focus-visible, .ex-input:focus-visible{
+      box-shadow: 0 0 0 4px rgba(37,99,235,.18);
+      border-color: rgba(37,99,235,.55);
+    }
+  `
 
   // ===================== RENDER =====================
-  // Resultado
   if (resultado) {
-    const cssResult = `
-      .result-wrap{max-width:980px;margin:0 auto;padding:18px}
-      .result-card{ text-align:center;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:28px;max-width:560px;margin:40px auto;box-shadow:0 10px 30px rgba(0,0,0,.08)}
-      .result-card h2{margin:8px 0 10px;color:#0b3b7a;font-size:1.2rem;font-weight:700}
-      .big-score{font-size:48px;font-weight:900;color:#111827;line-height:1;margin:10px 0 6px}
-      .big-score span{display:inline-block;padding:6px 12px;border-radius:12px;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe}
-      .result-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}
-      .result-grid>div{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:10px}
-      .result-grid b{display:block;font-size:1.1rem}
-      .result-grid span{color:#6b7280;font-size:.85rem}
-      .ok{color:#065f46}.fail{color:#b91c1c}
-      .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;border:1px solid #e5e7eb;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;margin-top:14px}
-      .review{max-width:980px;margin:0 auto 60px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px}
-      .review h3{margin:0 0 8px;font-size:1.05rem}
-      .review .revbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
-      .qitem{border:1px solid #e5e7eb;border-radius:12px;padding:12px;margin:8px 0;background:#fcfcfc}
-      .qitem.bad{border-color:#fecaca;background:#fff7f7}
-      .qitem .qtext{font-weight:700;margin-bottom:6px}
-      .qitem .meta{font-size:.85rem;color:#6b7280;margin-bottom:6px}
-      .qitem .ans{display:grid;gap:4px;font-size:.95rem}
-      .pill{display:inline-block;padding:3px 8px;border-radius:999px;border:1px solid #e5e7eb;font-size:.8rem;margin-left:6px}
-      @media(max-width:920px){.result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    `
     const detalle = Array.isArray(resultado.detalle) ? resultado.detalle : []
     const visibleItems = detalle.filter(it => showOnlyWrong ? it.correcto !== true : true)
 
     return (
-      <div className="result-wrap">
-        <div className="result-card">
-          <CheckCircle2 size={40} />
-          <h2>Resultado</h2>
-          <p className="muted">
-            {autoClosedByPolicy
-              ? `El examen se finalizó automáticamente por superar el límite de salidas del modo seguro (${kiosk.maxViolations}).`
-              : "Tu resultado"}
-          </p>
-          <div className="big-score"><span>{resultado.porcentaje ?? 0}%</span></div>
-          <div className="result-grid">
-            <div><b>{resultado.puntuacion_obtenida ?? 0}</b><span>Puntos logrados</span></div>
-            <div><b>{resultado.puntuacion_maxima ?? 0}</b><span>Puntos máx.</span></div>
-            <div><b>{resultado.respuestas_correctas ?? 0}</b><span>Correctas</span></div>
-            <div><b>{resultado.respuestas_incorrectas ?? 0}</b><span>Incorrectas</span></div>
-            <div><b className={resultado.aprobado ? "ok" : "fail"}>{resultado.aprobado ? "Aprobado" : "No aprobado"}</b><span>Estado</span></div>
-          </div>
-          <button className="btn" onClick={() => navigate(`/curso/${codigoCurso}`)}>Volver al curso</button>
-        </div>
+      <div className="ex-page">
+        <style>{css}</style>
 
-        <div className="review">
-          <div className="revbar">
-            <h3>Revisión de preguntas</h3>
-            <label style={{ fontSize: ".9rem" }}>
-              <input type="checkbox" checked={showOnlyWrong} onChange={e => setShowOnlyWrong(e.target.checked)} />
-              <span className="pill">Mostrar solo incorrectas</span>
-            </label>
-          </div>
+        <div className="ex-resultWrap">
+          <div className="ex-resultCard">
+            <CheckCircle2 size={42} />
+            <h2 style={{ margin: "10px 0 0", fontWeight: 950, letterSpacing: "-.2px" }}>Resultado</h2>
+            <p className="ex-muted" style={{ margin: "6px 0 0", lineHeight: 1.45 }}>
+              {autoClosedByPolicy
+                ? `El examen se finalizó automáticamente por superar el límite de salidas del modo seguro (${kiosk.maxViolations}).`
+                : "Tu resultado final"}
+            </p>
 
-          {visibleItems.length === 0 ? (
-            <div className="qitem" style={{ textAlign: "center", color: "#065f46", background: "#ecfdf5" }}>
-              ¡Excelente! {showOnlyWrong ? "No hay preguntas incorrectas." : "Todas revisadas."}
+            <div className="ex-score">
+              <span className="ex-scoreBadge">{resultado.porcentaje ?? 0}%</span>
             </div>
-          ) : visibleItems.map((it, i) => (
-            <div key={i} className={`qitem ${it.correcto === true ? "" : "bad"}`}>
-              <div className="qtext">
-                {i + 1}. {it.enunciado}
-                <span className="pill">{it.tipo.replace("_", " ")}</span>
-                {Number.isFinite(it.puntos) ? <span className="pill">{it.puntos} pt</span> : null}
-                {it.correcto === true ? <span className="pill" style={{ borderColor: "#a7f3d0", background: "#ecfdf5", color: "#065f46" }}>Correcta</span> :
-                  it.correcto === false ? <span className="pill" style={{ borderColor: "#fecaca", background: "#fff1f2", color: "#991b1b" }}>Incorrecta</span> :
-                    <span className="pill" style={{ borderColor: "#e5e7eb", background: "#f3f4f6", color: "#374151" }}>No auto-calificable</span>
-                }
-              </div>
-              <div className="ans">
-                <div><b>Tu respuesta:</b> {it.respuesta_texto || <em>(vacío)</em>}</div>
-                {it.esperado_texto ? <div><b>Respuesta correcta:</b> {it.esperado_texto}</div> : null}
+
+            <div className="ex-kpis">
+              <div className="ex-kpi"><b>{resultado.puntuacion_obtenida ?? 0}</b><span>Puntos logrados</span></div>
+              <div className="ex-kpi"><b>{resultado.puntuacion_maxima ?? 0}</b><span>Puntos máx.</span></div>
+              <div className="ex-kpi"><b>{resultado.respuestas_correctas ?? 0}</b><span>Correctas</span></div>
+              <div className="ex-kpi"><b>{resultado.respuestas_incorrectas ?? 0}</b><span>Incorrectas</span></div>
+              <div className="ex-kpi">
+                <b style={{ color: resultado.aprobado ? "#065f46" : "#991b1b" }}>
+                  {resultado.aprobado ? "Aprobado" : "No aprobado"}
+                </b>
+                <span>Estado</span>
               </div>
             </div>
-          ))}
-        </div>
 
-        <style>{cssResult}</style>
+            <button className="ex-btn ex-btn-primary" onClick={() => navigate(`/curso/${codigoCurso}`)} style={{ marginTop: 14 }}>
+              Volver al curso
+            </button>
+          </div>
+
+          <div className="ex-review">
+            <div className="ex-reviewTop">
+              <h3 style={{ margin: 0, fontWeight: 950, letterSpacing: "-.2px" }}>Revisión de preguntas</h3>
+              <label className="ex-row" style={{ fontSize: 13, color: "#374151" }}>
+                <input type="checkbox" checked={showOnlyWrong} onChange={e => setShowOnlyWrong(e.target.checked)} />
+                <span className="ex-tag neu">Mostrar solo incorrectas</span>
+              </label>
+            </div>
+
+            {visibleItems.length === 0 ? (
+              <div className="ex-qitem" style={{ textAlign: "center", color: "#065f46", background: "#ecfdf5", borderColor: "#a7f3d0" }}>
+                ¡Excelente! {showOnlyWrong ? "No hay preguntas incorrectas." : "Todas revisadas."}
+              </div>
+            ) : visibleItems.map((it, i) => (
+              <div key={i} className={`ex-qitem ${it.correcto === true ? "" : "bad"}`}>
+                <div className="ex-qhead">
+                  <span>{i + 1}. {it.enunciado}</span>
+                  <span className="ex-tag neu">{String(it.tipo || "").replaceAll("_", " ")}</span>
+                  {Number.isFinite(it.puntos) ? <span className="ex-tag neu">{it.puntos} pt</span> : null}
+                  {it.correcto === true ? <span className="ex-tag ok">Correcta</span> :
+                    it.correcto === false ? <span className="ex-tag bad">Incorrecta</span> :
+                      <span className="ex-tag neu">No auto-calificable</span>
+                  }
+                </div>
+
+                <div style={{ display: "grid", gap: 6, fontSize: 14, color: "#111827" }}>
+                  <div><b>Tu respuesta:</b> {it.respuesta_texto || <em className="ex-muted">(vacío)</em>}</div>
+                  {it.esperado_texto ? <div><b>Respuesta correcta:</b> {it.esperado_texto}</div> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     )
   }
 
   // 2) Flujo normal
+  const kioskFriendlyText = reasonMap[kiosk.reason] || "Vuelve al modo seguro para continuar."
+  const timerUrgent = timeLeft <= 60
+
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "24px 12px", position: "relative" }}>
-      {showLoading ? (
-        <div style={{ padding: 32, textAlign: "center" }}>Cargando…</div>
-      ) : (
-        <>
-          {/* Encabezado */}
-          <div
-            style={{
-              padding: "18px 20px",
-              borderRadius: 14,
-              background: "linear-gradient(135deg, rgba(37,99,235,0.12), rgba(16,185,129,0.12))",
-              border: "1px solid #e5e7eb",
-              marginBottom: 16,
-            }}
-          >
-            <h1 style={{ margin: 0, fontSize: 22, display: "flex", alignItems: "center", gap: 8 }}>
-              📝 Examen — {codigoCurso}
-              {proctorPill}
-            </h1>
-            <p style={{ margin: "4px 0 0 0", color: "#6b7280", fontSize: 14 }}>
-              {waitingAfterTimeout
-                ? "Tiempo agotado: tu examen fue enviado y está pendiente de calificación."
-                : resumeOffer
-                  ? "Se encontró un intento de examen en curso."
-                  : "Se asignará un examen aleatorio disponible en este curso."}
-            </p>
+    <div className="ex-page">
+      <style>{css}</style>
+
+      <div className="ex-shell">
+        {showLoading ? (
+          <div className="ex-card" style={{ textAlign: "center", padding: 26 }}>
+            <div className="ex-strong">Cargando…</div>
+            <div className="ex-muted" style={{ marginTop: 6 }}>Preparando tu examen</div>
           </div>
-
-          {/* Tiempo agotado */}
-          {waitingAfterTimeout && !accesoConcedido && (
-            <div style={{ border: "1px solid #e5e7eb", background: "#f9fafb", borderRadius: 12, padding: 16, marginBottom: 16 }}>
-              <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 4 }}>⏱️ Tiempo agotado</div>
-              <div>Tu examen fue enviado automáticamente y está <strong>pendiente de calificación</strong>.</div>
-              {mySchedule?.presentacion?.id && (<div style={{ color: "#6b7280", marginTop: 6 }}>Presentación #{mySchedule.presentacion.id}</div>)}
-            </div>
-          )}
-
-          {/* Continuar intento */}
-          {resumeOffer && !accesoConcedido && !waitingAfterTimeout && (
-            <div style={{ border: "1px solid #a7f3d0", background: "#ecfdf5", borderRadius: 12, padding: 16, marginBottom: 16 }}>
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>Tienes un examen en curso</div>
-              <div style={{ color: "#065f46" }}>
-                Presentación #{resumeOffer.presentacion_id} • Tiempo restante:{" "}
-                <strong>
-                  {Math.floor((resumeOffer.remaining_seconds || 0) / 60)}:
-                  {String((resumeOffer.remaining_seconds || 0) % 60).padStart(2, "0")}
-                </strong>
-              </div>
-              <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
-                <button
-                  onClick={handleAcceptResume}
-                  style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: "#16a34a", color: "white", fontWeight: 700 }}
-                >
-                  Continuar donde lo dejé
-                </button>
-                <button
-                  onClick={handleDiscardResume}
-                  style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #ef4444", background: "#fff1f2", color: "#991b1b", fontWeight: 700 }}
-                >
-                  Descartar e iniciar nuevo
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Acceso */}
-          {!accesoConcedido && !resumeOffer && !waitingAfterTimeout && (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault()
-                if (!mySchedule?.horario_id) { setError("No tienes horario válido."); return }
-                if (!qaMode && !String(codigo || "").trim()) { setError("Ingresa el código/contraseña."); return }
-                if (!examId) { setError("No hay exámenes disponibles para este curso."); return }
-
-                try {
-                  setLoading(true); setError("")
-                  const codeToSend = qaMode && !String(codigo || "").trim() ? "QA-BYPASS" : String(codigo).trim()
-
-                  const within = (() => {
-                    const D = mySchedule?.fecha_examen
-                    const T1 = mySchedule?.hora_inicio
-                    const T2 = mySchedule?.hora_fin
-                    if (!D || !T1 || !T2) return false
-                    const parseYmd = (s) => {
-                      const m = String(s).match(/(\d{4})-(\d{2})-(\d{2})/)
-                      return m ? { y: +m[1], m: +m[2], d: +m[3] } : null
-                    }
-                    const parseHms = (s) => {
-                      const m = String(s).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/)
-                      return m ? { h: +m[1], mi: +m[2], s: +(m[3] ?? 0) } : null
-                    }
-                    const d = parseYmd(D); const t1 = parseHms(T1); const t2 = parseHms(T2)
-                    if (!d || !t1 || !t2) return false
-                    const start = new Date(d.y, d.m - 1, d.d, t1.h, t1.mi, t1.s)
-                    const end0 = new Date(d.y, d.m - 1, d.d, t2.h, t2.mi, t2.s)
-                    const end = end0 <= start ? new Date(end0.getTime() + 86400000) : end0
-                    const now = new Date()
-                    return now >= start && now <= end
-                  })()
-
-                  if (!qaMode && !within) {
-                    setError(`Fuera de horario. Tu ventana es ${fmtDate(mySchedule.fecha_examen)} ${fmtTime(mySchedule.hora_inicio)}–${fmtTime(mySchedule.hora_fin)}.`)
-                    setLoading(false); return
-                  }
-                  if (needsTeacherEnable && mySchedule?.habilitado !== true) {
-                    setError("El docente debe habilitarte para dar el examen presencial."); setLoading(false); return
-                  }
-                  if (requireProctor) {
-                    stopProctoring()
-                    const ok = await startProctoring()
-                    if (!ok) { setLoading(false); setError(proctorRef.current?.reason || "Debes habilitar cámara y micrófono para iniciar el examen virtual."); return }
-                    if (proctorRef.current.blocked) {
-                      setError(proctorRef.current.reason || "Activa cámara y micrófono para continuar.")
-                      setTimeout(() => setError(""), 6000)
-                    }
-                  }
-
-                  const started = await startExam(Number(examId), {
-                    horario_id: Number(mySchedule.horario_id), codigo: codeToSend, strictTime: !qaMode, qa: qaMode,
-                  })
-                  const pres = started?.presentacion_id
-                    ? started
-                    : { presentacion_id: -1, estado: "en_progreso", fecha_inicio: new Date().toISOString(), qa_bypass: qaMode }
-                  setPresentacion(pres)
-
-                  const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: true, qa: qaMode })
-                  if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen")
-                  const rawQs = data.questions || []
-                  const uniqQs = dedupeByCanonicalKey(rawQs)
-                  const examMerged = { ...(data.exam || {}), preguntas: uniqQs }
-                  setExamen(examMerged)
-
-                  const rem = Math.max(0, Number(started?.remaining_seconds ?? (examMerged.tiempo_limite_minutos || 10) * 60))
-                  const tot = Number(started?.total_seconds ?? rem)
-                  setTimeLeft(rem); setTotalSeconds(tot > 0 ? tot : rem)
-
-                  try {
-                    await kiosk.requestFullscreen();
-                  } catch { }
-                  try {
-                    await kiosk.start();
-                  } catch { }
-                  setAccesoConcedido(true)
-                  setCurrentIndex(0); setAnswers({}); setEnviado(false); setResultado(null)
-                  lastSavedRef.current = ""
-                } catch (err) {
-                  let msg = "No se pudo iniciar el examen."
-                  const code = err?.code || err?.response?.data?.code
-                  const emsg = err?.message || err?.response?.data?.error || err?.response?.data?.message
-                  if (qaMode && (code === "INVALID_CODE" || emsg?.includes("INVALID_CODE") || err?.status === 400)) {
-                    try {
-                      setPresentacion({ presentacion_id: -1, estado: "en_progreso", fecha_inicio: new Date().toISOString(), qa_bypass: true })
-                      const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: true, qa: qaMode })
-                      if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen")
-                      setExamen({ ...(data.exam || {}), preguntas: data.questions || [] })
-                      const secs = (data.exam?.tiempo_limite_minutos || 10) * 60
-                      setTimeLeft(secs); setTotalSeconds(secs)
-                      setAccesoConcedido(true); try { await kiosk.start() } catch { }; setCurrentIndex(0); setAnswers({}); setEnviado(false); setResultado(null)
-                      lastSavedRef.current = ""; setLoading(false); return
-                    } catch (inner) { msg = inner?.message || "No se pudo cargar el examen en modo QA." }
-                  } else if (code === "OUT_OF_TIME" || emsg?.toLowerCase?.()?.includes?.("out_of_time")) {
-                    setWaitingAfterTimeout(true); setResumeOffer(null)
-                    try {
-                      const pid = mySchedule?.presentacion?.id || mySchedule?.presentacion?.presentacion_id
-                      if (pid) { await finishExam?.(pid, { answers: {}, currentIndex: 0, motivo: "timeout" }); localStorage.setItem(`exam_final:${pid}`, "1") }
-                    } catch { }
-                    setError(""); setLoading(false); return
-                  } else if (code === "OUT_OF_WINDOW" || emsg?.includes("OUT_OF_WINDOW")) {
-                    msg = "Fuera del horario del examen. Verifica la fecha y hora."
-                  } else if (code === "ALREADY_FINISHED" || emsg?.includes("ALREADY_FINISHED")) {
-                    msg = "Este examen ya fue completado anteriormente."
-                  } else if (code === "NO_SCHEDULE" || emsg?.includes("NO_SCHEDULE")) {
-                    msg = "No tienes un agendamiento válido para este horario."
-                  } else if (code === "EXAM_COURSE_MISMATCH" || emsg?.includes("EXAM_COURSE_MISMATCH")) {
-                    msg = "El examen no pertenece al curso de este horario."
-                  } else if (code === "STUDENT_ONLY" || emsg?.includes("STUDENT_ONLY")) {
-                    msg = "Solo estudiantes pueden iniciar exámenes."
-                  } else if (code === "MISSING_STUDENT_ID" || emsg?.includes("MISSING_STUDENT_ID")) {
-                    msg = "Error de autenticación de estudiante. Intenta cerrar sesión y volver a entrar."
-                  } else if (err?.status === 403 || emsg?.includes("403")) {
-                    msg = "No tienes permisos para acceder a este examen. Verifica tu agendamiento."
-                  } else if (err?.status === 400 || emsg?.includes("400")) {
-                    msg = "Datos inválidos. Verifica el código y el horario."
-                  } else if (emsg) {
-                    msg = emsg
-                  }
-                  setError(msg); setTimeout(() => setError(""), 8000)
-                } finally { setLoading(false) }
-              }}
-              style={{ border: "1px solid #e5e7eb", borderRadius: 14, padding: 20, background: "#fff", marginBottom: 16 }}
-            >
-              <div style={{ marginBottom: 10 }}>
-                <div style={{ fontWeight: 700, fontSize: 18 }}>Tu horario de examen</div>
-                <div style={{ color: "#6b7280", fontSize: 14 }}>Debes tener un horario agendado para iniciar.</div>
+        ) : (
+          <>
+            {/* Encabezado */}
+            <div className="ex-top">
+              <div style={{ minWidth: 0 }}>
+                <h1 className="ex-title">
+                  📝 Examen — {codigoCurso}
+                  {proctorPill}
+                </h1>
+                <p className="ex-sub">
+                  {waitingAfterTimeout
+                    ? "Tiempo agotado: tu examen fue enviado y está pendiente de calificación."
+                    : resumeOffer
+                      ? "Se encontró un intento de examen en curso."
+                      : "Se asignará un examen aleatorio disponible en este curso."}
+                </p>
               </div>
 
-              <div style={{ padding: "12px 14px", borderRadius: 10, background: "#ecfeff", border: "1px solid #a5f3fc", marginBottom: 14 }}>
-                {mySchedule ? (
-                  <>
-                    <strong>Fecha y hora:</strong> {fmtDate(mySchedule.fecha_examen)} {fmtTime(mySchedule.hora_inicio)}–{fmtTime(mySchedule.hora_fin)}
-                    <div style={{ fontSize: 12, color: "#6b7280", marginTop: 6 }}>
-                      Horario ID: {mySchedule.horario_id}{examId && <span> • Examen ID: {examId}</span>}
-                    </div>
-                    {mySchedule.presentacion?.estado && (
-                      <div style={{ marginTop: 8 }}>
-                        {mySchedule.presentacion.completada ? (
-                          <span style={{ padding: "4px 8px", borderRadius: 8, background: "#dcfce7", color: "#065f46", fontWeight: 700 }}>
-                            ✅ Examen completado y enviado
-                            {typeof mySchedule.presentacion.porcentaje === "number" && (
-                              <> • {mySchedule.presentacion.porcentaje}% {mySchedule.presentacion.aprobado ? "aprobado" : "reprobado"}</>
-                            )}
-                          </span>
-                        ) : mySchedule.presentacion.estado === "en_progreso" ? (
-                          <span style={{ padding: "4px 8px", borderRadius: 8, background: "#dbeafe", color: "#1e40af", fontWeight: 700 }}>
-                            ⏳ En progreso
-                            {Number.isFinite(mySchedule.presentacion.remaining_seconds) && (
-                              <> • quedan {Math.floor(mySchedule.presentacion.remaining_seconds / 60)}:{String(mySchedule.presentacion.remaining_seconds % 60).padStart(2, "0")} min</>
-                            )}
-                          </span>
-                        ) : (
-                          <span style={{ padding: "4px 8px", borderRadius: 8, background: "#f3f4f6", color: "#374151", fontWeight: 700 }}>
-                            Estado: {mySchedule.presentacion.estado}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </>
-                ) : (<strong>No tienes un horario de examen agendado para este curso.</strong>)}
-              </div>
-
-              {qaMode && (
-                <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 10, background: "#fff7ed", border: "1px solid #fdba74", color: "#9a3412" }}>
-                  ⚠️ Modo QA activo: la contraseña se ignora para iniciar el examen.
-                </div>
-              )}
-
-              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                {!mySchedule?.presentacion?.completada ? (
-                  <>
-                    <input
-                      type="password"
-                      placeholder={qaMode ? "Contraseña (omitida en QA)" : "Contraseña / código del examen"}
-                      value={codigo}
-                      onChange={(e) => setCodigo(e.target.value)}
-                      required={!qaMode}
-                      style={{ flex: 1, padding: "10px 12px", borderRadius: 10, border: "1px solid #d1d5db" }}
-                    />
-                    <button
-                      type="submit"
-                      disabled={startDisabled}
-                      style={{
-                        padding: "10px 16px",
-                        borderRadius: 10,
-                        border: "none",
-                        background: startDisabled ? "#9ca3af" : "#2563eb",
-                        color: "white",
-                        cursor: startDisabled ? "not-allowed" : "pointer",
-                      }}
-                    >
-                      {loading ? "Cargando..." : "Iniciar Examen"}
-                    </button>
-                  </>
+              <div className="ex-row" style={{ justifyContent: "flex-end" }}>
+                {mySchedule?.is_virtual ? (
+                  <span className="ex-pill" style={{ background: "#eef2ff", borderColor: "#c7d2fe", color: "#3730a3" }}>Examen virtual</span>
                 ) : (
-                  <div style={{ padding: "15px", backgroundColor: "#f3f4f6", border: "1px solid #d1d5db", borderRadius: 10, textAlign: "center", color: "#6b7280" }}>
-                    Examen ya completado
+                  mySchedule?.presentacion?.completada ? null : (
+                    <span className="ex-pill" style={{
+                      background: mySchedule?.habilitado ? "#dcfce7" : "#fee2e2",
+                      borderColor: mySchedule?.habilitado ? "#a7f3d0" : "#fecaca",
+                      color: mySchedule?.habilitado ? "#065f46" : "#991b1b"
+                    }}>
+                      {mySchedule?.habilitado ? "Habilitado" : "Pendiente"}
+                    </span>
+                  )
+                )}
+              </div>
+            </div>
+
+            {/* Tiempo agotado */}
+            {waitingAfterTimeout && !accesoConcedido && (
+              <div className="ex-card ex-banner ex-banner-warn">
+                <div className="ex-strong" style={{ fontSize: 18 }}>⏱️ Tiempo agotado</div>
+                <div style={{ marginTop: 4 }}>
+                  Tu examen fue enviado automáticamente y está <b>pendiente de calificación</b>.
+                </div>
+                {mySchedule?.presentacion?.id && (
+                  <div className="ex-muted" style={{ marginTop: 8 }}>
+                    Presentación #{mySchedule.presentacion.id}
                   </div>
                 )}
               </div>
+            )}
 
-              {error && <p style={{ marginTop: 12, color: "crimson", fontWeight: 600 }}>{error}</p>}
-            </form>
-          )}
+            {/* Continuar intento */}
+            {resumeOffer && !accesoConcedido && !waitingAfterTimeout && (
+              <div className="ex-card ex-banner ex-banner-ok">
+                <div className="ex-strong" style={{ fontSize: 16 }}>Tienes un examen en curso</div>
+                <div style={{ marginTop: 6 }}>
+                  Presentación <b>#{resumeOffer.presentacion_id}</b> · Tiempo restante{" "}
+                  <b style={{ fontVariantNumeric: "tabular-nums" }}>
+                    {Math.floor((resumeOffer.remaining_seconds || 0) / 60)}:{String((resumeOffer.remaining_seconds || 0) % 60).padStart(2, "0")}
+                  </b>
+                </div>
+                <div className="ex-row" style={{ marginTop: 12 }}>
+                  <button className="ex-btn ex-btn-success" onClick={handleAcceptResume}>
+                    Continuar donde lo dejé
+                  </button>
+                  <button className="ex-btn ex-btn-danger" onClick={handleDiscardResume}>
+                    Descartar e iniciar nuevo
+                  </button>
+                </div>
+              </div>
+            )}
 
-          {mySchedule && (
-            <div style={{ marginTop: 8 }}>
-              {!(mySchedule.presentacion?.completada) && (
-                mySchedule.is_virtual ? (
-                  <span style={{ padding: "4px 8px", borderRadius: 8, background: "#eef2ff", color: "#3730a3", fontWeight: 700 }}>
-                    Examen virtual
-                  </span>
-                ) : (
-                  <span style={{ padding: "4px 8px", borderRadius: 8, background: mySchedule.habilitado ? "#dcfce7" : "#fee2e2", color: mySchedule.habilitado ? "#065f46" : "#991b1b", fontWeight: 700 }}>
-                    {mySchedule.habilitado ? "Habilitado para iniciar" : "Pendiente de habilitación"}
-                  </span>
-                )
-              )}
-            </div>
-          )}
+            {/* Acceso */}
+            {!accesoConcedido && !resumeOffer && !waitingAfterTimeout && (
+              <form
+                className="ex-card"
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  if (!mySchedule?.horario_id) { setError("No tienes horario válido."); return }
+                  if (!qaMode && !String(codigo || "").trim()) { setError("Ingresa el código/contraseña."); return }
+                  if (!examId) { setError("No hay exámenes disponibles para este curso."); return }
 
-          {/* Ejecución */}
-          {accesoConcedido && examen && !waitingAfterTimeout && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 280px", gap: 16, position: "relative" }}>
-              {/* Overlay bloqueo por proctor/kiosk */}
-              {interactionBlocked && !isUnloadingRef.current && (
-                <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.5)", backdropFilter: "blur(1px)", zIndex: 20, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
-                  <div style={{ width: 520, maxWidth: "95vw", background: "#fff", border: "1px solid #fecaca", borderRadius: 14, padding: 16, boxShadow: "0 10px 30px rgba(0,0,0,.35)" }}>
-                    <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 6, color: "#991b1b" }}>
-                      {blockedByProctor ? "🛑 Cámara o micrófono desactivados" : "⚠️ Modo seguro requerido"}
+                  try {
+                    setLoading(true); setError("")
+                    const codeToSend = qaMode && !String(codigo || "").trim() ? "QA-BYPASS" : String(codigo).trim()
+
+                    const within = (() => {
+                      const D = mySchedule?.fecha_examen
+                      const T1 = mySchedule?.hora_inicio
+                      const T2 = mySchedule?.hora_fin
+                      if (!D || !T1 || !T2) return false
+                      const parseYmd = (s) => {
+                        const m = String(s).match(/(\d{4})-(\d{2})-(\d{2})/)
+                        return m ? { y: +m[1], m: +m[2], d: +m[3] } : null
+                      }
+                      const parseHms = (s) => {
+                        const m = String(s).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/)
+                        return m ? { h: +m[1], mi: +m[2], s: +(m[3] ?? 0) } : null
+                      }
+                      const d = parseYmd(D); const t1 = parseHms(T1); const t2 = parseHms(T2)
+                      if (!d || !t1 || !t2) return false
+                      const start = new Date(d.y, d.m - 1, d.d, t1.h, t1.mi, t1.s)
+                      const end0 = new Date(d.y, d.m - 1, d.d, t2.h, t2.mi, t2.s)
+                      const end = end0 <= start ? new Date(end0.getTime() + 86400000) : end0
+                      const now = new Date()
+                      return now >= start && now <= end
+                    })()
+
+                    if (!qaMode && !within) {
+                      setError(`Fuera de horario. Tu ventana es ${fmtDate(mySchedule.fecha_examen)} ${fmtTime(mySchedule.hora_inicio)}–${fmtTime(mySchedule.hora_fin)}.`)
+                      setLoading(false); return
+                    }
+                    if (needsTeacherEnable && mySchedule?.habilitado !== true) {
+                      setError("El docente debe habilitarte para dar el examen presencial."); setLoading(false); return
+                    }
+
+                    if (requireProctor) {
+                      stopProctoring()
+                      const ok = await startProctoring()
+                      if (!ok) { setLoading(false); setError(proctorRef.current?.reason || "Debes habilitar cámara y micrófono para iniciar el examen virtual."); return }
+                      if (proctorRef.current.blocked) {
+                        setError(proctorRef.current.reason || "Activa cámara y micrófono para continuar.")
+                        setTimeout(() => setError(""), 6000)
+                      }
+                    }
+
+                    const started = await startExam(Number(examId), {
+                      horario_id: Number(mySchedule.horario_id), codigo: codeToSend, strictTime: !qaMode, qa: qaMode,
+                    })
+                    const pres = started?.presentacion_id
+                      ? started
+                      : { presentacion_id: -1, estado: "en_progreso", fecha_inicio: new Date().toISOString(), qa_bypass: qaMode }
+                    setPresentacion(pres)
+
+                    const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: true, qa: qaMode })
+                    if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen")
+                    const rawQs = data.questions || []
+                    const uniqQs = dedupeByCanonicalKey(rawQs)
+                    const examMerged = { ...(data.exam || {}), preguntas: uniqQs }
+                    setExamen(examMerged)
+
+                    const rem = Math.max(0, Number(started?.remaining_seconds ?? (examMerged.tiempo_limite_minutos || 10) * 60))
+                    const tot = Number(started?.total_seconds ?? rem)
+                    setTimeLeft(rem); setTotalSeconds(tot > 0 ? tot : rem)
+
+                    try { await kiosk.requestFullscreen() } catch { }
+                    try { await kiosk.start() } catch { }
+                    setAccesoConcedido(true)
+                    setCurrentIndex(0); setAnswers({}); setEnviado(false); setResultado(null)
+                    lastSavedRef.current = ""
+                  } catch (err) {
+                    let msg = "No se pudo iniciar el examen."
+                    const code = err?.code || err?.response?.data?.code
+                    const emsg = err?.message || err?.response?.data?.error || err?.response?.data?.message
+
+                    if (qaMode && (code === "INVALID_CODE" || emsg?.includes("INVALID_CODE") || err?.status === 400)) {
+                      try {
+                        setPresentacion({ presentacion_id: -1, estado: "en_progreso", fecha_inicio: new Date().toISOString(), qa_bypass: true })
+                        const data = await getExamWithQuestions(Number(examId), { shuffle: false, strictTime: true, qa: qaMode })
+                        if (!data?.exam || !data?.questions) throw new Error("No se pudieron cargar las preguntas del examen")
+                        setExamen({ ...(data.exam || {}), preguntas: data.questions || [] })
+                        const secs = (data.exam?.tiempo_limite_minutos || 10) * 60
+                        setTimeLeft(secs); setTotalSeconds(secs)
+                        setAccesoConcedido(true); try { await kiosk.start() } catch { }
+                        setCurrentIndex(0); setAnswers({}); setEnviado(false); setResultado(null)
+                        lastSavedRef.current = ""; setLoading(false); return
+                      } catch (inner) { msg = inner?.message || "No se pudo cargar el examen en modo QA." }
+                    } else if (code === "OUT_OF_TIME" || emsg?.toLowerCase?.()?.includes?.("out_of_time")) {
+                      setWaitingAfterTimeout(true); setResumeOffer(null)
+                      try {
+                        const pid = mySchedule?.presentacion?.id || mySchedule?.presentacion?.presentacion_id
+                        if (pid) { await finishExam?.(pid, { answers: {}, currentIndex: 0, motivo: "timeout" }); localStorage.setItem(`exam_final:${pid}`, "1") }
+                      } catch { }
+                      setError(""); setLoading(false); return
+                    } else if (code === "OUT_OF_WINDOW" || emsg?.includes("OUT_OF_WINDOW")) {
+                      msg = "Fuera del horario del examen. Verifica la fecha y hora."
+                    } else if (code === "ALREADY_FINISHED" || emsg?.includes("ALREADY_FINISHED")) {
+                      msg = "Este examen ya fue completado anteriormente."
+                    } else if (code === "NO_SCHEDULE" || emsg?.includes("NO_SCHEDULE")) {
+                      msg = "No tienes un agendamiento válido para este horario."
+                    } else if (code === "EXAM_COURSE_MISMATCH" || emsg?.includes("EXAM_COURSE_MISMATCH")) {
+                      msg = "El examen no pertenece al curso de este horario."
+                    } else if (code === "STUDENT_ONLY" || emsg?.includes("STUDENT_ONLY")) {
+                      msg = "Solo estudiantes pueden iniciar exámenes."
+                    } else if (code === "MISSING_STUDENT_ID" || emsg?.includes("MISSING_STUDENT_ID")) {
+                      msg = "Error de autenticación de estudiante. Intenta cerrar sesión y volver a entrar."
+                    } else if (err?.status === 403 || emsg?.includes("403")) {
+                      msg = "No tienes permisos para acceder a este examen. Verifica tu agendamiento."
+                    } else if (err?.status === 400 || emsg?.includes("400")) {
+                      msg = "Datos inválidos. Verifica el código y el horario."
+                    } else if (emsg) {
+                      msg = emsg
+                    }
+                    setError(msg); setTimeout(() => setError(""), 8000)
+                  } finally { setLoading(false) }
+                }}
+              >
+                <div className="ex-row-between" style={{ marginBottom: 10 }}>
+                  <div>
+                    <div className="ex-strong" style={{ fontSize: 18 }}>Tu horario de examen</div>
+                    <div className="ex-muted" style={{ fontSize: 13, marginTop: 4 }}>
+                      Debes tener un horario agendado para iniciar.
                     </div>
-                    <div style={{ color: "#374151", lineHeight: 1.5 }}>
-                      {blockedByProctor ? (
-                        <>
-                          Para continuar el examen virtual, debes mantener <strong>cámara y micrófono activos</strong>.
-                          {proctor.reason ? <> <br />Motivo: <em>{proctor.reason}</em></> : null}
-                        </>
-                      ) : (
-                        kioskFriendly
-                      )}
+                  </div>
+                  {qaMode && (
+                    <div className="ex-banner ex-banner-warn" style={{ padding: "8px 10px", borderRadius: 14 }}>
+                      ⚠️ Modo QA: se ignora la contraseña
                     </div>
+                  )}
+                </div>
 
-                    {/* Selector de dispositivos si el bloqueo viene del proctor */}
-                    {requireProctor && proctor.blocked && (
-                      <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
-                        <label style={{ fontSize: 13 }}>
-                          Cámara:&nbsp;
-                          <select value={deviceOpts.camId || ""} onChange={(e) => setSelectedDevice("cam", e.target.value || null)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #e5e7eb", width: "100%" }}>
-                            <option value="">Automática (predeterminada)</option>
-                            {(deviceOpts.cams || []).map(d => (<option key={d.deviceId} value={d.deviceId}>{d.label || "Cámara"}</option>))}
-                          </select>
-                        </label>
-                        <label style={{ fontSize: 13 }}>
-                          Micrófono:&nbsp;
-                          <select value={deviceOpts.micId || ""} onChange={(e) => setSelectedDevice("mic", e.target.value || null)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #e5e7eb", width: "100%" }}>
-                            <option value="">Automático (predeterminado)</option>
-                            {(deviceOpts.mics || []).map(d => (<option key={d.deviceId} value={d.deviceId}>{d.label || "Micrófono"}</option>))}
-                          </select>
-                        </label>
+                <div className="ex-banner ex-banner-info" style={{ marginBottom: 12 }}>
+                  {mySchedule ? (
+                    <>
+                      <div>
+                        <b>Fecha y hora:</b> {fmtDate(mySchedule.fecha_examen)} {fmtTime(mySchedule.hora_inicio)}–{fmtTime(mySchedule.hora_fin)}
                       </div>
-                    )}
-
-                    <ul style={{ margin: "10px 0", paddingLeft: 18, color: "#4b5563", fontSize: 14 }}>
-                      {blockedByProctor ? (
-                        <>
-                          <li>Activa permisos de cámara y micrófono en tu navegador.</li>
-                          <li>Verifica que no estén siendo usados por otra app (Zoom/Meet/Discord).</li>
-                          <li>Selecciona los dispositivos correctos y pulsa “Reintentar dispositivos”.</li>
-                        </>
-                      ) : (
-                        <>
-                          <li>Mantén el examen en pantalla completa.</li>
-                          <li>No cambies de pestaña/ventana ni minimices.</li>
-                          <li>No uses atajos de teclado de navegación/copia.</li>
-                          <li>Pulsa “Volver a pantalla completa” para continuar.</li>
-                        </>
+                      <div className="ex-muted" style={{ fontSize: 12, marginTop: 6 }}>
+                        Horario ID: {mySchedule.horario_id}{examId && <span> • Examen ID: {examId}</span>}
+                      </div>
+                      {mySchedule.presentacion?.estado && (
+                        <div style={{ marginTop: 10 }}>
+                          {mySchedule.presentacion.completada ? (
+                            <span className="ex-tag ok">
+                              ✅ Examen completado
+                              {typeof mySchedule.presentacion.porcentaje === "number" && (
+                                <> • {mySchedule.presentacion.porcentaje}% {mySchedule.presentacion.aprobado ? "aprobado" : "reprobado"}</>
+                              )}
+                            </span>
+                          ) : mySchedule.presentacion.estado === "en_progreso" ? (
+                            <span className="ex-tag" style={{ background: "#dbeafe", borderColor: "#bfdbfe", color: "#1e40af" }}>
+                              ⏳ En progreso
+                              {Number.isFinite(mySchedule.presentacion.remaining_seconds) && (
+                                <> • quedan {Math.floor(mySchedule.presentacion.remaining_seconds / 60)}:{String(mySchedule.presentacion.remaining_seconds % 60).padStart(2, "0")} min</>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="ex-tag neu">
+                              Estado: {mySchedule.presentacion.estado}
+                            </span>
+                          )}
+                        </div>
                       )}
-                    </ul>
+                    </>
+                  ) : (
+                    <b>No tienes un horario de examen agendado para este curso.</b>
+                  )}
+                </div>
 
-                    <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
-                      {/* ✅ contador solo para Kiosk */}
-                      <div style={{ fontSize: 12, color: "#6b7280" }}>
-                        {blockedByKiosk ? (
-                          <>Incumplimientos: <b>{kiosk.getCount()}</b> / {kiosk.maxViolations}
-                            {kiosk.maxViolations - kiosk.getCount() > 0 ? ` • Te quedan ${kiosk.maxViolations - kiosk.getCount()}` : ""}
+                <div className="ex-row" style={{ alignItems: "stretch" }}>
+                  {!mySchedule?.presentacion?.completada ? (
+                    <>
+                      <input
+                        type="password"
+                        className="ex-input"
+                        placeholder={qaMode ? "Contraseña (omitida en QA)" : "Contraseña / código del examen"}
+                        value={codigo}
+                        onChange={(e) => setCodigo(e.target.value)}
+                        required={!qaMode}
+                      />
+                      <button
+                        type="submit"
+                        className="ex-btn ex-btn-primary"
+                        disabled={startDisabled}
+                        style={{ minWidth: 160 }}
+                      >
+                        {loading ? "Cargando..." : "Iniciar Examen"}
+                      </button>
+                    </>
+                  ) : (
+                    <div className="ex-banner" style={{ flex: 1, textAlign: "center" }}>
+                      <div className="ex-muted">Examen ya completado</div>
+                    </div>
+                  )}
+                </div>
+
+                {error && (
+                  <div className="ex-banner ex-banner-bad" style={{ marginTop: 12 }}>
+                    <b>Error:</b> {error}
+                  </div>
+                )}
+              </form>
+            )}
+
+            {/* Ejecución */}
+            {accesoConcedido && examen && !waitingAfterTimeout && (
+              <div className="ex-layout">
+                {/* Overlay bloqueo por proctor/kiosk */}
+                {interactionBlocked && !isUnloadingRef.current && (
+                  <div className="ex-overlay">
+                    <div className="ex-modal" role="dialog" aria-modal="true">
+                      <div className="ex-modalTitle" style={{ color: blockedByProctor ? "#991b1b" : "#111827" }}>
+                        {blockedByProctor ? "🛑 Cámara o micrófono desactivados" : "⚠️ Modo seguro requerido"}
+                      </div>
+                      <div className="ex-modalBody">
+                        {blockedByProctor ? (
+                          <>
+                            Para continuar el examen virtual, debes mantener <b>cámara y micrófono activos</b>.
+                            {proctor.reason ? <> <br />Motivo: <em>{proctor.reason}</em></> : null}
                           </>
                         ) : (
-                          <>Proctoring requiere cámara y micrófono activos.</>
+                          kioskFriendlyText
                         )}
                       </div>
 
-                      <div style={{ display: "flex", gap: 8 }}>
-                        {/* fullscreen siempre disponible si el kiosk bloquea */}
-                        {blockedByKiosk && (
-                          <button
-                            onClick={async () => {
-                              try {
-                                await kiosk.requestFullscreen();
-                                kiosk.grantGrace(1500);
-                                setKioskWarn(false);
-                              } catch { }
-                            }}
-                            style={{ padding: "10px 14px", borderRadius: 10, border: "none", background: "#2563eb", color: "#fff", fontWeight: 700 }}
-                          >
-                            Volver a pantalla completa
-                          </button>
-                        )}
+                      {/* Selector de dispositivos si bloqueo viene del proctor */}
+                      {requireProctor && proctor.blocked && (
+                        <div style={{ marginTop: 12, display: "grid", gap: 10 }}>
+                          <label style={{ fontSize: 13 }}>
+                            Cámara
+                            <select
+                              value={deviceOpts.camId || ""}
+                              onChange={(e) => setSelectedDevice("cam", e.target.value || null)}
+                              className="ex-input"
+                              style={{ marginTop: 6, padding: "10px 12px" }}
+                            >
+                              <option value="">Automática (predeterminada)</option>
+                              {(deviceOpts.cams || []).map(d => (
+                                <option key={d.deviceId} value={d.deviceId}>{d.label || "Cámara"}</option>
+                              ))}
+                            </select>
+                          </label>
 
-                        {blockedByProctor && (
-                          <button
-                            onClick={retryProctoring}
-                            style={{ padding: "10px 14px", borderRadius: 10, border: "none", background: "#2563eb", color: "#fff", fontWeight: 700 }}
-                          >
-                            Reintentar dispositivos
-                          </button>
+                          <label style={{ fontSize: 13 }}>
+                            Micrófono
+                            <select
+                              value={deviceOpts.micId || ""}
+                              onChange={(e) => setSelectedDevice("mic", e.target.value || null)}
+                              className="ex-input"
+                              style={{ marginTop: 6, padding: "10px 12px" }}
+                            >
+                              <option value="">Automático (predeterminado)</option>
+                              {(deviceOpts.mics || []).map(d => (
+                                <option key={d.deviceId} value={d.deviceId}>{d.label || "Micrófono"}</option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                      )}
+
+                      <ul className="ex-modalList">
+                        {blockedByProctor ? (
+                          <>
+                            <li>Activa permisos de cámara y micrófono en tu navegador.</li>
+                            <li>Verifica que no estén siendo usados por otra app (Zoom/Meet/Discord).</li>
+                            <li>Selecciona los dispositivos correctos y pulsa “Reintentar dispositivos”.</li>
+                          </>
+                        ) : (
+                          <>
+                            <li>Mantén el examen en pantalla completa.</li>
+                            <li>No cambies de pestaña/ventana ni minimices.</li>
+                            <li>No uses atajos de teclado de navegación/copia.</li>
+                            <li>Pulsa “Volver a pantalla completa” para continuar.</li>
+                          </>
                         )}
+                      </ul>
+
+                      <div className="ex-row-between" style={{ marginTop: 12 }}>
+                        <div className="ex-muted" style={{ fontSize: 12 }}>
+                          {blockedByKiosk ? (
+                            <>Incumplimientos: <b>{kiosk.getCount()}</b> / {kiosk.maxViolations}
+                              {kiosk.maxViolations - kiosk.getCount() > 0 ? ` • Te quedan ${kiosk.maxViolations - kiosk.getCount()}` : ""}
+                            </>
+                          ) : (
+                            <>Proctoring requiere cámara y micrófono activos.</>
+                          )}
+                        </div>
+
+                        <div className="ex-row" style={{ justifyContent: "flex-end" }}>
+                          {blockedByKiosk && (
+                            <button
+                              className="ex-btn ex-btn-primary"
+                              onClick={async () => {
+                                try {
+                                  await kiosk.requestFullscreen()
+                                  kiosk.grantGrace(1500)
+                                  setKioskWarn(false)
+                                } catch { }
+                              }}
+                            >
+                              Volver a pantalla completa
+                            </button>
+                          )}
+                          {blockedByProctor && (
+                            <button className="ex-btn ex-btn-primary" onClick={retryProctoring}>
+                              Reintentar dispositivos
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Columna principal */}
-              <div aria-hidden={interactionBlocked} style={{ filter: interactionBlocked ? "grayscale(0.2)" : "none" }}>
-                {/* Barra de estado */}
-                <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", margin: "0 0 12px 0", padding: "12px 16px", border: "1px solid #e5e7eb", borderRadius: 12, background: "#f8fafc" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <strong>Tiempo:</strong>
-                    <span style={{ fontVariantNumeric: "tabular-nums", padding: "4px 8px", borderRadius: 8, background: timeLeft <= 60 ? "#fee2e2" : "#e0f2fe" }}>
-                      {minutosSegundos}
-                    </span>
-                  </div>
-                  <div style={{ flex: 1, margin: "0 16px" }}>
-                    <div style={{ height: 8, width: "100%", background: "#e5e7eb", borderRadius: 999, overflow: "hidden" }}>
-                      <div style={{ width: `${timePct}%`, height: "100%", background: "#10b981", transition: "width .5s ease" }} />
+                {/* Columna principal */}
+                <div className="ex-main" aria-hidden={interactionBlocked} style={{ filter: interactionBlocked ? "grayscale(0.2)" : "none" }}>
+                  {/* Barra de estado */}
+                  <div className="ex-status">
+                    <div className="ex-row-between">
+                      <div className="ex-timebox">
+                        <span className="ex-strong">Tiempo</span>
+                        <span className={`ex-timer ${timerUrgent ? "ex-urgent" : ""}`}>{minutosSegundos}</span>
+                        <span className="ex-muted" style={{ fontSize: 12 }}>
+                          {answeredCount}/{totalQuestions} respondidas
+                        </span>
+                      </div>
+
+                      <button
+                        className="ex-btn ex-btn-success"
+                        onClick={() => askConfirm("Enviar ahora", "¿Estás seguro de enviar ahora? No podrás editar tus respuestas.", () => { closeConfirm(); doSubmit(false) })}
+                        disabled={enviado || interactionBlocked}
+                      >
+                        {enviado ? "Enviado" : "Enviar ahora"}
+                      </button>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#6b7280", marginTop: 6 }}>
-                      <span>Progreso del tiempo</span>
-                      <span>{answeredCount}/{totalQuestions} respondidas</span>
+
+                    <div style={{ marginTop: 10 }}>
+                      <div className="ex-progress">
+                        <div style={{ width: `${timePct}%` }} />
+                      </div>
+                      <div className="ex-meta">
+                        <span>Progreso del tiempo</span>
+                        <span className="ex-muted">Modo seguro {kiosk.blocked ? "• bloqueado" : "• activo"}</span>
+                      </div>
                     </div>
                   </div>
-                  <div>
+
+                  {/* Navegación superior */}
+                  <div className="ex-navline">
                     <button
-                      onClick={() =>
-                        askConfirm("Enviar ahora", "¿Estás seguro de enviar ahora? No podrás editar tus respuestas.", () => { closeConfirm(); doSubmit(false) })
-                      }
-                      disabled={enviado || interactionBlocked}
-                      style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: (enviado || interactionBlocked) ? "#9ca3af" : "#16a34a", color: "white" }}
+                      className="ex-btn ex-btn-ghost"
+                      onClick={() => goTo(currentIndex - 1)}
+                      disabled={enviado || currentIndex <= 0 || interactionBlocked}
                     >
-                      {enviado ? "Enviado" : "Enviar ahora"}
+                      ← Anterior
+                    </button>
+
+                    <div className="ex-qpos">
+                      Pregunta {currentIndex + 1} de {totalQuestions}
+                    </div>
+
+                    <button
+                      className="ex-btn ex-btn-ghost"
+                      onClick={() => goTo(currentIndex + 1)}
+                      disabled={enviado || currentIndex >= totalQuestions - 1 || interactionBlocked}
+                    >
+                      Siguiente →
+                    </button>
+                  </div>
+
+                  {/* Pregunta actual */}
+                  {examen?.preguntas?.[currentIndex] && (
+                    <div className="ex-questionCard">
+                      <PreguntaExamTestRenderer
+                        key={examen.preguntas[currentIndex].id}
+                        question={examen.preguntas[currentIndex]}
+                        value={answers[examen.preguntas[currentIndex].id]}
+                        onChange={(val) => setAnswer(examen.preguntas[currentIndex].id, val)}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Columna lateral */}
+                <aside className="ex-aside">
+                  <div className="ex-card" style={{ padding: 12 }}>
+                    <div className="ex-strong" style={{ marginBottom: 10 }}>Navegación</div>
+                    <div className="ex-navgrid">
+                      {examen?.preguntas?.map((q, i) => {
+                        const v = answers[q.id]
+                        const done = Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim())
+                        const cls = [
+                          "ex-qbtn",
+                          i === currentIndex ? "is-current" : "",
+                          done ? "is-done" : "",
+                        ].filter(Boolean).join(" ")
+                        return (
+                          <button
+                            key={q.id}
+                            className={cls}
+                            onClick={() => goTo(i)}
+                            disabled={interactionBlocked}
+                            title={`Ir a pregunta ${i + 1}`}
+                          >
+                            {i + 1}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    <div className="ex-muted" style={{ fontSize: 12, marginTop: 10 }}>
+                      Tip: puedes tocar un número para saltar rápidamente.
+                    </div>
+                  </div>
+
+                  {/* Proctor preview */}
+                  {requireProctor && (
+                    <div className="ex-card" style={{ marginTop: 12, padding: 12 }}>
+                      <div className="ex-row-between">
+                        <div className="ex-strong">Vigilancia</div>
+                        <span className={`ex-tag ${proctor.blocked ? "bad" : "ok"}`}>
+                          {proctor.blocked ? "Bloqueado" : "OK"}
+                        </span>
+                      </div>
+
+                      <div style={{ marginTop: 10 }}>
+                        <video ref={proctorVideoRef} className="ex-proctorVideo" muted playsInline />
+                        <div className="ex-micbar" aria-label="Nivel de micrófono">
+                          <div style={{ width: `${Math.max(0, Math.min(100, micLevel || 0))}%` }} />
+                        </div>
+                        <div className="ex-micmeta">
+                          <span>Mic: <b>{micLevel}%</b></span>
+                          <span>{proctor.cam ? "Cam ✅" : "Cam ❌"} · {proctor.mic ? "Mic ✅" : "Mic ❌"}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </aside>
+              </div>
+            )}
+
+            {/* Aviso suave (kioskWarn) */}
+            {kioskWarn && !interactionBlocked && (
+              <div className="ex-fixedOverlay">
+                <div className="ex-fixedModal" role="dialog" aria-modal="true">
+                  <div className="ex-modalTitle">Atención</div>
+                  <div className="ex-modalBody" style={{ marginBottom: 12 }}>
+                    {warnReason === "hotkey_navigation"
+                      ? "Se detectó un atajo de teclado no permitido. Evita combinaciones Ctrl/Alt/Win durante el examen."
+                      : warnReason === "fullscreen_exit"
+                        ? "Saliste de pantalla completa. Mantén el examen en modo seguro para continuar."
+                        : "Detectamos que saliste del enfoque del examen. Evita cambiar de pestaña/ventana o minimizar."
+                    }
+                  </div>
+                  <div className="ex-row-between">
+                    <div className="ex-muted" style={{ fontSize: 12 }}>
+                      Incumplimientos: <b>{kiosk.getCount()}</b> / {kiosk.maxViolations}
+                    </div>
+                    <button
+                      className="ex-btn ex-btn-primary"
+                      onClick={() => { setKioskWarn(false); try { kiosk.forgive(Math.max(0, kiosk.getCount() - 1)) } catch { } }}
+                    >
+                      Entendido
                     </button>
                   </div>
                 </div>
-
-                {/* Navegación superior */}
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-                  <button onClick={() => goTo(currentIndex - 1)} disabled={enviado || currentIndex <= 0 || interactionBlocked} style={{ padding: "8px 12px", borderRadius: 10, border: "1px solid #e5e7eb", background: "#fff" }}>
-                    ← Anterior
-                  </button>
-                  <div style={{ fontWeight: 700 }}>Pregunta {currentIndex + 1} de {totalQuestions}</div>
-                  <button onClick={() => goTo(currentIndex + 1)} disabled={enviado || currentIndex >= totalQuestions - 1 || interactionBlocked} style={{ padding: "8px 12px", borderRadius: 10, border: "1px solid #e5e7eb", background: "#fff" }}>
-                    Siguiente →
-                  </button>
-                </div>
-
-                {/* Pregunta actual */}
-                {examen?.preguntas?.[currentIndex] && (
-                  <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, background: "#fff", padding: 16 }}>
-                    <PreguntaExamTestRenderer
-                      key={examen.preguntas[currentIndex].id}
-                      question={examen.preguntas[currentIndex]}
-                      value={answers[examen.preguntas[currentIndex].id]}
-                      onChange={(val) => setAnswer(examen.preguntas[currentIndex].id, val)}
-                    />
-                  </div>
-                )}
               </div>
+            )}
 
-              {/* Columna lateral */}
-              <aside style={{ position: "sticky", top: 12, alignSelf: "start", height: "fit-content" }}>
-                <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, background: "#fff", padding: 12 }}>
-                  <div style={{ fontWeight: 800, marginBottom: 8 }}>Navegación</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
-                    {examen?.preguntas?.map((q, i) => {
-                      const v = answers[q.id]
-                      const done = Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim())
-                      return (
-                        <button
-                          key={q.id}
-                          onClick={() => goTo(i)}
-                          disabled={interactionBlocked}
-                          title={`Ir a pregunta ${i + 1}`}
-                          style={{
-                            height: 34, borderRadius: 8, border: "1px solid #e5e7eb",
-                            background: i === currentIndex ? "#eef2ff" : done ? "#ecfdf5" : "#fff",
-                            color: i === currentIndex ? "#3730a3" : done ? "#065f46" : "#111827",
-                            fontWeight: 700
-                          }}
-                        >
-                          {i + 1}
-                        </button>
-                      )
-                    })}
+            {/* Confirm modal */}
+            {confirm.open && (
+              <div className="ex-fixedOverlay">
+                <div className="ex-fixedModal" role="dialog" aria-modal="true">
+                  <div className="ex-modalTitle">{confirm.title}</div>
+                  <div className="ex-modalBody" style={{ marginBottom: 12 }}>{confirm.message}</div>
+                  <div className="ex-row" style={{ justifyContent: "flex-end" }}>
+                    <button onClick={() => setConfirm((c) => ({ ...c, open: false }))} className="ex-btn ex-btn-ghost">
+                      Cancelar
+                    </button>
+                    <button onClick={() => confirm.onConfirm?.()} className="ex-btn ex-btn-success">
+                      Confirmar
+                    </button>
                   </div>
-                </div>
-
-                {/* Proctor preview */}
-                {requireProctor && (
-                  <div style={{ marginTop: 12, border: "1px solid #e5e7eb", borderRadius: 12, background: "#fff", padding: 12 }}>
-                    <div style={{ fontWeight: 800, marginBottom: 8 }}>Vigilancia</div>
-                    <video ref={proctorVideoRef} style={{ width: "100%", borderRadius: 8, background: "#000" }} muted playsInline />
-                    <div style={{ marginTop: 8, fontSize: 12, color: "#6b7280" }}>
-                      Mic: {micLevel}% {proctor.blocked ? "• Bloqueado" : "• OK"}
-                    </div>
-                  </div>
-                )}
-              </aside>
-            </div>
-          )}
-
-          {/* Aviso suave (kioskWarn) */}
-          {kioskWarn && !interactionBlocked && (
-            <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 40 }}>
-              <div style={{ background: "#fff", borderRadius: 12, padding: 16, width: 460, maxWidth: "95vw", border: "1px solid #e5e7eb" }}>
-                <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 8 }}>Atención</div>
-                <div style={{ color: "#374151", marginBottom: 12 }}>
-                  {warnReason === "hotkey_navigation"
-                    ? "Se detectó un atajo de teclado no permitido. Evita combinaciones Ctrl/Alt/Win durante el examen."
-                    : warnReason === "fullscreen_exit"
-                      ? "Saliste de pantalla completa. Mantén el examen en modo seguro para continuar."
-                      : "Detectamos que saliste del enfoque del examen. Evita cambiar de pestaña/ventana o minimizar."
-                  }
-                </div>
-                <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
-                  <div style={{ fontSize: 12, color: "#6b7280" }}>
-                    Incumplimientos: <b>{kiosk.getCount()}</b> / {kiosk.maxViolations}
-                  </div>
-                  <button
-                    onClick={() => { setKioskWarn(false); try { kiosk.forgive(Math.max(0, kiosk.getCount() - 1)) } catch { } }}
-                    style={{ padding: "10px 14px", borderRadius: 10, border: "none", background: "#2563eb", color: "#fff", fontWeight: 700 }}
-                  >
-                    Entendido
-                  </button>
                 </div>
               </div>
-            </div>
-          )}
-
-          {/* Confirm modal */}
-          {confirm.open && (
-            <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}>
-              <div style={{ background: "#fff", borderRadius: 12, padding: 16, width: 420, maxWidth: "95vw", border: "1px solid #e5e7eb" }}>
-                <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 8 }}>{confirm.title}</div>
-                <div style={{ color: "#374151", marginBottom: 12 }}>{confirm.message}</div>
-                <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                  <button onClick={() => setConfirm((c) => ({ ...c, open: false }))} style={{ padding: "10px 14px", borderRadius: 10, border: "1px solid #e5e7eb", background: "#fff" }}>
-                    Cancelar
-                  </button>
-                  <button onClick={() => confirm.onConfirm?.()} style={{ padding: "10px 14px", borderRadius: 10, border: "none", background: "#16a34a", color: "#fff", fontWeight: 700 }}>
-                    Confirmar
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </>
-      )}
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }
